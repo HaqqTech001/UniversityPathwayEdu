@@ -1655,9 +1655,11 @@ export default function AdminCbtPage() {
         {activeSection === 'Examinations' && (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/50 p-2.5">
-              <div className="flex min-w-0 w-full flex-col items-stretch gap-2 sm:flex-1 sm:flex-row sm:items-center">
-                <div className="relative flex-1">
+            <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
+              <div className="grid min-w-0 grid-cols-1 items-end gap-3 xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
+                <div className="min-w-0">
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Find an examination</label>
+                  <div className="relative">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
@@ -1666,12 +1668,15 @@ export default function AdminCbtPage() {
                       setSearchQuery(e.target.value);
                       setCurrentPage(1);
                     }}
-                    placeholder="Search examination titles..."
-                    className="min-h-10 w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#111A43] focus:outline-hidden"
+                    placeholder="Search by examination title..."
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
                   />
+                  </div>
                 </div>
 
-                <select
+                <label className="block min-w-0">
+                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Subject</span>
+                  <select
                   value={selectedSubjectFilter}
                   onChange={e => {
                     setSelectedSubjectFilter(e.target.value);
@@ -1685,9 +1690,12 @@ export default function AdminCbtPage() {
                       {s.name}
                     </option>
                   ))}
-                </select>
+                  </select>
+                </label>
 
-                <select
+                <label className="block min-w-0">
+                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Publication status</span>
+                  <select
                   value={statusFilter}
                   onChange={e => {
                     setStatusFilter(e.target.value);
@@ -1699,10 +1707,10 @@ export default function AdminCbtPage() {
                   <option value="published">Published</option>
                   <option value="draft">Draft</option>
                   <option value="closed">Closed</option>
-                </select>
-              </div>
+                  </select>
+                </label>
 
-              <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+              <div className="flex w-full items-center justify-end gap-2 xl:w-auto">
                 <button
                   onClick={fetchAssessments}
                   className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
@@ -1718,8 +1726,9 @@ export default function AdminCbtPage() {
                   <span>New Examination</span>
                 </button>
               </div>
+              </div>
             </div>
-{/* Mobile examination cards */}
+            {/* Mobile examination cards */}
             <div className="grid min-h-0 gap-3 overflow-y-auto p-3 sm:hidden">
               {examsState.loading ? (
                 [1, 2, 3].map(item => <div key={item} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4"><div className="h-4 w-2/3 rounded bg-slate-200" /><div className="mt-3 h-3 w-1/3 rounded bg-slate-100" /><div className="mt-4 h-9 rounded bg-slate-100" /></div>)
