@@ -1060,7 +1060,61 @@ export default function AdminCbtPage() {
   }, [resultsState.data, stationSettings.defaultPassMark]);
 
   return (
-    <div className="cbt-workspace flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden bg-[#F7F8FC] p-1.5 pb-0 text-slate-800 sm:gap-2 sm:p-2 sm:pb-0 lg:gap-2 lg:p-2 lg:pb-0">
+    <div className="cbt-workspace flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden bg-[#F7F8FC] p-0 text-slate-800">
+      <style>{`
+        .cbt-workspace { height: 100%; min-height: 0; }
+        .cbt-workspace > main { min-height: 0; flex: 1 1 0%; }
+        .cbt-workspace > main > div { min-height: 0; }
+        .cbt-workspace input:not([type="checkbox"]):not([type="radio"]),
+        .cbt-workspace select,
+        .cbt-workspace textarea {
+          width: 100%;
+          max-width: 100%;
+          min-height: 44px;
+          border: 1px solid #dbe2ee;
+          border-radius: 10px;
+          background: #fff;
+          padding: 10px 12px;
+          color: #17233f;
+          font-size: 13px;
+          line-height: 1.45;
+          outline: none;
+          transition: border-color .16s ease, box-shadow .16s ease;
+        }
+        .cbt-workspace input:not([type="checkbox"]):not([type="radio"]):focus,
+        .cbt-workspace select:focus,
+        .cbt-workspace textarea:focus {
+          border-color: #111A43;
+          box-shadow: 0 0 0 3px rgba(17,26,67,.09);
+        }
+        .cbt-workspace textarea { min-height: 104px; resize: vertical; }
+        .cbt-workspace button { transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+        .cbt-workspace article { min-width: 0; }
+        .cbt-workspace table { border-collapse: separate; border-spacing: 0; }
+        .cbt-workspace table th { position: sticky; top: 0; z-index: 2; background: #f5f7fb; }
+        .cbt-workspace > main > div:not(.flex) { overflow-y: auto; overscroll-behavior: contain; }
+        @media (max-width: 767px) {
+          .cbt-workspace { gap: 7px; }
+          .cbt-workspace > header { padding: 10px 12px; gap: 8px; border-radius: 0 0 12px 12px; }
+          .cbt-workspace > header h1 { font-size: 17px; line-height: 1.2; }
+          .cbt-workspace > header p { font-size: 10px; line-height: 1.4; }
+          .cbt-workspace > nav { gap: 3px; padding: 4px; border-radius: 9px; }
+          .cbt-workspace > nav button { min-height: 34px; padding: 6px 9px; font-size: 10px; }
+          .cbt-workspace > main { border-radius: 12px 12px 0 0; border-bottom: 0; }
+          .cbt-workspace article { border-radius: 12px; }
+          .cbt-workspace input:not([type="checkbox"]):not([type="radio"]),
+          .cbt-workspace select { min-height: 44px; padding: 10px 12px; font-size: 13px; }
+          .cbt-workspace textarea { min-height: 112px; }
+        }
+        @media (min-width: 768px) and (max-width: 1023px) {
+          .cbt-workspace { gap: 8px; }
+          .cbt-workspace > main { border-radius: 12px 12px 0 0; }
+        }
+        @media (max-height: 720px) {
+          .cbt-workspace > header { padding-top: 8px; padding-bottom: 8px; }
+          .cbt-workspace > main { min-height: 0; }
+        }
+      `}</style>
       <style>{`
         @media (max-width: 767px) {
           .cbt-workspace { gap: 8px; }
@@ -1321,7 +1375,7 @@ export default function AdminCbtPage() {
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {/* SECTION 1: OVERVIEW */}
         {activeSection === 'Overview' && (
-          <div className="min-h-0 flex-1 overflow-visible p-3 space-y-4 sm:p-4 lg:overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-5 space-y-4 sm:p-4">
             <div className="space-y-4">
               {/* Assessment entry card — open the full assessment workspace */}
               <div className="min-w-0">
