@@ -2034,6 +2034,68 @@ export default function AdminCbtPage() {
               </div>
             )}
 
+            {/* Results visualisation — derived only from scored submissions */}
+            {!resultsState.loading && resultsState.data?.results?.length > 0 && resultsAnalytics?.validScoredCount > 0 && (
+              <div className="grid shrink-0 gap-3 border-b border-slate-200 bg-white p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(220px,0.8fr)] sm:p-4">
+                <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-xs font-extrabold text-[#111A43] sm:text-sm">Score distribution</h3>
+                      <p className="mt-0.5 text-[10px] text-slate-500">Share of scored submissions by percentage band</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">{resultsAnalytics.validScoredCount} scored</span>
+                  </div>
+                  {(() => {
+                    const bands = [
+                      { label: '0–39%', min: 0, max: 40 },
+                      { label: '40–49%', min: 40, max: 50 },
+                      { label: '50–59%', min: 50, max: 60 },
+                      { label: '60–69%', min: 60, max: 70 },
+                      { label: '70–100%', min: 70, max: 101 }
+                    ];
+                    const scored = resultsState.data.results.filter((row: ResultRecord) => row.score !== null && row.total_questions !== null && row.total_questions > 0);
+                    const counts = bands.map(band => scored.filter((row: ResultRecord) => {
+                      const pct = ((row.score as number) / (row.total_questions as number)) * 100;
+                      return pct >= band.min && pct < band.max;
+                    }).length);
+                    const peak = Math.max(1, ...counts);
+                    return <div className="mt-4 grid grid-cols-5 items-end gap-2">
+                      {bands.map((band, index) => (
+                        <div key={band.label} className="flex min-w-0 flex-col items-center gap-2">
+                          <span className="text-[10px] font-bold tabular-nums text-slate-600">{counts[index]}</span>
+                          <div className="flex h-24 w-full items-end overflow-hidden rounded-md bg-slate-100 sm:h-28">
+                            <div className="w-full rounded-t-md bg-[#111A43] transition-all" style={{ height: (counts[index] / peak * 100) + '%' }} />
+                          </div>
+                          <span className="whitespace-nowrap text-[9px] font-semibold text-slate-500 sm:text-[10px]">{band.label}</span>
+                        </div>
+                      ))}
+                    </div>;
+                  })()}
+                </section>
+                <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+                  <h3 className="text-xs font-extrabold text-[#111A43] sm:text-sm">Pass mark breakdown</h3>
+                  <p className="mt-0.5 text-[10px] text-slate-500">Compared with the {stationSettings.defaultPassMark}% pass mark</p>
+                  <div className="mt-5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-3xl font-extrabold tracking-tight text-emerald-700">{resultsAnalytics.passRate ?? 0}%</p>
+                      <p className="mt-1 text-[10px] text-slate-500">Pass rate</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold tabular-nums text-[#111A43]">{resultsAnalytics.passCount} / {resultsAnalytics.validScoredCount}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">Candidates passed</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 h-3 overflow-hidden rounded-full bg-rose-100">
+                    <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: (resultsAnalytics.passRate ?? 0) + '%' }} />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[10px] font-medium">
+                    <span className="text-emerald-700">Passed: {resultsAnalytics.passCount}</span>
+                    <span className="text-rose-700">Below mark: {resultsAnalytics.validScoredCount - resultsAnalytics.passCount}</span>
+                  </div>
+                </section>
+              </div>
+            )}
+
             {/* Results Table */}
             <div className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto">
               {resultsState.loading ? (
