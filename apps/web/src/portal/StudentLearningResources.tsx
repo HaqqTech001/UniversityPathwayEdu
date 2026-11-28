@@ -11,7 +11,7 @@ export default function StudentLearningResources(){
   finally{setBusy(false);}
  };
  useEffect(()=>{void load();},[]);
- const open=async(id:string)=>{try{setError('');const token=getStudentToken();if(!token)throw Error('Sign in again.');const result=await upecAuthApi.openLearningResource(token,id);window.open(result.url,'_blank','noopener,noreferrer');}catch(e){setError(e instanceof Error?e.message:'Resource unavailable.');}};
+ const open=async(id:string)=>{const popup=window.open('about:blank','_blank');if(popup)popup.opener=null;try{setError('');const token=getStudentToken();if(!token)throw Error('Sign in again.');const result=await upecAuthApi.openLearningResource(token,id);if(!popup)throw Error('Your browser blocked the new tab. Allow pop-ups for this site and try again.');popup.location.href=result.url;}catch(e){popup?.close();setError(e instanceof Error?e.message:'Resource unavailable.');}};
  const matches=items.filter(r=>(typeFilter==='all'||r.resource_type===typeFilter)&&(r.title+' '+r.description+' '+r.resource_type).toLowerCase().includes(search.trim().toLowerCase()));
  return <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7" aria-labelledby="learning-heading">
  <div className="flex flex-wrap items-start justify-between gap-3"><h3 id="learning-heading" className="font-serif text-lg font-bold text-[#111a43]">Learning Materials</h3><button type="button" disabled={busy} onClick={()=>void load()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-[#111a43] disabled:opacity-50">{busy?'Refreshing…':'Refresh materials'}</button></div><p className="mt-2 text-sm text-slate-600">Approved learning notes, exercises and educational resources from UPEC teachers.</p>
