@@ -1060,7 +1060,7 @@ export default function AdminCbtPage() {
   }, [resultsState.data, stationSettings.defaultPassMark]);
 
   return (
-    <div className="cbt-workspace flex min-h-full min-w-0 flex-col gap-2 overflow-visible bg-[#F7F8FC] p-1.5 pb-4 text-slate-800 sm:gap-2 sm:p-2 lg:h-full lg:min-h-0 lg:gap-2 lg:overflow-hidden lg:p-2">
+    <div className="cbt-workspace flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden bg-[#F7F8FC] p-1.5 pb-0 text-slate-800 sm:gap-2 sm:p-2 sm:pb-0 lg:gap-2 lg:p-2 lg:pb-0">
       <style>{`
         @media (max-width: 767px) {
           .cbt-workspace { gap: 8px; }
@@ -1319,7 +1319,7 @@ export default function AdminCbtPage() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex min-h-[55vh] flex-1 flex-col overflow-visible rounded-xl border border-slate-200 bg-white shadow-xs lg:min-h-0 lg:overflow-hidden">
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {/* SECTION 1: OVERVIEW */}
         {activeSection === 'Overview' && (
           <div className="min-h-0 flex-1 overflow-visible p-3 space-y-4 sm:p-4 lg:overflow-y-auto">
@@ -1404,10 +1404,12 @@ export default function AdminCbtPage() {
 
         {/* SECTION 2: QUESTION BANK */}
         {activeSection === 'Question Bank' && (
-          <div className="flex min-w-0 flex-1 flex-col overflow-visible lg:min-h-0 lg:overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/50 p-2.5">
-              <div className="flex min-w-0 w-full flex-col items-stretch gap-2 sm:flex-1 sm:flex-row sm:items-center">
+            <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
+              <div className="grid min-w-0 grid-cols-1 items-end gap-3 xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
+                <div className="min-w-0">
+                  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Find a question</label>
                 <div className="relative flex-1">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
@@ -1417,12 +1419,14 @@ export default function AdminCbtPage() {
                       setSearchQuery(e.target.value);
                       setCurrentPage(1);
                     }}
-                    placeholder="Search question prompts..."
-                    className="min-h-11 w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#111A43] focus:outline-hidden"
+                    placeholder="Search by question text..."
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
                   />
                 </div>
 
-                <select
+                <label className="block min-w-0">
+                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Subject</span>
+                  <select
                   value={selectedSubjectFilter}
                   onChange={e => {
                     setSelectedSubjectFilter(e.target.value);
@@ -1436,9 +1440,12 @@ export default function AdminCbtPage() {
                       {s.name}
                     </option>
                   ))}
-                </select>
+                  </select>
+                </label>
 
-                <select
+                <label className="block min-w-0">
+                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Review status</span>
+                  <select
                   value={statusFilter}
                   onChange={e => {
                     setStatusFilter(e.target.value);
@@ -1451,10 +1458,10 @@ export default function AdminCbtPage() {
                   <option value="draft">Draft</option>
                   <option value="ready">Ready to publish</option>
                   <option value="needs_review">Needs review</option>
-                </select>
-              </div>
+                  </select>
+                </label>
 
-              <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+              <div className="flex w-full items-center justify-end gap-2 xl:w-auto">
                 <button
                   onClick={fetchQuestions}
                   className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
@@ -1470,9 +1477,10 @@ export default function AdminCbtPage() {
                   <span>New Question</span>
                 </button>
               </div>
+              </div>
             </div>
-{/* Mobile question review cards */}
-            <div className="grid min-h-0 gap-3 overflow-y-auto p-3 sm:hidden">
+            {/* Mobile question review cards */}
+            <div className="min-h-0 flex-1 grid content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:hidden">
               {questionsState.loading ? (
                 [1, 2, 3].map(item => <div key={item} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4"><div className="h-3 w-1/3 rounded bg-slate-200" /><div className="mt-3 h-4 w-full rounded bg-slate-100" /><div className="mt-2 h-4 w-2/3 rounded bg-slate-100" /></div>)
               ) : !paginatedQuestions.length ? (
@@ -1645,7 +1653,7 @@ export default function AdminCbtPage() {
 
         {/* SECTION 3: EXAMINATIONS */}
         {activeSection === 'Examinations' && (
-          <div className="flex min-w-0 flex-1 flex-col overflow-visible lg:min-h-0 lg:overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/50 p-2.5">
               <div className="flex min-w-0 w-full flex-col items-stretch gap-2 sm:flex-1 sm:flex-row sm:items-center">
@@ -1909,8 +1917,8 @@ export default function AdminCbtPage() {
 
         {/* SECTION 4: CANDIDATES */}
         {activeSection === 'Candidates' && (
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[#F8F9FC] p-3 sm:p-4">
-            <div className="mx-auto max-w-5xl space-y-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#F8F9FC] p-3 pb-4 sm:p-5">
+            <div className="mx-auto w-full max-w-6xl space-y-5">
               <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
                 <div className="border-b border-slate-100 bg-gradient-to-r from-[#111A43] to-[#202D63] px-4 py-4 text-white sm:px-5">
                   <div className="flex items-start gap-3">
@@ -2222,8 +2230,8 @@ export default function AdminCbtPage() {
 
         {/* SECTION 6: CBT SETTINGS */}
         {activeSection === 'CBT Settings' && (
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-4">
-            <div className="mx-auto w-full max-w-3xl space-y-4 sm:space-y-6">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#F8F9FC] p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+            <div className="mx-auto w-full max-w-6xl space-y-5 sm:space-y-6">
               <div>
                 <h2 className="text-base font-bold text-[#111A43]">CBT Administration Policies &amp; Settings</h2>
                 <p className="text-xs text-slate-500">
