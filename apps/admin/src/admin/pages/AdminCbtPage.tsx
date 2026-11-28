@@ -314,7 +314,6 @@ export default function AdminCbtPage() {
   type StationSettings = {
     defaultPassMark: number;
     defaultDurationMinutes: number;
-    enforceFocusNotice: boolean;
   };
 
   const [stationSettings, setStationSettings] = useState<StationSettings>(() => {
@@ -327,7 +326,6 @@ export default function AdminCbtPage() {
     return {
       defaultPassMark: 50,
       defaultDurationMinutes: 60,
-      enforceFocusNotice: true
     };
   });
   const [savingAction, setSavingAction] = useState(false);
@@ -2195,18 +2193,6 @@ export default function AdminCbtPage() {
                       </span>
                     </label>
                   </div>
-
-                  <label className="flex min-h-12 items-start gap-3 rounded-lg bg-slate-50 p-3 pt-3">
-                    <input
-                      type="checkbox"
-                      checked={stationSettings.enforceFocusNotice}
-                      onChange={e => setStationSettings(v => ({ ...v, enforceFocusNotice: e.target.checked }))}
-                      className="mt-0.5 size-5 shrink-0 rounded border-slate-300 text-[#111A43]"
-                    />
-                    <span className="font-medium text-slate-700">
-                      Display browser focus loss guidance banner on student assessment screen
-                    </span>
-                  </label>
 
                   <button
                     type="submit"
