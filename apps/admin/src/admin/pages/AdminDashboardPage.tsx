@@ -5,7 +5,7 @@ import { AdminTabId } from '../types';
 interface Metrics { total:number; students:number; submitted:number; under_review:number; action_required:number }
 interface Activity { id:string; title:string; body:string; created_at:string; status?:string; reference_number?:string }
 interface Props { onNavigateTab?: (tab:AdminTabId)=>void; permissions?:string[] }
-const apiBase=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+const apiBase=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
 const notify = (message:string) => window.dispatchEvent(new CustomEvent('upec-admin-toast',{detail:{message,kind:'error'}}));
 
 export default function AdminDashboardPage({onNavigateTab=()=>{},permissions=[]}:Props) {
