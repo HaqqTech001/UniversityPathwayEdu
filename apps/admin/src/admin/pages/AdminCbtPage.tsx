@@ -16,6 +16,7 @@ import {
   Send,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
   Users,
   X
 } from 'lucide-react';
@@ -209,6 +210,7 @@ const SETTINGS_STORAGE_KEY = 'upec_cbt_station_settings';
 export default function AdminCbtPage() {
   const [activeSection, setActiveSection] = useState<SectionTab>('Overview');
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [isMobileSectionPickerOpen, setIsMobileSectionPickerOpen] = useState(false);
   const mobileSectionItems = [
     { tab: 'Overview' as SectionTab, label: 'Overview', description: 'Workspace summary and key activity', icon: Award },
@@ -1087,6 +1089,8 @@ export default function AdminCbtPage() {
           border-color: #111A43;
           box-shadow: 0 0 0 3px rgba(17,26,67,.09);
         }
+        .cbt-workspace input.pl-10 { padding-left: 2.5rem !important; }
+        .cbt-workspace input.pl-11 { padding-left: 2.75rem !important; }
         .cbt-workspace textarea { min-height: 104px; resize: vertical; }
         .cbt-workspace button { transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
         .cbt-workspace article { min-width: 0; }
@@ -1285,10 +1289,9 @@ export default function AdminCbtPage() {
       )}
 
       {(activeSection === 'Question Bank' || activeSection === 'Examinations') && (
-      <div className="flex justify-end sm:hidden">
-        <button type="button" onClick={() => setIsMobileActionsOpen(true)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#111A43] px-4 py-2.5 text-xs font-bold text-white shadow-sm">
-          <Plus size={15} /> Actions
-        </button>
+      <div className="grid grid-cols-2 gap-2 sm:hidden">
+        <button type="button" onClick={() => setIsMobileFiltersOpen(true)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-[#111A43] shadow-sm"><SlidersHorizontal size={15}/> Filters {(searchQuery || selectedSubjectFilter !== 'all' || statusFilter !== 'all') && <span className="size-2 rounded-full bg-[#C62839]"/>}</button>
+        <button type="button" onClick={() => setIsMobileActionsOpen(true)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#111A43] px-4 py-2.5 text-xs font-bold text-white shadow-sm"><Plus size={15}/> Actions</button>
       </div>
       )}
 
@@ -1460,11 +1463,11 @@ export default function AdminCbtPage() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
             <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
-              <div className="grid min-w-0 grid-cols-1 items-end gap-3 xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
+              <div className="hidden min-w-0 grid-cols-1 items-end gap-3 sm:grid xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
                 <div className="min-w-0">
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Find a question</label>
                 <div className="relative flex-1">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={searchQuery}
@@ -1473,7 +1476,7 @@ export default function AdminCbtPage() {
                       setCurrentPage(1);
                     }}
                     placeholder="Search by question text..."
-                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-11 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
                   />
                 </div>
                 </div>
@@ -1710,11 +1713,11 @@ export default function AdminCbtPage() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
             <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
-              <div className="grid min-w-0 grid-cols-1 items-end gap-3 xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
+              <div className="hidden min-w-0 grid-cols-1 items-end gap-3 sm:grid xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
                 <div className="min-w-0">
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Find an examination</label>
                   <div className="relative">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={searchQuery}
@@ -1723,7 +1726,7 @@ export default function AdminCbtPage() {
                       setCurrentPage(1);
                     }}
                     placeholder="Search by examination title..."
-                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-11 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
                   />
                   </div>
                 </div>
@@ -2450,17 +2453,7 @@ export default function AdminCbtPage() {
                 </span>
               </div>
             </div>
-{/* Honest Telemetry Notice Banner */}
-            <div className="shrink-0 border-b border-amber-200 bg-amber-50/70 px-4 py-2 text-[11px] text-amber-900 flex items-start gap-2">
-              <ShieldAlert size={15} className="text-amber-700 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold">Honest Telemetry Notice: </span>
-                The monitor below displays authentic attempt lifecycle timestamps (
-                <code className="font-mono">started_at</code>, <code className="font-mono">expires_at</code>, <code className="font-mono">submitted_at</code>). Heartbeat timestamps, question position and tab-focus loss counts are now read from the telemetry table. These are client-reported signals, not proof of physical presence. Examination results are never used as a substitute for active sessions.
-              </div>
-            </div>
 
-            {/* Session status overview */}
             <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:grid-cols-4">
               <div className="rounded-xl border border-blue-100 bg-white p-3">
                 <div className="flex items-center gap-2 text-blue-700"><span className="size-2 rounded-full bg-blue-500 animate-pulse"/><span className="text-[10px] font-bold uppercase tracking-wide">In progress</span></div>
@@ -2603,6 +2596,20 @@ export default function AdminCbtPage() {
         )}
       </main>
 
+      {isMobileFiltersOpen && (activeSection === 'Question Bank' || activeSection === 'Examinations') && (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-[2px] sm:hidden" onClick={() => setIsMobileFiltersOpen(false)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="cbt-mobile-filters-title" className="w-full max-h-[82dvh] overflow-y-auto rounded-t-[22px] bg-white p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl" onClick={event => event.stopPropagation()}>
+            <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-slate-200"/>
+            <header className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3"><div><h2 id="cbt-mobile-filters-title" className="text-base font-extrabold text-[#111A43]">Filter {activeSection === 'Question Bank' ? 'questions' : 'examinations'}</h2><p className="mt-1 text-[11px] text-slate-500">Narrow the list using the options below.</p></div><button type="button" onClick={() => setIsMobileFiltersOpen(false)} aria-label="Close filters" className="flex size-9 items-center justify-center rounded-full bg-slate-100 text-slate-600"><X size={17}/></button></header>
+            <div className="space-y-4">
+              <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-700">Search</span><div className="relative"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input type="search" value={searchQuery} onChange={event => {setSearchQuery(event.target.value);setCurrentPage(1);}} placeholder={activeSection === 'Question Bank' ? 'Search question text, topic or source' : 'Search examination title'} className="min-h-12 w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#111A43] focus:outline-none focus:ring-4 focus:ring-[#111A43]/5"/></div></label>
+              <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-700">Subject</span><select value={selectedSubjectFilter} onChange={event => {setSelectedSubjectFilter(event.target.value);setCurrentPage(1);}} className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800"><option value="all">All subjects</option>{subjectsState.data.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</select></label>
+              <label className="block"><span className="mb-1.5 block text-xs font-bold text-slate-700">{activeSection === 'Question Bank' ? 'Review status' : 'Publication status'}</span><select value={statusFilter} onChange={event => {setStatusFilter(event.target.value);setCurrentPage(1);}} className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800"><option value="all">All statuses</option>{activeSection === 'Question Bank' ? <><option value="published">Published</option><option value="draft">Draft</option><option value="ready">Ready to publish</option><option value="needs_review">Needs review</option></> : <><option value="published">Published</option><option value="draft">Draft</option><option value="closed">Closed</option></>}</select></label>
+            </div>
+            <div className="mt-5 flex gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => {setSearchQuery('');setSelectedSubjectFilter('all');setStatusFilter('all');setCurrentPage(1);}} className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700">Clear filters</button><button type="button" onClick={() => setIsMobileFiltersOpen(false)} className="min-h-11 flex-1 rounded-xl bg-[#111A43] px-3 text-sm font-bold text-white">Show results</button></div>
+          </section>
+        </div>
+      )}
       {/* Mobile quick actions */}
       {isMobileActionsOpen && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/55 p-0 sm:hidden" onClick={() => setIsMobileActionsOpen(false)}>
@@ -3161,7 +3168,7 @@ export default function AdminCbtPage() {
                 </p>
 
                 <div className="relative">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={studentSearchInput}
