@@ -209,6 +209,16 @@ const SETTINGS_STORAGE_KEY = 'upec_cbt_station_settings';
 export default function AdminCbtPage() {
   const [activeSection, setActiveSection] = useState<SectionTab>('Overview');
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
+  const [isMobileSectionPickerOpen, setIsMobileSectionPickerOpen] = useState(false);
+  const mobileSectionItems = [
+    { tab: 'Overview' as SectionTab, label: 'Overview', description: 'Workspace summary and key activity', icon: Award },
+    { tab: 'Question Bank' as SectionTab, label: 'Question Bank', description: 'Create, review and organise questions', icon: FileQuestion },
+    { tab: 'Examinations' as SectionTab, label: 'Examinations', description: 'Build exams, schedules and access rules', icon: ClipboardList },
+    { tab: 'Candidates' as SectionTab, label: 'Candidates', description: 'Candidate records and eligibility', icon: Users },
+    { tab: 'Results & Analytics' as SectionTab, label: 'Results & Analytics', description: 'Scores, attempts and performance reports', icon: Award },
+    { tab: 'CBT Settings' as SectionTab, label: 'CBT Settings', description: 'Local examination station preferences', icon: Settings },
+    { tab: 'Live Monitoring Desk' as SectionTab, label: 'Live Monitoring Desk', description: 'Watch active examination sessions', icon: Radio }
+  ];
 
   // Granular Section-Level Data & Error States (preserving successful sections when others fail)
   const [examsState, setExamsState] = useState<SectionState<Exam[]>>({ data: [], loading: true, error: null });
@@ -1255,24 +1265,53 @@ export default function AdminCbtPage() {
         ))}
       </nav>
 
-      <div className="grid grid-cols-2 gap-2 sm:hidden">
-        {([
-          { tab: 'Overview' as SectionTab, label: 'Overview', hint: 'Workspace summary', icon: Award },
-          { tab: 'Question Bank' as SectionTab, label: 'Question bank', hint: `${questionsState.data.length} questions`, icon: FileQuestion },
-          { tab: 'Examinations' as SectionTab, label: 'Assessments', hint: `${examsState.data.length} examinations`, icon: ClipboardList },
-          { tab: 'Candidates' as SectionTab, label: 'Candidates', hint: 'Candidate records', icon: Users },
-          { tab: 'Results & Analytics' as SectionTab, label: 'Results', hint: 'Scores and reports', icon: Award },
-          { tab: 'CBT Settings' as SectionTab, label: 'CBT settings', hint: 'Exam configuration', icon: Settings },
-          { tab: 'Live Monitoring Desk' as SectionTab, label: 'Live monitoring', hint: 'Active exam sessions', icon: Radio }
-        ]).map(item => {
-          const Icon = item.icon;
-          const selected = activeSection === item.tab;
-          return <button key={item.tab} type="button" aria-pressed={selected} onClick={() => { setActiveSection(item.tab); setCurrentPage(1); }} className={`flex min-h-[76px] min-w-0 items-center gap-2.5 rounded-xl border p-3 text-left transition ${selected ? 'border-[#111A43] bg-[#111A43] text-white shadow-sm' : 'border-slate-200 bg-white text-[#111A43] hover:border-slate-300'}`}>
-            <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-white/15 text-white' : 'bg-slate-100 text-[#111A43]'}`}><Icon size={17}/></span>
-            <span className="min-w-0"><span className="block truncate text-xs font-bold">{item.label}</span><span className={`mt-1 block truncate text-[10px] ${selected ? 'text-white/70' : 'text-slate-500'}`}>{item.hint}</span></span>
-          </button>;
-        })}
+      <div className="sm:hidden">
+        <button type="button" aria-haspopup="dialog" aria-expanded={isMobileSectionPickerOpen} onClick={() => setIsMobileSectionPickerOpen(true)} className="flex min-h-[58px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-2xs transition active:scale-[0.99]">
+          {(() => {
+            const selected = mobileSectionItems.find(item => item.tab === activeSection) || mobileSectionItems[0];
+            const Icon = selected.icon;
+            return <>
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#111A43] text-white shadow-sm"><Icon size={19} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[9px] font-bold uppercase tracking-[0.13em] text-slate-400">Current workspace</span>
+                <span className="mt-0.5 block truncate text-sm font-extrabold text-[#111A43]">{selected.label}</span>
+              </span>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-500"><ChevronRight size={17} className="rotate-90" /></span>
+            </>;
+          })()}
+        </button>
       </div>
+
+      {isMobileSectionPickerOpen && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-[2px] sm:hidden" onClick={() => setIsMobileSectionPickerOpen(false)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="cbt-section-picker-title" className="w-full max-h-[82dvh] overflow-hidden rounded-t-[22px] bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
+            <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-200" />
+            <header className="flex items-center justify-between border-b border-slate-100 px-4 pb-3 pt-4">
+              <div>
+                <h2 id="cbt-section-picker-title" className="text-base font-extrabold text-[#111A43]">Go to section</h2>
+                <p className="mt-1 text-[11px] text-slate-500">Choose an area of the CBT workspace</p>
+              </div>
+              <button type="button" aria-label="Close section selector" onClick={() => setIsMobileSectionPickerOpen(false)} className="flex size-9 items-center justify-center rounded-full bg-slate-100 text-slate-600"><X size={17} /></button>
+            </header>
+            <div className="max-h-[calc(82dvh-90px)] space-y-1 overflow-y-auto overscroll-contain p-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {mobileSectionItems.map(item => {
+                const Icon = item.icon;
+                const selected = activeSection === item.tab;
+                return (
+                  <button key={item.tab} type="button" aria-current={selected ? 'page' : undefined} onClick={() => { setActiveSection(item.tab); setCurrentPage(1); setIsMobileSectionPickerOpen(false); }} className={selected ? "flex min-h-[66px] w-full items-center gap-3 rounded-xl bg-[#111A43] px-3 py-2.5 text-left text-white transition" : "flex min-h-[66px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-slate-700 transition hover:bg-slate-50 active:bg-slate-100"}>
+                    <span className={selected ? "flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white" : "flex size-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[#111A43]"}><Icon size={18} /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-bold">{item.label}</span>
+                      <span className={selected ? "mt-0.5 block text-[10px] leading-4 text-white/70" : "mt-0.5 block text-[10px] leading-4 text-slate-500"}>{item.description}</span>
+                    </span>
+                    {selected && <CheckCircle2 size={17} className="shrink-0 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main className="flex min-h-[55vh] flex-1 flex-col overflow-visible rounded-xl border border-slate-200 bg-white shadow-xs lg:min-h-0 lg:overflow-hidden">
