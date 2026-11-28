@@ -1904,25 +1904,34 @@ export default function AdminCbtPage() {
 
         {/* SECTION 4: CANDIDATES */}
         {activeSection === 'Candidates' && (
-          <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-4 sm:p-4">
-            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 space-y-3 sm:p-4">
-              <h2 className="text-sm font-bold text-[#111A43]">Verified Candidate Search &amp; Eligibility</h2>
-              <p className="text-xs text-slate-500">
-                Search enrolled student accounts from the verified registry to verify student credentials and examine eligibility.
-              </p>
+          <div className="min-h-0 flex-1 overflow-y-auto bg-[#F8F9FC] p-3 sm:p-4">
+            <div className="mx-auto max-w-5xl space-y-4">
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                <div className="border-b border-slate-100 bg-gradient-to-r from-[#111A43] to-[#202D63] px-4 py-4 text-white sm:px-5">
+                  <div className="flex items-start gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10"><Users size={20}/></span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">Candidate directory</p>
+                      <h2 className="mt-1 text-base font-extrabold sm:text-lg">Find a verified student</h2>
+                      <p className="mt-1 max-w-xl text-[11px] leading-5 text-white/75">Look up enrolled student accounts using a name. Search results confirm registry presence; examination access is managed separately in each examination's eligibility settings.</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="p-3 sm:p-5">
+                  <label className="mb-2 block text-[11px] font-bold text-slate-700" htmlFor="cbt-candidate-search">Search by student name</label>
+                  <div className="relative max-w-2xl">
+                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input id="cbt-candidate-search" type="text" value={studentSearchInput} onChange={e => setStudentSearchInput(e.target.value)} placeholder="Enter at least 2 characters…" className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#111A43] focus:bg-white focus:ring-4 focus:ring-[#111A43]/5"/>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[10px] text-slate-400">Searches the verified student registry</p>
+                    {searchedStudents.length > 0 && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">{searchedStudents.length} matching candidate{searchedStudents.length === 1 ? '' : 's'}</span>}
+                  </div>
+                </div>
+              </section>
 
-              <div className="relative w-full max-w-md">
-                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={studentSearchInput}
-                  onChange={e => setStudentSearchInput(e.target.value)}
-                  placeholder="Type student name (e.g., 'Adebayo', 'Fatima')..."
-                  className="min-h-10 w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#111A43] focus:outline-hidden"
-                />
-              </div>
-
-              {searchingStudents && <p className="text-xs text-slate-400">Searching verified accounts...</p>}
+              {searchingStudents && <div className="rounded-xl border border-slate-200 bg-white px-4 py-5 text-center text-xs font-medium text-slate-500"><span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-[#C62839]"/>Searching the verified registry…</div>}
+              {studentSearchError && !searchingStudents && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">{studentSearchError}</div>}
 
               {searchedStudents.length > 0 && (
                 <>
@@ -1966,7 +1975,18 @@ export default function AdminCbtPage() {
               )}
 
               {!searchingStudents && !studentSearchError && studentSearchInput.trim().length >= 2 && !searchedStudents.length && (
-                <p className="text-xs text-slate-400">No verified candidates found matching "{studentSearchInput}".</p>
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
+                  <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-slate-100 text-slate-400"><Search size={19}/></span>
+                  <p className="mt-3 text-sm font-bold text-[#111A43]">No matching candidates</p>
+                  <p className="mt-1 text-xs text-slate-500">No verified student was found for “{studentSearchInput}”. Try another name or spelling.</p>
+                </div>
+              )}
+              {!studentSearchInput.trim() && !searchedStudents.length && !searchingStudents && (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white px-5 py-9 text-center">
+                  <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-[#111A43]/5 text-[#111A43]"><Users size={19}/></span>
+                  <p className="mt-3 text-sm font-bold text-[#111A43]">Candidate search is ready</p>
+                  <p className="mt-1 text-xs text-slate-500">Enter a student's name above to view their verified registry record.</p>
+                </div>
               )}
             </div>
           </div>
