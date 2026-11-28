@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   Award,
   BookOpen,
   CheckCircle2,
@@ -13,7 +12,6 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  RotateCcw,
   Search,
   Send,
   Settings,
