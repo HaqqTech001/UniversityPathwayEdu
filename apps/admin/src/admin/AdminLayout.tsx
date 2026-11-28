@@ -440,7 +440,7 @@ export default function AdminLayout({
         )}
 
         {/* MAIN CONTENT OUTLET */}
-        <main className="min-h-0 min-w-0 max-w-full flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:p-5 lg:p-6 2xl:p-8">
+        <main className={`min-h-0 min-w-0 max-w-full flex-1 overflow-x-hidden ${activeTab === "cbt" ? "overflow-y-hidden p-0" : "space-y-4 overflow-y-auto p-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:p-5 lg:p-6 2xl:p-8"}`}>
           {children}
         </main>
       </div>
