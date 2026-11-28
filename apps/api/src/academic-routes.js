@@ -827,7 +827,7 @@ router.patch('/blog/posts/:id/status',grant('super_admin','admin'),wrap(async(re
  if(error)throw error;if(!data)return res.status(404).json({error:'Article not found.'});res.json({post:data});
 }));
 const allowedUploadTypes=new Set(['application/pdf','image/png','image/jpeg','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.presentationml.presentation']);
-router.post('/resources/upload-init',grant(...questionRoles),wrap(async(req,res)=>{
+router.post('/resources/upload-init',grant(...resourceRoles),wrap(async(req,res)=>{
  const {subjectId,title,description='',mimeType,fileSize}=req.body||{};
  if(!uuid(subjectId)||typeof title!=='string'||title.trim().length<5||title.length>180||typeof description!=='string'||description.length>3000||(!Number.isInteger(fileSize)||fileSize<1||fileSize>8388608)||!allowedUploadTypes.has(mimeType))return res.status(400).json({error:'Invalid resource or file type.'});
  const {data:subject,error:subjectError}=await db.from('upec_academic_subjects').select('id').eq('id',subjectId).eq('active',true).maybeSingle();
@@ -840,7 +840,7 @@ router.post('/resources/upload-init',grant(...questionRoles),wrap(async(req,res)
  if(signed.error){await db.from('upec_learning_resources').delete().eq('id',data.id);throw signed.error;}
  res.status(201).json({resourceId:data.id,uploadUrl:signed.data.signedUrl,maxBytes:8388608});
 }));
-router.post('/resources/:id/upload-verify',grant(...questionRoles),wrap(async(req,res)=>{
+router.post('/resources/:id/upload-verify',grant(...resourceRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id))return res.status(400).json({error:'Invalid resource ID.'});
  let query=db.from('upec_learning_resources').select('id,storage_path,status,author_account_id').eq('id',req.params.id);
  if(req.staff.role==='teacher')query=query.eq('author_account_id',req.actor.sub);
