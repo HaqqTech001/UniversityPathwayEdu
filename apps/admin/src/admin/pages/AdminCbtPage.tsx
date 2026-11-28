@@ -1105,6 +1105,7 @@ export default function AdminCbtPage() {
           </p>
         </div>
 
+        {(activeSection === 'Question Bank' || activeSection === 'Examinations') && (
         <div className="hidden w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
           <button
             onClick={() => { setProviderTargetSubject(selectedSubjectFilter === 'all' ? '' : selectedSubjectFilter); setIsProviderImportOpen(true); }}
@@ -1157,8 +1158,10 @@ export default function AdminCbtPage() {
             <span>Create Examination</span>
           </button>
         </div>
+        )}
       </header>
 
+      {activeSection === 'Overview' && (
       {/* Database KPI Metrics Bar */}
       <section className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
         <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
@@ -1226,13 +1229,16 @@ export default function AdminCbtPage() {
             </p>
           </div>
         </div>
-      </section>
+      </section
+      )}>
 
+      {(activeSection === 'Question Bank' || activeSection === 'Examinations') && (
       <div className="flex justify-end sm:hidden">
         <button type="button" onClick={() => setIsMobileActionsOpen(true)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#111A43] px-4 py-2.5 text-xs font-bold text-white shadow-sm">
           <Plus size={15} /> Actions
         </button>
       </div>
+      )}
 
       {/* 6 Sections + Desk Tab Navigation */}
       <nav aria-label="CBT workspace sections" className="hidden min-w-0 shrink-0 snap-x gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xs [scrollbar-width:thin] sm:flex sm:flex-wrap lg:flex-nowrap">
