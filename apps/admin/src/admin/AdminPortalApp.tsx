@@ -112,7 +112,7 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
       case 'cbt':
         return <AdminCbtPage />;
       case 'resources':
-        return <AdminResourcesPage canPublish={['super_admin', 'admin', 'cbt_manager'].includes(role)} />;
+        return <AdminResourcesPage canPublish={['super_admin', 'admin', 'cbt_manager', 'content_editor'].includes(role)} />;
       case 'finance':
         return <AdminFinancePage />;
       case 'notices':
