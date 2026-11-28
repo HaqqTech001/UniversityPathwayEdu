@@ -2390,6 +2390,30 @@ export default function AdminCbtPage() {
               </div>
             </div>
 
+            {/* Session status overview */}
+            <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-blue-100 bg-white p-3">
+                <div className="flex items-center gap-2 text-blue-700"><span className="size-2 rounded-full bg-blue-500 animate-pulse"/><span className="text-[10px] font-bold uppercase tracking-wide">In progress</span></div>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111A43]">{activeSessionCount}</p>
+                <p className="mt-0.5 text-[10px] text-slate-400">Active candidate sessions</p>
+              </div>
+              <div className="rounded-xl border border-emerald-100 bg-white p-3">
+                <div className="flex items-center gap-2 text-emerald-700"><CheckCircle2 size={13}/><span className="text-[10px] font-bold uppercase tracking-wide">Submitted</span></div>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111A43]">{attemptsState.data.filter(attempt => attempt.status === 'submitted' || attempt.status === 'expired').length}</p>
+                <p className="mt-0.5 text-[10px] text-slate-400">Completed or auto-finalised</p>
+              </div>
+              <div className="rounded-xl border border-rose-100 bg-white p-3">
+                <div className="flex items-center gap-2 text-rose-700"><Clock size={13}/><span className="text-[10px] font-bold uppercase tracking-wide">Time expired</span></div>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111A43]">{attemptsState.data.filter(attempt => attempt.status === 'time-expired').length}</p>
+                <p className="mt-0.5 text-[10px] text-slate-400">Expired without submission</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-3">
+                <div className="flex items-center gap-2 text-slate-600"><Radio size={13}/><span className="text-[10px] font-bold uppercase tracking-wide">All attempts</span></div>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums text-[#111A43]">{attemptsState.data.length}</p>
+                <p className="mt-0.5 text-[10px] text-slate-400">Recorded for this examination</p>
+              </div>
+            </div>
+
             {/* Attempts Live Table */}
             <div className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto">
               {attemptsState.loading ? (
