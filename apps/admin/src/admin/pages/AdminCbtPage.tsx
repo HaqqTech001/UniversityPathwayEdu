@@ -1055,8 +1055,6 @@ export default function AdminCbtPage() {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h1 className="text-lg font-extrabold leading-tight text-[#111A43] sm:truncate sm:text-2xl">CBT &amp; Examinations</h1>
-            <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 sm:inline-flex">
-            </span>
           </div>
           <p className="max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-[11px]">
             Assessment engine, verified question repository, candidate sessions &amp; academic analytics
@@ -1064,25 +1062,6 @@ export default function AdminCbtPage() {
         </div>
 
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
-          <button
-            title="Refresh all datasets"
-            aria-label="Refresh all datasets"
-            onClick={() => {
-              void fetchAssessments();
-              void fetchQuestions();
-              void fetchCatalogue();
-              if (selectedExamForResults) void fetchResults(selectedExamForResults);
-              if (monitoringExamId) void fetchLiveAttempts(monitoringExamId);
-            }}
-            className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-2 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-3 sm:text-xs"
-          >
-            <RefreshCw
-              size={15}
-              className={examsState.loading || questionsState.loading || subjectsState.loading ? 'animate-spin text-[#111A43]' : ''}
-            />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-
           <button
             onClick={() => { setProviderTargetSubject(selectedSubjectFilter === 'all' ? '' : selectedSubjectFilter); setIsProviderImportOpen(true); }}
             className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-2 text-[11px] font-bold text-[#111A43] transition hover:bg-slate-50 sm:px-3 sm:text-xs"
@@ -2154,7 +2133,7 @@ export default function AdminCbtPage() {
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  These preferences are saved only in this browser (<code>localStorage</code>). They do not sync to other devices, change published exam settings, or enforce rules on candidate stations.
+                  These are personal defaults for this browser only. They do not sync to other devices or change an examination once it is published.
                 </p>
 
                 <form onSubmit={handleSaveStationSettings} className="space-y-4 text-xs">
