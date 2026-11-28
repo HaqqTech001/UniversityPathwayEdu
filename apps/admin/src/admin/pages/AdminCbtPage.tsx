@@ -935,14 +935,14 @@ export default function AdminCbtPage() {
     }
   };
 
-  // Save Station Settings to localStorage
+  // Save browser-local administrative defaults.
   const handleSaveStationSettings = (e: React.FormEvent) => {
     e.preventDefault();
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(stationSettings));
-      notify('Station preferences saved on this browser only. They are not synced to other devices or enforced by the exam server.', 'success');
+      notify('Local defaults saved in this browser. They are not synced to other devices or enforced by the exam server.', 'success');
     } catch {
-      notify('Unable to save station preferences to local storage.', 'error');
+      notify('Unable to save local defaults to this browser.', 'error');
     }
   };
 
@@ -2150,7 +2150,7 @@ export default function AdminCbtPage() {
                 <div className="flex items-center gap-2">
                   <Settings size={16} className="text-[#C62839]" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#C62839]">
-                    2. Administrative Station Preferences
+                    2. Browser-local Admin Defaults
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-500">
@@ -2198,7 +2198,7 @@ export default function AdminCbtPage() {
                     type="submit"
                     className="min-h-12 w-full rounded-lg bg-[#111A43] px-4 py-3 font-bold text-white hover:bg-[#1c2965] transition sm:w-auto"
                   >
-                    Save Station Preferences
+                    Save Local Defaults
                   </button>
                 </form>
               </div>
