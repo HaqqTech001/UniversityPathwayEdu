@@ -374,10 +374,10 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: 'Total resources', value: resources.length, icon: <BookOpen size={18} />, tone: 'bg-[#111A43]' },
-          { label: 'Published', value: publishedCount, icon: <CheckCircle2 size={18} />, tone: 'bg-emerald-600' },
-          { label: 'Drafts', value: draftCount, icon: <FileText size={18} />, tone: 'bg-amber-500' },
-          { label: 'External resources', value: linkCount, icon: <Globe size={18} />, tone: 'bg-blue-600' },
+          { label: 'Loaded resources', value: resources.length, icon: <BookOpen size={18} />, tone: 'bg-[#111A43]' },
+          { label: 'Published in list', value: publishedCount, icon: <CheckCircle2 size={18} />, tone: 'bg-emerald-600' },
+          { label: 'Drafts in list', value: draftCount, icon: <FileText size={18} />, tone: 'bg-amber-500' },
+          { label: 'Links in list', value: linkCount, icon: <Globe size={18} />, tone: 'bg-blue-600' },
         ].map((item) => (
           <div key={item.label} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ' + item.tone}>{item.icon}</div>
@@ -431,7 +431,35 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="divide-y divide-slate-100 md:hidden">
+                {pageItems.map((resource) => {
+                  const subject = subjectMap.get(resource.subject_id);
+                  const programme = getProgramme(resource);
+                  return (
+                    <article key={resource.id} onClick={() => setSelectedId(resource.id)} className={'space-y-3 p-4 ' + (selectedId === resource.id ? 'bg-rose-50/60' : 'bg-white')}>
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#111A43]/5 text-[#111A43]">{typeIcon(resource.resource_type)}</span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="break-words text-sm font-bold text-[#111A43]">{resource.title}</h3>
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{resource.description || 'No description provided'}</p>
+                        </div>
+                        <span className={'shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ' + (resource.status === 'published' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>{resource.status === 'published' ? 'Published' : 'Draft'}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-[52px] text-[11px] text-slate-500">
+                        <span className="font-semibold text-slate-700">{subject?.name || 'Subject unavailable'}</span>
+                        <span>{programme?.name || 'Programme unavailable'}</span>
+                        <span>{typeLabel(resource.resource_type)}</span>
+                        <span>{formatDate(resource.created_at)}</span>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedId(resource.id); void openResource(resource); }} disabled={openingId === resource.id} className="rounded-lg bg-[#111A43] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50">{openingId === resource.id ? 'Opening…' : 'Open'}</button>
+                        {canPublish && <button type="button" onClick={(event) => { event.stopPropagation(); void changeStatus(resource); }} disabled={statusBusyId === resource.id} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-700 disabled:opacity-50">{statusBusyId === resource.id ? 'Saving…' : resource.status === 'published' ? 'Unpublish' : 'Publish'}</button>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[760px] text-left text-xs">
                   <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-3">Resource</th><th className="px-3 py-3">Subject / Programme</th><th className="px-3 py-3">Type</th><th className="px-3 py-3">Created</th><th className="px-3 py-3">Status</th><th className="px-3 py-3 text-right">Action</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
