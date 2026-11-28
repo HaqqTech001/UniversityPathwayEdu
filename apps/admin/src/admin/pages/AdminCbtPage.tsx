@@ -1078,7 +1078,6 @@ export default function AdminCbtPage() {
           .cbt-workspace > nav { gap: 3px; padding: 4px; border-radius: 9px; }
           .cbt-workspace > nav button { min-height: 34px; padding: 6px 9px; font-size: 10px; }
           .cbt-workspace > main { border-radius: 10px; }
-          .cbt-workspace > main > div { padding: 9px; }
           .cbt-workspace article { border-radius: 9px; }
           .cbt-workspace input, .cbt-workspace select, .cbt-workspace textarea { max-width: 100%; }
         }
@@ -1422,6 +1421,7 @@ export default function AdminCbtPage() {
                     placeholder="Search by question text..."
                     className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-2xs outline-none transition placeholder:text-slate-400 focus:border-[#111A43] focus:ring-4 focus:ring-[#111A43]/5"
                   />
+                </div>
                 </div>
 
                 <label className="block min-w-0">
