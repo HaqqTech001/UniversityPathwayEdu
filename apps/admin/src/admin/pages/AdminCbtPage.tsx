@@ -2203,30 +2203,22 @@ export default function AdminCbtPage() {
                 </form>
               </div>
 
-              {/* Category C: Existing schema capabilities awaiting end-to-end wiring */}
-              <div className="min-w-0 rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2 sm:p-4">
+              {/* Category C: Connected student delivery and monitoring controls */}
+              <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2 sm:p-4">
                 <div className="flex items-center gap-2">
-                  <ShieldAlert size={16} className="text-amber-700" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                    3. Examination Controls Awaiting End-to-End Integration
+                  <CheckCircle2 size={16} className="text-emerald-700" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
+                    3. Connected Student Delivery &amp; Monitoring
                   </h3>
                 </div>
-                <p className="text-[11px] text-amber-800">
-                  The database already contains the settings and telemetry table below. They must be connected to student delivery and verified before being presented as enforced controls.
+                <p className="text-[11px] text-emerald-800">
+                  These controls are wired through the assessment API and student portal. Their database columns and per-attempt telemetry storage are included in the CBT migrations.
                 </p>
-                <ul className="list-disc pl-5 text-xs text-amber-900 space-y-1">
-                  <li>
-                    <strong>Question order:</strong> <code>shuffle_questions</code> is applied server-side using a stable per-attempt order, so refreshes do not reshuffle an active candidate's paper.
-                  </li>
-                  <li>
-                    <strong>Option order:</strong> <code>shuffle_options</code> applies a stable per-attempt option permutation; saved answers are mapped back to the original answer key before grading.
-                  </li>
-                  <li>
-                    <strong>Score withholding:</strong> <code>hide_score_until_closed</code> is enforced by the submission, resumed-attempt and student results APIs.
-                  </li>
-                  <li>
-                    <strong>Candidate telemetry:</strong> heartbeat writes, monitoring reads, question position and tab-focus loss reporting are connected through <code>upec_assessment_telemetry</code>.
-                  </li>
+                <ul className="list-disc pl-5 text-xs text-emerald-900 space-y-1">
+                  <li><strong>Question order:</strong> Stable per-attempt shuffling keeps a candidate's paper consistent after refresh.</li>
+                  <li><strong>Option order:</strong> Stable option permutations are mapped back to the original answer key before grading.</li>
+                  <li><strong>Score withholding:</strong> Scores remain hidden until the assessment closes when that option is enabled.</li>
+                  <li><strong>Candidate telemetry:</strong> Heartbeats, question position and tab-focus loss are recorded for the live monitoring desk. Focus signals are client-reported, not proof of physical presence.</li>
                 </ul>
               </div>
             </div>
