@@ -236,6 +236,8 @@ const extractDocxPlainText=buffer=>{
  return {text:paragraphs.join('\n'),hasDrawing:/<w:drawing\b|<w:pict\b/.test(xml),images,skippedImages};
 };
 const questionRoles=['super_admin','admin','teacher','cbt_manager'];
+const resourceRoles=[...questionRoles,'content_editor'];
+const resourcePublishRoles=['super_admin','admin','cbt_manager','content_editor'];
 router.get('/questions',grant(...questionRoles),wrap(async(req,res)=>{
  const subjectId=req.query.subjectId;
  const status=req.query.status;
@@ -696,7 +698,7 @@ router.get('/assessments/:id/eligibility',grant('super_admin','admin','cbt_manag
  if(eligible.error)throw eligible.error;
  res.json({restricted:exam.data.restricted,status:exam.data.status,studentIds:(eligible.data||[]).map(row=>row.student_account_id)});
 }));
-router.get('/resources',grant(...questionRoles),wrap(async(req,res)=>{
+router.get('/resources',grant(...resourceRoles),wrap(async(req,res)=>{
  const limit=100,rawOffset=Number(req.query.offset||0);
  if(!Number.isInteger(rawOffset)||rawOffset<0||rawOffset>49900)return res.status(400).json({error:'Resource offset must be between 0 and 49900.'});
  let query=db.from('upec_learning_resources').select('id,subject_id,author_account_id,title,description,resource_url,storage_path,resource_type,status,created_at').order('created_at',{ascending:false}).range(rawOffset,rawOffset+limit);
@@ -705,7 +707,7 @@ router.get('/resources',grant(...questionRoles),wrap(async(req,res)=>{
  const rows=data||[],hasMore=rows.length>limit;
  res.json({resources:rows.slice(0,limit),offset:rawOffset,nextOffset:rawOffset+Math.min(rows.length,limit),hasMore});
 }));
-router.post('/resources',grant(...questionRoles),wrap(async(req,res)=>{
+router.post('/resources',grant(...resourceRoles),wrap(async(req,res)=>{
  const {subjectId,title,description='',resourceUrl,resourceType}=req.body||{};
  let url;
  try{url=new URL(resourceUrl);}catch{return res.status(400).json({error:'A valid HTTPS resource link is required.'});}
@@ -716,7 +718,7 @@ router.post('/resources',grant(...questionRoles),wrap(async(req,res)=>{
  if(error?.code==='23503')return res.status(404).json({error:'Subject unavailable.'});
  if(error)throw error;res.status(201).json({resource:data});
 }));
-router.patch('/resources/:id',grant(...questionRoles),wrap(async(req,res)=>{
+router.patch('/resources/:id',grant(...resourceRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id))return res.status(400).json({error:'Invalid resource ID.'});
  const {subjectId,title,description='',resourceUrl,resourceType}=req.body||{};
  if(!uuid(subjectId)||typeof title!=='string'||title.trim().length<5||title.length>180||typeof description!=='string'||description.length>3000||!['document','video','website','exercise'].includes(resourceType))return res.status(400).json({error:'Invalid learning resource details.'});
@@ -744,7 +746,7 @@ router.patch('/resources/:id',grant(...questionRoles),wrap(async(req,res)=>{
  if(!data)return res.status(409).json({error:'Resource changed while you were editing. Refresh and try again.'});
  res.json({resource:data});
 }));
-router.delete('/resources/:id',grant('super_admin','admin','cbt_manager','teacher'),wrap(async(req,res)=>{
+router.delete('/resources/:id',grant(...resourceRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id))return res.status(400).json({error:'Invalid resource ID.'});
  let query=db.from('upec_learning_resources').select('id,author_account_id,status,storage_path').eq('id',req.params.id);
  if(req.staff.role==='teacher')query=query.eq('author_account_id',req.actor.sub);
@@ -761,7 +763,7 @@ router.delete('/resources/:id',grant('super_admin','admin','cbt_manager','teache
  }
  res.json({deleted:true,id:data.id,storageCleanupPending:false});
 }));
-router.get('/resources/:id/open',grant(...questionRoles),wrap(async(req,res)=>{
+router.get('/resources/:id/open',grant(...resourceRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id))return res.status(400).json({error:'Invalid resource ID.'});
  let query=db.from('upec_learning_resources').select('id,author_account_id,resource_url,storage_path,status').eq('id',req.params.id);
  if(req.staff.role==='teacher')query=query.eq('author_account_id',req.actor.sub);
@@ -775,7 +777,7 @@ router.get('/resources/:id/open',grant(...questionRoles),wrap(async(req,res)=>{
  if(!data?.signedUrl)return res.status(404).json({error:'Unable to create a resource access link.'});
  res.json({url:data.signedUrl});
 }));
-router.patch('/resources/:id/status',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
+router.patch('/resources/:id/status',grant(...resourcePublishRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id)||!['draft','published'].includes(req.body?.status))return res.status(400).json({error:'Invalid publication request.'});
  const {data:resource,error:lookupError}=await db.from('upec_learning_resources').select('id,storage_path,status').eq('id',req.params.id).maybeSingle();
  if(lookupError)throw lookupError;
