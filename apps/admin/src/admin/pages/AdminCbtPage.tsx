@@ -1267,9 +1267,9 @@ export default function AdminCbtPage() {
         {/* SECTION 1: OVERVIEW */}
         {activeSection === 'Overview' && (
           <div className="min-h-0 flex-1 overflow-visible p-3 space-y-4 sm:p-4 lg:overflow-y-auto">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
               {/* Left Column: Recent Assessments */}
-              <div className="lg:col-span-2 space-y-3">
+              <div className="min-w-0 space-y-3 xl:col-span-2">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#111A43]">Current Examinations &amp; Schedule</h2>
                   <button
@@ -1285,7 +1285,7 @@ export default function AdminCbtPage() {
                     <div className="h-8 animate-pulse rounded bg-slate-100" />
                   </div>
                 ) : (
-                  <div className="space-y-2 sm:hidden">
+                  <div className="space-y-2 lg:hidden">
                     {examsState.data.slice(0, 5).map(exam => {
                       const sub = subjectsState.data.find(s => s.id === exam.subject_id);
                       return (
@@ -1304,7 +1304,7 @@ export default function AdminCbtPage() {
                     })}
                     {!examsState.data.length && <div className="rounded-lg border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">No examinations created yet.</div>}
                   </div>
-                  <div className="hidden overflow-x-auto rounded-xl border border-slate-200 sm:block">
+                  <div className="hidden overflow-x-auto rounded-xl border border-slate-200 lg:block">
                     <table className="min-w-[900px] w-full text-left text-xs">
                       <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
                         <tr>
