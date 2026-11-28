@@ -208,6 +208,7 @@ const SETTINGS_STORAGE_KEY = 'upec_cbt_station_settings';
 
 export default function AdminCbtPage() {
   const [activeSection, setActiveSection] = useState<SectionTab>('Overview');
+  const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
 
   // Granular Section-Level Data & Error States (preserving successful sections when others fail)
   const [examsState, setExamsState] = useState<SectionState<Exam[]>>({ data: [], loading: true, error: null });
@@ -1094,7 +1095,7 @@ export default function AdminCbtPage() {
           </p>
         </div>
 
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
+        <div className="hidden w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
           <button
             onClick={() => { setProviderTargetSubject(selectedSubjectFilter === 'all' ? '' : selectedSubjectFilter); setIsProviderImportOpen(true); }}
             className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-2 text-[11px] font-bold text-[#111A43] transition hover:bg-slate-50 sm:px-3 sm:text-xs"
@@ -1217,8 +1218,14 @@ export default function AdminCbtPage() {
         </div>
       </section>
 
+      <div className="flex justify-end sm:hidden">
+        <button type="button" onClick={() => setIsMobileActionsOpen(true)} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#111A43] px-4 py-2.5 text-xs font-bold text-white shadow-sm">
+          <Plus size={15} /> Actions
+        </button>
+      </div>
+
       {/* 6 Sections + Desk Tab Navigation */}
-      <nav aria-label="CBT workspace sections" className="flex min-w-0 shrink-0 snap-x gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xs [scrollbar-width:thin] sm:flex-wrap lg:flex-nowrap">
+      <nav aria-label="CBT workspace sections" className="hidden min-w-0 shrink-0 snap-x gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xs [scrollbar-width:thin] sm:flex sm:flex-wrap lg:flex-nowrap">
         {(
           [
             'Overview',
@@ -1248,6 +1255,13 @@ export default function AdminCbtPage() {
         ))}
       </nav>
 
+      <div className="sm:hidden">
+        <label htmlFor="cbt-mobile-section" className="sr-only">CBT section</label>
+        <select id="cbt-mobile-section" value={activeSection} onChange={e => { setActiveSection(e.target.value as SectionTab); setCurrentPage(1); }} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-[#111A43] shadow-2xs">
+          {(['Overview','Question Bank','Examinations','Candidates','Results & Analytics','CBT Settings','Live Monitoring Desk'] as SectionTab[]).map(tab => <option key={tab} value={tab}>{tab}</option>)}
+        </select>
+      </div>
+
       {/* Main Content Area */}
       <main className="flex min-h-[55vh] flex-1 flex-col overflow-visible rounded-xl border border-slate-200 bg-white shadow-xs lg:min-h-0 lg:overflow-hidden">
         {/* SECTION 1: OVERVIEW */}
@@ -1271,7 +1285,26 @@ export default function AdminCbtPage() {
                     <div className="h-8 animate-pulse rounded bg-slate-100" />
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <div className="space-y-2 sm:hidden">
+                    {examsState.data.slice(0, 5).map(exam => {
+                      const sub = subjectsState.data.find(s => s.id === exam.subject_id);
+                      return (
+                        <article key={exam.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                          <div className="flex min-w-0 items-start justify-between gap-2">
+                            <h3 className="min-w-0 break-words text-sm font-bold leading-5 text-[#111A43]">{exam.title}</h3>
+                            <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold uppercase ${exam.status === 'published' ? 'bg-emerald-50 text-emerald-700' : exam.status === 'draft' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{exam.status}</span>
+                          </div>
+                          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-2 text-[11px]">
+                            <div className="min-w-0"><p className="text-slate-400">Subject</p><p className="break-words font-semibold text-slate-700">{sub?.name || 'General'}</p></div>
+                            <div><p className="text-slate-400">Duration</p><p className="font-semibold text-slate-700">{exam.duration_minutes} mins</p></div>
+                            <div className="col-span-2"><p className="text-slate-400">Opens</p><p className="font-semibold text-slate-700">{exam.opens_at ? new Date(exam.opens_at).toLocaleString() : 'Unscheduled'}</p></div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                    {!examsState.data.length && <div className="rounded-lg border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">No examinations created yet.</div>}
+                  </div>
+                  <div className="hidden overflow-x-auto rounded-xl border border-slate-200 sm:block">
                     <table className="min-w-[900px] w-full text-left text-xs">
                       <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
                         <tr>
@@ -2394,6 +2427,25 @@ export default function AdminCbtPage() {
           </div>
         )}
       </main>
+
+      {/* Mobile quick actions */}
+      {isMobileActionsOpen && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/55 p-0 sm:hidden" onClick={() => setIsMobileActionsOpen(false)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="cbt-mobile-actions-title" className="w-full max-h-[80dvh] overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl" onClick={event => event.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div><h2 id="cbt-mobile-actions-title" className="text-base font-bold text-[#111A43]">CBT Actions</h2><p className="mt-0.5 text-[11px] text-slate-500">Choose what you want to do.</p></div>
+              <button type="button" onClick={() => setIsMobileActionsOpen(false)} aria-label="Close actions" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={19}/></button>
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              <button type="button" onClick={() => { setProviderTargetSubject(selectedSubjectFilter === 'all' ? '' : selectedSubjectFilter); setIsProviderImportOpen(true); setIsMobileActionsOpen(false); }} className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-3 text-left text-sm font-semibold text-[#111A43]"><BookOpen size={17}/>Provider Library</button>
+              <button type="button" onClick={() => { setPdfSubjectId(selectedSubjectFilter === 'all' ? '' : selectedSubjectFilter); setPdfCandidates([]); setIsPdfExtractOpen(true); setIsMobileActionsOpen(false); }} className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-3 text-left text-sm font-semibold text-[#C62839]"><FileQuestion size={17}/>Extract from PDF</button>
+              <button type="button" onClick={() => { setIsBulkImportOpen(true); setIsMobileActionsOpen(false); }} className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-3 text-left text-sm font-semibold text-slate-700"><ClipboardList size={17}/>Bulk Import</button>
+              <button type="button" onClick={() => { setEditingQuestion(null); setQuestionForm({ subjectId: '', prompt: '', optionA: '', optionB: '', optionC: '', optionD: '', correctOption: 'A', explanation: '', solutionSteps: '', topic: '', subtopic: '', difficulty: 'medium', examType: '', examYear: '', questionType: 'single_choice', sourceName: '', sourceReference: '', sourceLicense: '' }); setIsCreatingQuestion(true); setIsMobileActionsOpen(false); }} className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-3 text-left text-sm font-semibold text-[#111A43]"><Plus size={17}/>Add Question</button>
+              <button type="button" onClick={() => { setExamForm({ title: '', subjectId: subjectsState.data[0]?.id || '', durationMinutes: stationSettings.defaultDurationMinutes || 60, questionIds: [], shuffleQuestions: false, shuffleOptions: false, hideScoreUntilClosed: false }); setIsCreatingExam(true); setIsMobileActionsOpen(false); }} className="flex min-h-11 items-center gap-3 rounded-lg bg-[#C62839] px-3 text-left text-sm font-bold text-white"><Plus size={17}/>Create Examination</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* MODAL 1: CREATE QUESTION */}
       {isCreatingQuestion && (
