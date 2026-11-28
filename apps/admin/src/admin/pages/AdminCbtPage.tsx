@@ -1162,7 +1162,6 @@ export default function AdminCbtPage() {
       </header>
 
       {activeSection === 'Overview' && (
-      {/* Database KPI Metrics Bar */}
       <section className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
         <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#111A43]">
@@ -1229,8 +1228,8 @@ export default function AdminCbtPage() {
             </p>
           </div>
         </div>
-      </section
-      )}>
+      </section>
+      )}
 
       {(activeSection === 'Question Bank' || activeSection === 'Examinations') && (
       <div className="flex justify-end sm:hidden">
