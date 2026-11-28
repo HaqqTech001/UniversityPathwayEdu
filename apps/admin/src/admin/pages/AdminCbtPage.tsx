@@ -1049,7 +1049,40 @@ export default function AdminCbtPage() {
   }, [resultsState.data, stationSettings.defaultPassMark]);
 
   return (
-    <div className="flex min-h-full min-w-0 flex-col gap-3 overflow-visible bg-[#F7F8FC] p-2 pb-4 text-slate-800 sm:gap-3 sm:p-3 lg:h-full lg:min-h-0 lg:gap-2 lg:overflow-hidden lg:p-2">
+    <div className="cbt-workspace flex min-h-full min-w-0 flex-col gap-2 overflow-visible bg-[#F7F8FC] p-1.5 pb-4 text-slate-800 sm:gap-2 sm:p-2 lg:h-full lg:min-h-0 lg:gap-2 lg:overflow-hidden lg:p-2">
+      <style>{`
+        @media (max-width: 767px) {
+          .cbt-workspace { gap: 8px; }
+          .cbt-workspace > header { padding: 10px; gap: 8px; border-radius: 10px; }
+          .cbt-workspace > header h1 { font-size: 17px; line-height: 1.2; }
+          .cbt-workspace > header p { font-size: 10px; line-height: 1.35; }
+          .cbt-workspace > header > div:last-child { gap: 6px; }
+          .cbt-workspace > header > div:last-child button { min-height: 34px; padding: 6px 7px; font-size: 10px; line-height: 1.2; }
+          .cbt-workspace > section { gap: 6px; }
+          .cbt-workspace > section > div { min-width: 0; padding: 8px; gap: 7px; border-radius: 9px; }
+          .cbt-workspace > section > div > div:first-child { width: 30px; height: 30px; border-radius: 7px; }
+          .cbt-workspace > section > div > div:first-child svg { width: 15px; height: 15px; }
+          .cbt-workspace > section > div p:first-child { font-size: 9px; line-height: 1.2; }
+          .cbt-workspace > section > div p:nth-child(2) { font-size: 15px; line-height: 1.2; }
+          .cbt-workspace > nav { gap: 3px; padding: 4px; border-radius: 9px; }
+          .cbt-workspace > nav button { min-height: 34px; padding: 6px 9px; font-size: 10px; }
+          .cbt-workspace > main { border-radius: 10px; }
+          .cbt-workspace > main > div { padding: 9px; }
+          .cbt-workspace article { border-radius: 9px; }
+          .cbt-workspace input, .cbt-workspace select, .cbt-workspace textarea { max-width: 100%; }
+        }
+        @media (min-width: 768px) and (max-width: 1023px) {
+          .cbt-workspace { gap: 8px; }
+          .cbt-workspace > header { padding: 10px 12px; }
+          .cbt-workspace > header h1 { font-size: 20px; }
+          .cbt-workspace > header > div:last-child { gap: 6px; }
+          .cbt-workspace > header > div:last-child button { min-height: 34px; padding: 6px 9px; font-size: 10px; }
+          .cbt-workspace > section > div { padding: 9px; gap: 7px; }
+          .cbt-workspace > section > div > div:first-child { width: 32px; height: 32px; }
+          .cbt-workspace > nav { gap: 3px; }
+          .cbt-workspace > nav button { padding: 6px 8px; font-size: 10px; }
+        }
+      `}</style>
       {/* Top Bar Header */}
       <header className="flex shrink-0 flex-col items-stretch gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-2">
         <div className="min-w-0">
