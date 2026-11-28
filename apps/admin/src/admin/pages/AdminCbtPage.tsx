@@ -1434,8 +1434,6 @@ export default function AdminCbtPage() {
                     </div>
                   </div>
 
-                  </div>
-
                   <div className="pt-2 border-t border-slate-200">
                     <button
                       onClick={() => setActiveSection('Live Monitoring Desk')}
