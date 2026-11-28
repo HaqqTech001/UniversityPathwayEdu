@@ -224,7 +224,7 @@ export default function AdminCbtPage() {
   const fetchErrorToastRef = useRef<Map<string, number>>(new Map());
   const notifyFetchError = (key: string, message: string) => {
     const now = Date.now();
-    if (now - (fetchErrorToastRef.current.get(key) || 0) < 30000) return;
+    if (now - (fetchErrorToastRef.current.get(key) || 0) < 120000) return;
     fetchErrorToastRef.current.set(key, now);
     notify(message, 'error');
   };
