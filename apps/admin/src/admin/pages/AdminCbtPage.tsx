@@ -1285,6 +1285,7 @@ export default function AdminCbtPage() {
                     <div className="h-8 animate-pulse rounded bg-slate-100" />
                   </div>
                 ) : (
+                  <>
                   <div className="space-y-2 lg:hidden">
                     {examsState.data.slice(0, 5).map(exam => {
                       const sub = subjectsState.data.find(s => s.id === exam.subject_id);
@@ -1352,6 +1353,7 @@ export default function AdminCbtPage() {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
               </div>
 
