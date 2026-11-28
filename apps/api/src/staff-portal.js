@@ -65,6 +65,80 @@ router.get('/applications/metrics',permit('applications.read'),wrap(async(req,re
  if(students.error)throw students.error;if(staff.error)throw staff.error;
  res.json({total:results[0].count??0,students:Math.max(0,(students.count??0)-(staff.data||[]).length),...counts});
 }));
+// Dashboard analytics are permission-aware and only report persisted records.
+router.get('/dashboard/analytics',wrap(async(req,res)=>{
+ const permissions=new Set(req.staff.permissions||[]);
+ const canAdmissions=permissions.has('applications.read');
+ const canFinance=permissions.has('finance.manage');
+ const canCbt=permissions.has('cbt.manage')||permissions.has('applications.read');
+ const canAttendance=permissions.has('applications.read')||permissions.has('students.manage')||permissions.has('cbt.manage');
+ if(!canAdmissions&&!canFinance&&!canCbt&&!canAttendance)return res.status(403).json({error:'You do not have permission to view dashboard analytics.'});
+ const now=new Date();
+ const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-5,1));
+ const startDate=start.toISOString();
+ const dateKey=value=>String(value||'').slice(0,7);
+ const months=Array.from({length:6},(_,index)=>{
+  const date=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+index,1));
+  return {key:date.toISOString().slice(0,7),label:date.toLocaleDateString('en-NG',{month:'short',year:'2-digit',timeZone:'UTC'})};
+ });
+ const empty=()=>months.map(month=>({month:month.label,value:0}));
+ const series={
+  enrolments:empty(),
+  feeCollections:empty(),
+  attendance:empty(),
+  cbt:empty()
+ };
+ const availability={enrolments:canAdmissions,feeCollections:canFinance,attendance:canAttendance,cbt:canCbt};
+ const summary={students:null,totalFeesCollected:null,attendanceRate:null,cbtAverage:null};
+ const failures=[];
+ const jobs=[];
+ if(canAdmissions)jobs.push((async()=>{
+  const [approved,accounts,staff]=await Promise.all([
+   db.from('local_student_applications').select('created_at').eq('status','approved').gte('created_at',startDate).order('created_at').limit(10000),
+   db.from('local_accounts').select('id',{count:'exact',head:true}),
+   db.from('local_staff_members').select('account_id')
+  ]);
+  if(approved.error)throw approved.error;if(accounts.error)throw accounts.error;if(staff.error)throw staff.error;
+  const counts=new Map(months.map(m=>[m.key,0]));
+  for(const row of approved.data||[]){const key=dateKey(row.created_at);if(counts.has(key))counts.set(key,counts.get(key)+1);}
+  series.enrolments=months.map(m=>({month:m.label,value:counts.get(m.key)||0}));
+  summary.students=Math.max(0,(accounts.count||0)-(staff.data||[]).length);
+ })().catch(error=>{availability.enrolments=false;failures.push({source:'enrolments',error});}));
+ if(canFinance)jobs.push((async()=>{
+  const [monthly,registration]=await Promise.all([
+   db.from('upec_fee_payments').select('amount_ngn,recorded_at').gte('recorded_at',startDate).order('recorded_at').limit(10000),
+   db.from('upec_registration_payments').select('amount_ngn,recorded_at').gte('recorded_at',startDate).order('recorded_at').limit(10000)
+  ]);
+  if(monthly.error)throw monthly.error;if(registration.error)throw registration.error;
+  const totals=new Map(months.map(m=>[m.key,0]));
+  let grandTotal=0;
+  for(const row of [...(monthly.data||[]),...(registration.data||[])]){const amount=Number(row.amount_ngn)||0;grandTotal+=amount;const key=dateKey(row.recorded_at);if(totals.has(key))totals.set(key,totals.get(key)+amount);}
+  series.feeCollections=months.map(m=>({month:m.label,value:Math.round((totals.get(m.key)||0)*100)/100}));
+  summary.totalFeesCollected=Math.round(grandTotal*100)/100;
+ })().catch(error=>{availability.feeCollections=false;failures.push({source:'feeCollections',error});}));
+ if(canAttendance)jobs.push((async()=>{
+  const {data,error}=await db.from('upec_academic_attendance').select('attendance_date,status').gte('attendance_date',start.toISOString().slice(0,10)).order('attendance_date').limit(10000);
+  if(error)throw error;
+  const counts=new Map(months.map(m=>[m.key,{present:0,late:0,absent:0,excused:0,total:0}]));
+  for(const row of data||[]){const bucket=counts.get(dateKey(row.attendance_date));if(!bucket)continue;bucket.total++;if(Object.hasOwn(bucket,row.status))bucket[row.status]++;}
+  const eligible=[...counts.values()].reduce((sum,b)=>sum+b.total-b.excused,0);
+  const attended=[...counts.values()].reduce((sum,b)=>sum+b.present+b.late,0);
+  summary.attendanceRate=eligible?Math.round(attended/eligible*1000)/10:null;
+  series.attendance=months.map(m=>{const b=counts.get(m.key);const denominator=b.total-b.excused;return {month:m.label,value:denominator?Math.round((b.present+b.late)/denominator*1000)/10:0};});
+ })().catch(error=>{availability.attendance=false;failures.push({source:'attendance',error});}));
+ if(canCbt)jobs.push((async()=>{
+  const {data,error}=await db.from('upec_assessment_attempts').select('submitted_at,score,total_questions').not('submitted_at','is',null).gte('submitted_at',startDate).order('submitted_at').limit(10000);
+  if(error)throw error;
+  const buckets=new Map(months.map(m=>[m.key,{score:0,total:0,attempts:0}]));
+  let scoreSum=0,questionSum=0;
+  for(const row of data||[]){const score=Number(row.score),total=Number(row.total_questions);if(!Number.isFinite(score)||!Number.isFinite(total)||total<=0)continue;scoreSum+=score;questionSum+=total;const b=buckets.get(dateKey(row.submitted_at));if(b){b.score+=score;b.total+=total;b.attempts++;}}
+  summary.cbtAverage=questionSum?Math.round(scoreSum/questionSum*1000)/10:null;
+  series.cbt=months.map(m=>{const b=buckets.get(m.key);return {month:m.label,value:b.total?Math.round(b.score/b.total*1000)/10:0,attempts:b.attempts};});
+ })().catch(error=>{availability.cbt=false;failures.push({source:'cbt',error});}));
+ await Promise.all(jobs);
+ if(failures.length)console.warn('Dashboard analytics sources unavailable:',failures.map(item=>({source:item.source,message:item.error?.message})));
+ res.json({months,series,availability,summary,generatedAt:now.toISOString()});
+}));
 // Student directory: registered student accounts are independent of programme applications.
 router.get('/students',permit('applications.read'),wrap(async(req,res)=>{
  const limit=Math.min(500,Math.max(1,Number.parseInt(String(req.query.limit||'200'),10)||200));
