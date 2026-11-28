@@ -1255,11 +1255,23 @@ export default function AdminCbtPage() {
         ))}
       </nav>
 
-      <div className="sm:hidden">
-        <label htmlFor="cbt-mobile-section" className="sr-only">CBT section</label>
-        <select id="cbt-mobile-section" value={activeSection} onChange={e => { setActiveSection(e.target.value as SectionTab); setCurrentPage(1); }} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-[#111A43] shadow-2xs">
-          {(['Overview','Question Bank','Examinations','Candidates','Results & Analytics','CBT Settings','Live Monitoring Desk'] as SectionTab[]).map(tab => <option key={tab} value={tab}>{tab}</option>)}
-        </select>
+      <div className="grid grid-cols-2 gap-2 sm:hidden">
+        {([
+          { tab: 'Overview' as SectionTab, label: 'Overview', hint: 'Workspace summary', icon: Award },
+          { tab: 'Question Bank' as SectionTab, label: 'Question bank', hint: `${questionsState.data.length} questions`, icon: FileQuestion },
+          { tab: 'Examinations' as SectionTab, label: 'Assessments', hint: `${examsState.data.length} examinations`, icon: ClipboardList },
+          { tab: 'Candidates' as SectionTab, label: 'Candidates', hint: 'Candidate records', icon: Users },
+          { tab: 'Results & Analytics' as SectionTab, label: 'Results', hint: 'Scores and reports', icon: Award },
+          { tab: 'CBT Settings' as SectionTab, label: 'CBT settings', hint: 'Exam configuration', icon: Settings },
+          { tab: 'Live Monitoring Desk' as SectionTab, label: 'Live monitoring', hint: 'Active exam sessions', icon: Radio }
+        ]).map(item => {
+          const Icon = item.icon;
+          const selected = activeSection === item.tab;
+          return <button key={item.tab} type="button" aria-pressed={selected} onClick={() => { setActiveSection(item.tab); setCurrentPage(1); }} className={`flex min-h-[76px] min-w-0 items-center gap-2.5 rounded-xl border p-3 text-left transition ${selected ? 'border-[#111A43] bg-[#111A43] text-white shadow-sm' : 'border-slate-200 bg-white text-[#111A43] hover:border-slate-300'}`}>
+            <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${selected ? 'bg-white/15 text-white' : 'bg-slate-100 text-[#111A43]'}`}><Icon size={17}/></span>
+            <span className="min-w-0"><span className="block truncate text-xs font-bold">{item.label}</span><span className={`mt-1 block truncate text-[10px] ${selected ? 'text-white/70' : 'text-slate-500'}`}>{item.hint}</span></span>
+          </button>;
+        })}
       </div>
 
       {/* Main Content Area */}
@@ -1267,94 +1279,34 @@ export default function AdminCbtPage() {
         {/* SECTION 1: OVERVIEW */}
         {activeSection === 'Overview' && (
           <div className="min-h-0 flex-1 overflow-visible p-3 space-y-4 sm:p-4 lg:overflow-y-auto">
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-              {/* Left Column: Recent Assessments */}
-              <div className="min-w-0 space-y-3 xl:col-span-2">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-[#111A43]">Current Examinations &amp; Schedule</h2>
-                  <button
-                    onClick={() => setActiveSection('Examinations')}
-                    className="text-xs font-semibold text-[#C62839] hover:underline"
-                  >
-                    View All Assessments &rarr;
-                  </button>
-                </div>
-                {examsState.loading ? (
-                  <div className="space-y-2 p-4">
-                    <div className="h-8 animate-pulse rounded bg-slate-100" />
-                    <div className="h-8 animate-pulse rounded bg-slate-100" />
+            <div className="space-y-4">
+              {/* Assessment entry card — open the full assessment workspace */}
+              <div className="min-w-0">
+                <button type="button" onClick={() => { setActiveSection('Examinations'); setCurrentPage(1); }} className="group w-full rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition hover:border-[#111A43]/30 hover:shadow-sm sm:p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#111A43]/5 text-[#111A43]"><ClipboardList size={21}/></span>
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-extrabold text-[#111A43] sm:text-base">Assessments &amp; Examinations</h2>
+                        <p className="mt-1 text-[11px] leading-5 text-slate-500 sm:text-xs">Open the assessment workspace to manage schedules, eligibility, candidates, attempts and results.</p>
+                      </div>
+                    </div>
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-500 transition group-hover:bg-[#111A43] group-hover:text-white"><ChevronRight size={17}/></span>
                   </div>
-                ) : (
-                  <>
-                  <div className="space-y-2 lg:hidden">
-                    {examsState.data.slice(0, 5).map(exam => {
-                      const sub = subjectsState.data.find(s => s.id === exam.subject_id);
-                      return (
-                        <article key={exam.id} className="rounded-lg border border-slate-200 bg-white p-3">
-                          <div className="flex min-w-0 items-start justify-between gap-2">
-                            <h3 className="min-w-0 break-words text-sm font-bold leading-5 text-[#111A43]">{exam.title}</h3>
-                            <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold uppercase ${exam.status === 'published' ? 'bg-emerald-50 text-emerald-700' : exam.status === 'draft' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{exam.status}</span>
-                          </div>
-                          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-2 text-[11px]">
-                            <div className="min-w-0"><p className="text-slate-400">Subject</p><p className="break-words font-semibold text-slate-700">{sub?.name || 'General'}</p></div>
-                            <div><p className="text-slate-400">Duration</p><p className="font-semibold text-slate-700">{exam.duration_minutes} mins</p></div>
-                            <div className="col-span-2"><p className="text-slate-400">Opens</p><p className="font-semibold text-slate-700">{exam.opens_at ? new Date(exam.opens_at).toLocaleString() : 'Unscheduled'}</p></div>
-                          </div>
-                        </article>
-                      );
-                    })}
-                    {!examsState.data.length && <div className="rounded-lg border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">No examinations created yet.</div>}
+                  {examsState.loading ? (
+                    <div className="mt-4 h-10 animate-pulse rounded-lg bg-slate-100"/>
+                  ) : (
+                    <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                      <div className="min-w-0"><p className="text-[10px] text-slate-500">All exams</p><p className="mt-1 text-xl font-extrabold tabular-nums text-[#111A43]">{examsState.error ? '—' : examsState.data.length}</p></div>
+                      <div className="min-w-0"><p className="text-[10px] text-slate-500">Published</p><p className="mt-1 text-xl font-extrabold tabular-nums text-emerald-700">{examsState.error ? '—' : examsState.data.filter(exam => exam.status === 'published').length}</p></div>
+                      <div className="min-w-0"><p className="text-[10px] text-slate-500">Drafts</p><p className="mt-1 text-xl font-extrabold tabular-nums text-amber-700">{examsState.error ? '—' : examsState.data.filter(exam => exam.status === 'draft').length}</p></div>
+                    </div>
+                  )}
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-slate-400">{examsState.error ? 'Assessment data unavailable' : 'Schedules, assessment records and controls'}</span>
+                    <span className="text-xs font-bold text-[#C62839]">Open assessment data <span aria-hidden="true">→</span></span>
                   </div>
-                  <div className="hidden overflow-x-auto rounded-xl border border-slate-200 lg:block">
-                    <table className="min-w-[900px] w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
-                        <tr>
-                          <th className="py-2.5 px-3">Title</th>
-                          <th className="py-2.5 px-3">Subject</th>
-                          <th className="py-2.5 px-3">Duration</th>
-                          <th className="py-2.5 px-3">Schedule</th>
-                          <th className="py-2.5 px-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {examsState.data.slice(0, 5).map(exam => {
-                          const sub = subjectsState.data.find(s => s.id === exam.subject_id);
-                          return (
-                            <tr key={exam.id} className="hover:bg-slate-50">
-                              <td className="py-2.5 px-3 font-semibold text-[#111A43]">{exam.title}</td>
-                              <td className="py-2.5 px-3 text-slate-600">{sub?.name || 'General'}</td>
-                              <td className="py-2.5 px-3 text-slate-600">{exam.duration_minutes} mins</td>
-                              <td className="py-2.5 px-3 text-[11px] text-slate-500">
-                                {exam.opens_at ? new Date(exam.opens_at).toLocaleDateString() : 'Unscheduled'}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <span
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                    exam.status === 'published'
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : exam.status === 'draft'
-                                      ? 'bg-amber-50 text-amber-700'
-                                      : 'bg-slate-100 text-slate-600'
-                                  }`}
-                                >
-                                  {exam.status}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        {!examsState.data.length && (
-                          <tr>
-                            <td colSpan={5} className="py-8 text-center text-slate-400">
-                              No examinations created yet. Click "Create Examination" to schedule your first assessment.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  </>
-                )}
+                </button>
               </div>
 
               {/* Right Column: Integrity Architecture */}
