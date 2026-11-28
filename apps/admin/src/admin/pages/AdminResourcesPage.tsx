@@ -372,49 +372,55 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><AlertCircle size={17} className="mt-0.5 shrink-0" /> <span>{error}</span></div>}
       {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
 
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <section aria-label="Resource overview" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: 'Loaded resources', value: resources.length, icon: <BookOpen size={18} />, tone: 'bg-[#111A43]' },
-          { label: 'Published in list', value: publishedCount, icon: <CheckCircle2 size={18} />, tone: 'bg-emerald-600' },
-          { label: 'Drafts in list', value: draftCount, icon: <FileText size={18} />, tone: 'bg-amber-500' },
-          { label: 'Links in list', value: linkCount, icon: <Globe size={18} />, tone: 'bg-blue-600' },
+          { label: 'Total resources', value: resources.length, hint: 'Currently loaded', icon: <BookOpen size={17} />, tone: 'text-[#111A43]', tile: 'bg-[#111A43]/[0.07]' },
+          { label: 'Published', value: publishedCount, hint: 'Available to students', icon: <CheckCircle2 size={17} />, tone: 'text-emerald-700', tile: 'bg-emerald-50' },
+          { label: 'Drafts', value: draftCount, hint: 'Awaiting review', icon: <FileText size={17} />, tone: 'text-amber-700', tile: 'bg-amber-50' },
+          { label: 'External links', value: linkCount, hint: 'Videos, sites & exercises', icon: <Globe size={17} />, tone: 'text-blue-700', tile: 'bg-blue-50' },
         ].map((item) => (
-          <div key={item.label} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ' + item.tone}>{item.icon}</div>
-            <div><p className="text-xl font-black leading-none text-[#111A43]">{item.value}</p><p className="mt-1 text-[11px] font-semibold text-slate-500">{item.label}</p></div>
-          </div>
+          <article key={item.label} className="relative min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_3px_14px_rgba(15,23,42,0.035)] sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.09em] text-slate-500">{item.label}</p><p className="mt-2 text-2xl font-black leading-none tracking-tight text-[#111A43] tabular-nums">{item.value}</p></div>
+              <span className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ' + item.tile + ' ' + item.tone}>{item.icon}</span>
+            </div>
+            <p className="mt-3 truncate text-[11px] font-medium text-slate-400">{item.hint}</p>
+          </article>
         ))}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-5">
-          <label className="relative xl:col-span-1">
+      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_3px_14px_rgba(15,23,42,0.035)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+          <div><h2 className="text-xs font-extrabold text-[#111A43]">Find a resource</h2><p className="mt-0.5 text-[11px] text-slate-400">Narrow the library by programme, subject, type or status.</p></div>
+          {(query || programmeFilter !== 'all' || subjectFilter !== 'all' || typeFilter !== 'all' || statusFilter !== 'all') && <button type="button" onClick={() => { setQuery(''); setProgrammeFilter('all'); setSubjectFilter('all'); setTypeFilter('all'); setStatusFilter('all'); }} className="rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[#C62839] hover:bg-rose-50">Clear filters</button>}
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-5">
+          <label className="relative sm:col-span-2 xl:col-span-1">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search resources…" className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-xs outline-none focus:border-[#111A43]" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title, subject…" className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-9 pr-3 text-xs text-slate-700 outline-none transition focus:border-[#111A43] focus:bg-white focus:ring-2 focus:ring-[#111A43]/[0.08]" />
           </label>
-          <select value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setSubjectFilter('all'); }} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700">
+          <select aria-label="Filter by programme" value={programmeFilter} onChange={(event) => { setProgrammeFilter(event.target.value); setSubjectFilter('all'); }} className="h-10 min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-[#111A43] focus:bg-white">
             <option value="all">All programmes</option>
             {programmes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-          <select value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700">
+          <select aria-label="Filter by subject" value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)} className="h-10 min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-[#111A43] focus:bg-white">
             <option value="all">All subjects</option>
             {subjects.filter((item) => programmeFilter === 'all' || item.programme_id === programmeFilter).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700">
-            <option value="all">All resource types</option>
-            <option value="document">Documents</option><option value="video">Videos</option><option value="website">Websites</option><option value="exercise">Exercises</option>
+          <select aria-label="Filter by resource type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-10 min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-[#111A43] focus:bg-white">
+            <option value="all">All types</option><option value="document">Documents</option><option value="video">Videos</option><option value="website">Websites</option><option value="exercise">Exercises</option>
           </select>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700">
+          <select aria-label="Filter by publication status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-10 min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs text-slate-700 outline-none focus:border-[#111A43] focus:bg-white">
             <option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option>
           </select>
         </div>
       </section>
 
-      <section className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-12">
-        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-8">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <div><h2 className="text-sm font-bold text-[#111A43]">Resource library</h2><p className="mt-0.5 text-[11px] text-slate-500">{filtered.length} matching records</p></div>
-            <span className="text-[11px] text-slate-400">Live records</span>
+      <section className="grid min-w-0 grid-cols-1 items-start gap-4 2xl:grid-cols-12">
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_4px_18px_rgba(15,23,42,0.045)] 2xl:col-span-8">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3.5 sm:px-5">
+            <div><h2 className="text-sm font-extrabold tracking-tight text-[#111A43]">Resource library</h2><p className="mt-0.5 text-[11px] text-slate-500">{filtered.length} results · {resources.length} loaded</p></div>
+            <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-500">Library</span>
           </div>
           {loading ? (
             <div className="space-y-3 p-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-12 animate-pulse rounded-lg bg-slate-100" />)}</div>
@@ -490,8 +496,8 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
           )}
         </div>
 
-        <aside className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm xl:col-span-4">
-          <div className="flex items-center justify-between"><h2 className="text-sm font-bold text-[#111A43]">Resource details</h2>{selected && <button type="button" onClick={() => setSelectedId(null)} aria-label="Clear selection" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={15} /></button>}</div>
+        <aside className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_18px_rgba(15,23,42,0.045)] 2xl:col-span-4 2xl:sticky 2xl:top-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3"><div><h2 className="text-sm font-extrabold text-[#111A43]">Resource details</h2><p className="mt-0.5 text-[11px] text-slate-400">Selected item overview and actions</p></div>{selected && <button type="button" onClick={() => setSelectedId(null)} aria-label="Clear selection" className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={15} /></button>}</div>
           {!selected ? <div className="py-12 text-center text-xs text-slate-500">Select a resource to inspect its details.</div> : (
             <div className="mt-4 space-y-4">
               <div className="flex h-32 items-center justify-center rounded-xl bg-[#111A43] text-white"><div className="text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#D5A75B]">{typeIcon(selected.resource_type)}</div><p className="mt-2 text-xs font-bold">{typeLabel(selected.resource_type)}</p><p className="mt-1 max-w-[220px] truncate text-[10px] text-slate-300">{selected.storage_path ? selected.storage_path.split('/').pop() : selected.resource_url}</p></div></div>
