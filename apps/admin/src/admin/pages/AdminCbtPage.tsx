@@ -2224,14 +2224,6 @@ export default function AdminCbtPage() {
                   {!examsState.data.length && <option value="">No examinations created</option>}
                 </select>
 
-                <button
-                  onClick={() => fetchLiveAttempts(monitoringExamId)}
-                  disabled={attemptsState.loading}
-                  className="flex min-h-10 w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto sm:py-1.5"
-                >
-                  <RefreshCw size={13} className={attemptsState.loading ? 'animate-spin' : ''} />
-                  <span>Refresh Sessions</span>
-                </button>
               </div>
 
               <div className="flex items-center gap-2 self-start sm:self-auto">
