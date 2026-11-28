@@ -2290,67 +2290,67 @@ export default function AdminCbtPage() {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#F8F9FC] p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
             <div className="mx-auto w-full max-w-6xl space-y-5 sm:space-y-6">
               <div>
-                <h2 className="text-base font-bold text-[#111A43]">CBT Administration Policies &amp; Settings</h2>
-                <p className="text-xs text-slate-500">
-                  Delineation between database-enforced examination rules, locally stored station preferences, and capabilities awaiting schema extension.
+                <h2 className="text-base font-bold text-[#111A43]">CBT Settings</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Set your usual exam defaults and see how examination rules and student monitoring work.
                 </p>
               </div>
 
-              {/* Category A: Database-Enforced Policies (Per Examination) */}
+              {/* Rules applied to every examination */}
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Lock size={16} className="text-[#111A43]" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#111A43]">
-                    1. Database-Enforced Examination Policies
+                    Rules that protect every examination
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  These policies are structurally enforced at the database level by PostgreSQL constraints and server functions:
+                  These rules are handled automatically by the system. You do not need to turn them on here.
                 </p>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                    <p className="font-semibold text-slate-800">Single Attempt per Candidate</p>
+                    <p className="font-semibold text-slate-800">One attempt per student</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Enforced by <code>UNIQUE (assessment_id, student_account_id)</code> in <code>upec_assessment_attempts</code>.
+                      Each student can take a particular examination only once.
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                    <p className="font-semibold text-slate-800">Server-Authoritative Duration</p>
+                    <p className="font-semibold text-slate-800">Exam time limit</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Enforced by <code>upec_begin_assessment</code>. Attempt expires at <code>now() + duration_minutes</code>.
+                      The countdown is controlled by the system. An attempt ends when its allowed time runs out.
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                    <p className="font-semibold text-slate-800">Opening &amp; Closing Windows</p>
+                    <p className="font-semibold text-slate-800">Opening and closing time</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Enforced by <code>opens_at</code> and <code>closes_at</code> database checks. Starts outside the window fail.
+                      Students can only start an examination during the dates and times set for it.
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-                    <p className="font-semibold text-slate-800">Candidate Eligibility Control</p>
+                    <p className="font-semibold text-slate-800">Who can take an exam</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Enforced by <code>upec_assessment_eligibility</code> table when restricted mode is activated.
+                      You can limit an examination to selected students when setting its access list.
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Category B: Browser-local station preferences */}
+              {/* Defaults saved in this browser */}
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Settings size={16} className="text-[#C62839]" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#C62839]">
-                    2. Browser-local Admin Defaults
+                    Your usual exam defaults
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  These are personal defaults for this browser only. They do not sync to other devices or change an examination once it is published.
+                  These are starting values for you on this browser. They help when creating a new exam; they do not change exams that have already been created or published.
                 </p>
 
                 <form onSubmit={handleSaveStationSettings} className="space-y-4 text-xs">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label className="block space-y-1 font-semibold text-slate-700">
-                      <span>Default Pass Mark (%) for Analytics</span>
+                      <span>Pass mark (%)</span>
                       <input
                         type="number"
                         min={10}
@@ -2362,12 +2362,12 @@ export default function AdminCbtPage() {
                         className="min-h-12 w-full rounded-lg border border-slate-200 bg-white p-3 text-base font-medium focus:border-[#111A43] focus:outline-hidden"
                       />
                       <span className="text-[10px] font-normal text-slate-400">
-                        Used to calculate pass rate percentages in the Results &amp; Analytics tab.
+                        Used when showing pass rates in examination results.
                       </span>
                     </label>
 
                     <label className="block space-y-1 font-semibold text-slate-700">
-                      <span>Default Duration (Minutes) Prefill</span>
+                      <span>Usual exam duration (minutes)</span>
                       <input
                         type="number"
                         min={10}
@@ -2379,7 +2379,7 @@ export default function AdminCbtPage() {
                         className="w-full rounded-lg border border-slate-200 p-2 focus:border-[#111A43] focus:outline-hidden"
                       />
                       <span className="text-[10px] font-normal text-slate-400">
-                        Automatically populates the duration field when drafting new assessments.
+                        This time is filled in automatically when you create a new exam. You can change it for each exam.
                       </span>
                     </label>
                   </div>
@@ -2388,27 +2388,27 @@ export default function AdminCbtPage() {
                     type="submit"
                     className="min-h-12 w-full rounded-lg bg-[#111A43] px-4 py-3 font-bold text-white hover:bg-[#1c2965] transition sm:w-auto"
                   >
-                    Save Local Defaults
+                    Save my defaults
                   </button>
                 </form>
               </div>
 
-              {/* Category C: Connected student delivery and monitoring controls */}
+              {/* Student exam experience and monitoring */}
               <div className="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2 sm:p-4">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={16} className="text-emerald-700" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900">
-                    3. Connected Student Delivery &amp; Monitoring
+                    What happens during an exam
                   </h3>
                 </div>
                 <p className="text-[11px] text-emerald-800">
-                  These controls are wired through the assessment API and student portal. Their database columns and per-attempt telemetry storage are included in the CBT migrations.
+                  These features are already connected to the student examination page.
                 </p>
                 <ul className="list-disc pl-5 text-xs text-emerald-900 space-y-1">
-                  <li><strong>Question order:</strong> Stable per-attempt shuffling keeps a candidate's paper consistent after refresh.</li>
-                  <li><strong>Option order:</strong> Stable option permutations are mapped back to the original answer key before grading.</li>
-                  <li><strong>Score withholding:</strong> Scores remain hidden until the assessment closes when that option is enabled.</li>
-                  <li><strong>Candidate telemetry:</strong> Heartbeats, question position and tab-focus loss are recorded for the live monitoring desk. Focus signals are client-reported, not proof of physical presence.</li>
+                  <li><strong>Question order:</strong> Questions can appear in a different order for each student. The order stays the same for that student if they refresh the page.</li>
+                  <li><strong>Answer order:</strong> Answer choices can be mixed for each student, while answers are still marked correctly.</li>
+                  <li><strong>When scores appear:</strong> You can keep scores hidden until the examination closes.</li>
+                  <li><strong>Student activity:</strong> The monitoring page records whether a student is still active, their current question and when they switch away from the exam screen. A screen-switch alert is only a warning; it does not by itself prove cheating.</li>
                 </ul>
               </div>
             </div>
