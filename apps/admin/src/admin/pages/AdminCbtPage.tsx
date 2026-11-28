@@ -1091,6 +1091,7 @@ export default function AdminCbtPage() {
         }
         .cbt-workspace input.pl-10 { padding-left: 2.5rem !important; }
         .cbt-workspace input.pl-11 { padding-left: 2.75rem !important; }
+        .cbt-workspace input.pl-8 { padding-left: 2rem !important; }
         .cbt-workspace textarea { min-height: 104px; resize: vertical; }
         .cbt-workspace button { transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
         .cbt-workspace article { min-width: 0; }
@@ -1433,14 +1434,7 @@ export default function AdminCbtPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-2.5 text-xs text-slate-600">
-                    <ShieldAlert size={16} className="text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold text-slate-800">Telemetry Boundary</p>
-                      <p className="text-[11px] text-slate-500">
-                        Candidate heartbeat timestamps, question position and tab-focus loss events are now recorded by the student examination client and displayed from the telemetry table. These are client-reported signals, not proof of physical presence.
-                      </p>
-                    </div>
+div>
                   </div>
 
                   <div className="pt-2 border-t border-slate-200">
@@ -1999,7 +1993,7 @@ export default function AdminCbtPage() {
                 <div className="p-3 sm:p-5">
                   <label className="mb-2 block text-[11px] font-bold text-slate-700" htmlFor="cbt-candidate-search">Search by student name</label>
                   <div className="relative max-w-2xl">
-                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input id="cbt-candidate-search" type="text" value={studentSearchInput} onChange={e => setStudentSearchInput(e.target.value)} placeholder="Enter at least 2 characters…" className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-[#111A43] focus:bg-white focus:ring-4 focus:ring-[#111A43]/5"/>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
