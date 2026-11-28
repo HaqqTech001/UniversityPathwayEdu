@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import AdminPortalApp from '../admin/AdminPortalApp';
+import AdminPortalApp from '../../apps/admin/src/admin/AdminPortalApp';
 
 const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 export const getStaffToken = () => sessionStorage.getItem('upec_staff_token');
