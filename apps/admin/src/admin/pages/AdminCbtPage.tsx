@@ -223,6 +223,13 @@ export default function AdminCbtPage() {
   const [attemptsState, setAttemptsState] = useState<SectionState<Attempt[]>>({ data: [], loading: false, error: null });
   const resultsRequestRef = useRef(0);
   const attemptsRequestRef = useRef(0);
+  const fetchErrorToastRef = useRef<Map<string, number>>(new Map());
+  const notifyFetchError = (key: string, message: string) => {
+    const now = Date.now();
+    if (now - (fetchErrorToastRef.current.get(key) || 0) < 30000) return;
+    fetchErrorToastRef.current.set(key, now);
+    notify(message, 'error');
+  };
 
   // Filtering & Pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -305,7 +312,7 @@ export default function AdminCbtPage() {
   const [notificationMode, setNotificationMode] = useState<'schedule' | 'attendance' | 'performance'>('schedule');
   const [sendingNotification, setSendingNotification] = useState(false);
 
-  // CBT Station Settings (stored durably in localStorage, clearly mapped to engine boundaries)
+  // These preferences are local to this browser; they are not server-enforced exam settings.
   type StationSettings = {
     defaultPassMark: number;
     defaultDurationMinutes: number;
@@ -325,7 +332,6 @@ export default function AdminCbtPage() {
       enforceFocusNotice: true
     };
   });
-  const [settingsNotice, setSettingsNotice] = useState('');
   const [savingAction, setSavingAction] = useState(false);
 
   // Independent Data Fetchers
@@ -333,18 +339,16 @@ export default function AdminCbtPage() {
     setExamsState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const res = await api('/api/staff/academic/assessments');
+      fetchErrorToastRef.current.delete('assessments');
       setExamsState({ data: res.assessments || [], loading: false, error: null, statusCode: 200 });
       if (res.assessments?.length) {
         setSelectedExamForResults(prev => prev || res.assessments[0].id);
         setMonitoringExamId(prev => prev || res.assessments[0].id);
       }
     } catch (err: any) {
-      setExamsState(prev => ({
-        ...prev,
-        loading: false,
-        error: err.message || 'Failed to fetch assessments.',
-        statusCode: err.status || 500
-      }));
+      const message = err.message || 'Failed to fetch assessments.';
+      notifyFetchError('assessments', message);
+      setExamsState(prev => ({ ...prev, loading: false, error: message, statusCode: err.status || 500 }));
     }
   };
 
@@ -352,14 +356,12 @@ export default function AdminCbtPage() {
     setQuestionsState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const res = await api('/api/staff/academic/questions');
+      fetchErrorToastRef.current.delete('questions');
       setQuestionsState({ data: res.questions || [], loading: false, error: null, statusCode: 200 });
     } catch (err: any) {
-      setQuestionsState(prev => ({
-        ...prev,
-        loading: false,
-        error: err.message || 'Failed to fetch questions.',
-        statusCode: err.status || 500
-      }));
+      const message = err.message || 'Failed to fetch questions.';
+      notifyFetchError('questions', message);
+      setQuestionsState(prev => ({ ...prev, loading: false, error: message, statusCode: err.status || 500 }));
     }
   };
 
@@ -367,14 +369,12 @@ export default function AdminCbtPage() {
     setSubjectsState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const res = await api('/api/staff/academic/catalogue');
+      fetchErrorToastRef.current.delete('catalogue');
       setSubjectsState({ data: res.subjects || [], loading: false, error: null, statusCode: 200 });
     } catch (err: any) {
-      setSubjectsState(prev => ({
-        ...prev,
-        loading: false,
-        error: err.message || 'Failed to fetch subject catalogue.',
-        statusCode: err.status || 500
-      }));
+      const message = err.message || 'Failed to fetch subject catalogue.';
+      notifyFetchError('catalogue', message);
+      setSubjectsState(prev => ({ ...prev, loading: false, error: message, statusCode: err.status || 500 }));
     }
   };
 
@@ -393,18 +393,15 @@ export default function AdminCbtPage() {
     try {
       const res = await api(`/api/staff/academic/assessments/${examId}/results`);
       if (requestId !== resultsRequestRef.current) return;
+      fetchErrorToastRef.current.delete('results');
       setResultsState({ data: res, loading: false, error: null, statusCode: 200 });
     } catch (err: any) {
       if (requestId !== resultsRequestRef.current) return;
-      setResultsState({
-        data: null,
-        loading: false,
-        error:
-          err.status === 403
-            ? 'Access Denied: As an academic teacher, you may only view examination results for assessments you authored.'
-            : err.message || 'Failed to fetch examination results.',
-        statusCode: err.status || 500
-      });
+      const message = err.status === 403
+        ? 'Access Denied: As an academic teacher, you may only view examination results for assessments you authored.'
+        : err.message || 'Failed to fetch examination results.';
+      notifyFetchError('results', message);
+      setResultsState({ data: null, loading: false, error: message, statusCode: err.status || 500 });
     }
   };
 
@@ -438,18 +435,15 @@ export default function AdminCbtPage() {
     try {
       const res = await api(`/api/staff/academic/assessments/${examId}/attempts`);
       if (requestId !== attemptsRequestRef.current) return;
+      fetchErrorToastRef.current.delete('attempts');
       setAttemptsState({ data: res.attempts || [], loading: false, error: null, statusCode: 200 });
     } catch (err: any) {
       if (requestId !== attemptsRequestRef.current) return;
-      setAttemptsState({
-        data: [],
-        loading: false,
-        error:
-          err.status === 403
-            ? 'Access Denied: As an academic teacher, you may only monitor assessments you authored.'
-            : err.message || 'Failed to query active candidate sessions from server.',
-        statusCode: err.status || 500
-      });
+      const message = err.status === 403
+        ? 'Access Denied: As an academic teacher, you may only monitor assessments you authored.'
+        : err.message || 'Failed to query active candidate sessions from server.';
+      notifyFetchError('attempts', message);
+      setAttemptsState({ data: [], loading: false, error: message, statusCode: err.status || 500 });
     }
   };
 
@@ -489,7 +483,9 @@ export default function AdminCbtPage() {
       } catch (err: any) {
         if (!cancelled) {
           setSearchedStudents([]);
-          setStudentSearchError(err.message || 'Candidate search failed. Retry the search.');
+          const message = err.message || 'Candidate search failed. Retry the search.';
+          setStudentSearchError(message);
+          notifyFetchError('student-search', message);
         }
       } finally {
         if (!cancelled) setSearchingStudents(false);
@@ -706,7 +702,9 @@ export default function AdminCbtPage() {
       const response = await api('/api/staff/academic/questions/' + encodeURIComponent(q.id) + '/history');
       setQuestionHistory(Array.isArray(response.history) ? response.history : []);
     } catch (error: any) {
-      setQuestionHistoryError(error?.message || 'Could not load question history.');
+      const message = error?.message || 'Could not load question history.';
+      setQuestionHistoryError(message);
+      notifyFetchError('question-history', message);
     } finally {
       setQuestionHistoryLoading(false);
     }
@@ -727,7 +725,9 @@ export default function AdminCbtPage() {
       await fetchQuestions();
       await handleViewQuestionHistory(questionHistoryTarget);
     } catch (error: any) {
-      setQuestionHistoryError(error?.message || 'Could not restore this version.');
+      const message = error?.message || 'Could not restore this version.';
+      setQuestionHistoryError(message);
+      notifyFetchError('question-history-restore', message);
     } finally {
       setQuestionHistoryLoading(false);
     }
@@ -944,9 +944,7 @@ export default function AdminCbtPage() {
     e.preventDefault();
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(stationSettings));
-      setSettingsNotice('Station preferences durably saved to this browser session.');
-      notify('Station preferences saved.', 'success');
-      setTimeout(() => setSettingsNotice(''), 4000);
+      notify('Station preferences saved on this browser only. They are not synced to other devices or enforced by the exam server.', 'success');
     } catch {
       notify('Unable to save station preferences to local storage.', 'error');
     }
@@ -1062,7 +1060,6 @@ export default function AdminCbtPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-lg font-extrabold leading-tight text-[#111A43] sm:truncate sm:text-2xl">CBT &amp; Examinations</h1>
             <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 sm:inline-flex">
-              2025/2026 Academic Session
             </span>
           </div>
           <p className="max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-[11px]">
@@ -1260,21 +1257,7 @@ export default function AdminCbtPage() {
                     View All Assessments &rarr;
                   </button>
                 </div>
-
-                {examsState.error ? (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle size={16} />
-                      <span>{examsState.error}</span>
-                    </div>
-                    <button
-                      onClick={fetchAssessments}
-                      className="flex items-center gap-1 rounded bg-rose-100 px-2 py-1 font-bold text-rose-800 hover:bg-rose-200"
-                    >
-                      <RotateCcw size={12} /> Retry
-                    </button>
-                  </div>
-                ) : examsState.loading ? (
+                {examsState.loading ? (
                   <div className="space-y-2 p-4">
                     <div className="h-8 animate-pulse rounded bg-slate-100" />
                     <div className="h-8 animate-pulse rounded bg-slate-100" />
@@ -1449,24 +1432,7 @@ export default function AdminCbtPage() {
                 </button>
               </div>
             </div>
-
-            {/* Error Banner */}
-            {questionsState.error && (
-              <div className="shrink-0 flex flex-col items-stretch justify-between gap-2 border-b border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-2">
-                  <AlertCircle size={16} />
-                  <span>{questionsState.error}</span>
-                </div>
-                <button
-                  onClick={fetchQuestions}
-                  className="flex items-center gap-1 rounded bg-rose-100 px-2 py-1 font-bold text-rose-800 hover:bg-rose-200"
-                >
-                  <RotateCcw size={12} /> Retry
-                </button>
-              </div>
-            )}
-
-            {/* Mobile question review cards */}
+{/* Mobile question review cards */}
             <div className="grid min-h-0 gap-3 overflow-y-auto p-3 sm:hidden">
               {questionsState.loading ? (
                 [1, 2, 3].map(item => <div key={item} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4"><div className="h-3 w-1/3 rounded bg-slate-200" /><div className="mt-3 h-4 w-full rounded bg-slate-100" /><div className="mt-2 h-4 w-2/3 rounded bg-slate-100" /></div>)
@@ -1706,24 +1672,7 @@ export default function AdminCbtPage() {
                 </button>
               </div>
             </div>
-
-            {/* Error Banner */}
-            {examsState.error && (
-              <div className="shrink-0 flex flex-col items-stretch justify-between gap-2 border-b border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-2">
-                  <AlertCircle size={16} />
-                  <span>{examsState.error}</span>
-                </div>
-                <button
-                  onClick={fetchAssessments}
-                  className="flex items-center gap-1 rounded bg-rose-100 px-2 py-1 font-bold text-rose-800 hover:bg-rose-200"
-                >
-                  <RotateCcw size={12} /> Retry
-                </button>
-              </div>
-            )}
-
-            {/* Mobile examination cards */}
+{/* Mobile examination cards */}
             <div className="grid min-h-0 gap-3 overflow-y-auto p-3 sm:hidden">
               {examsState.loading ? (
                 [1, 2, 3].map(item => <div key={item} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4"><div className="h-4 w-2/3 rounded bg-slate-200" /><div className="mt-3 h-3 w-1/3 rounded bg-slate-100" /><div className="mt-4 h-9 rounded bg-slate-100" /></div>)
@@ -1940,7 +1889,6 @@ export default function AdminCbtPage() {
               </div>
 
               {searchingStudents && <p className="text-xs text-slate-400">Searching verified accounts...</p>}
-              {studentSearchError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{studentSearchError}</p>}
 
               {searchedStudents.length > 0 && (
                 <>
@@ -2020,24 +1968,7 @@ export default function AdminCbtPage() {
                 <span>Refresh Results</span>
               </button>
             </div>
-
-            {/* Error Banner */}
-            {resultsState.error && (
-              <div className="shrink-0 flex flex-col items-stretch justify-between gap-2 border-b border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-2">
-                  <AlertCircle size={16} />
-                  <span>{resultsState.error}</span>
-                </div>
-                <button
-                  onClick={() => fetchResults(selectedExamForResults)}
-                  className="flex items-center gap-1 rounded bg-rose-100 px-2 py-1 font-bold text-rose-800 hover:bg-rose-200"
-                >
-                  <RotateCcw size={12} /> Retry
-                </button>
-              </div>
-            )}
-
-            {/* Analytics KPI Ribbon (Derived purely from authentic database records) */}
+{/* Analytics KPI Ribbon (Derived purely from authentic database records) */}
             {resultsAnalytics && (
               <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-slate-200 bg-slate-50/40 p-3 sm:grid-cols-4">
                 <div className="rounded-lg border border-slate-200 bg-white p-2.5">
@@ -2179,13 +2110,6 @@ export default function AdminCbtPage() {
                 </p>
               </div>
 
-              {settingsNotice && (
-                <div role="status" className="rounded-lg bg-emerald-50 p-3 text-xs leading-5 text-emerald-800 flex items-start gap-2">
-                  <CheckCircle2 size={16} />
-                  <span>{settingsNotice}</span>
-                </div>
-              )}
-
               {/* Category A: Database-Enforced Policies (Per Examination) */}
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center gap-2">
@@ -2225,7 +2149,7 @@ export default function AdminCbtPage() {
                 </div>
               </div>
 
-              {/* Category B: Station Preferences (Persisted in localStorage) */}
+              {/* Category B: Browser-local station preferences */}
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Settings size={16} className="text-[#C62839]" />
@@ -2234,7 +2158,7 @@ export default function AdminCbtPage() {
                   </h3>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Settings persisted in browser storage (<code>localStorage</code>) across sessions for this administrative terminal:
+                  These preferences are saved only in this browser (<code>localStorage</code>). They do not sync to other devices, change published exam settings, or enforce rules on candidate stations.
                 </p>
 
                 <form onSubmit={handleSaveStationSettings} className="space-y-4 text-xs">
@@ -2362,24 +2286,7 @@ export default function AdminCbtPage() {
                 </span>
               </div>
             </div>
-
-            {/* Error Banner */}
-            {attemptsState.error && (
-              <div className="shrink-0 flex flex-col items-stretch justify-between gap-2 border-b border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-2">
-                  <AlertCircle size={16} />
-                  <span>{attemptsState.error}</span>
-                </div>
-                <button
-                  onClick={() => fetchLiveAttempts(monitoringExamId)}
-                  className="flex items-center gap-1 rounded bg-rose-100 px-2 py-1 font-bold text-rose-800 hover:bg-rose-200"
-                >
-                  <RotateCcw size={12} /> Retry
-                </button>
-              </div>
-            )}
-
-            {/* Honest Telemetry Notice Banner */}
+{/* Honest Telemetry Notice Banner */}
             <div className="shrink-0 border-b border-amber-200 bg-amber-50/70 px-4 py-2 text-[11px] text-amber-900 flex items-start gap-2">
               <ShieldAlert size={15} className="text-amber-700 shrink-0 mt-0.5" />
               <div>
