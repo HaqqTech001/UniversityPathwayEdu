@@ -52,6 +52,39 @@ export default function AdminApp() {
     }
   }, []);
 
+  // Apply one authentication boundary to every admin module, including pages
+  // that call fetch directly instead of going through staffRequest.
+  useEffect(() => {
+    const nativeFetch = window.fetch.bind(window);
+    const guardedFetch: typeof window.fetch = async (input, init) => {
+      const response = await nativeFetch(input, init);
+      const requestUrl = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+      if (
+        response.status === 401 &&
+        requestUrl.includes('/api/staff/') &&
+        !requestUrl.includes('/api/staff/auth/login')
+      ) {
+        window.dispatchEvent(new Event('upec-admin-session-expired'));
+      }
+      return response;
+    };
+    const handleSessionExpired = () => {
+      clearAdminSession();
+      setProfile(null);
+      setChecking(false);
+    };
+    window.addEventListener('upec-admin-session-expired', handleSessionExpired);
+    window.fetch = guardedFetch;
+    return () => {
+      window.removeEventListener('upec-admin-session-expired', handleSessionExpired);
+      if (window.fetch === guardedFetch) window.fetch = nativeFetch;
+    };
+  }, []);
+
   useEffect(() => {
     if (getStaffToken()) {
       void verifyStaffSession();
