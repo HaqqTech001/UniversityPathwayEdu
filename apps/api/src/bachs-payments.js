@@ -82,15 +82,26 @@ export async function handleBachsWebhook(req,res){
   if(!event?.id||!event?.type||!event?.data)return res.status(400).json({error:'Invalid webhook event.'});
   const data=event.data,metadata=data.metadata||{};
   const attemptId=metadata.upec_payment_attempt_id||data.upec_payment_attempt_id;
-  if(event.type==='collection.succeeded'&&!validUuid(attemptId)){
-   await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id',ignoreDuplicates:true});
-   return res.status(202).json({received:true,reviewRequired:true});
-  }
   if(event.type==='collection.succeeded'){
    if(data.status!=='SUCCEEDED'||data.currency!=='NGN')return res.status(202).json({received:true,reviewRequired:true});
    let resolvedAttemptId=attemptId;
-   if(!validUuid(resolvedAttemptId)&&data.reference){const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('reference',data.reference).maybeSingle();if(matchError)throw matchError;resolvedAttemptId=matched?.id;}
-   if(!validUuid(resolvedAttemptId))return res.status(202).json({received:true,reviewRequired:true});
+   // Bachs collection events are not guaranteed to include custom checkout metadata.
+   // Reconcile using the immutable merchant reference first, then the provider checkout ID.
+   if(!validUuid(resolvedAttemptId)&&data.reference){
+    const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('reference',data.reference).maybeSingle();
+    if(matchError)throw matchError;
+    resolvedAttemptId=matched?.id;
+   }
+   if(!validUuid(resolvedAttemptId)&&data.checkout_id){
+    const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('provider_session_id',data.checkout_id).maybeSingle();
+    if(matchError)throw matchError;
+    resolvedAttemptId=matched?.id;
+   }
+   if(!validUuid(resolvedAttemptId)){
+    const {error:reviewError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id',ignoreDuplicates:true});
+    if(reviewError)throw reviewError;
+    return res.status(202).json({received:true,reviewRequired:true});
+   }
    const amount=Number(data.amount);
    if(!Number.isFinite(amount))return res.status(400).json({error:'Payment amount missing.'});
    const reference=String(data.reference||data.id||event.id).slice(0,120);
