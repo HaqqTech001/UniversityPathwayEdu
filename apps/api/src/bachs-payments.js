@@ -63,15 +63,39 @@ staffBachsPayments.get('/',wrap(async(req,res)=>{
  res.json({payments:(data||[]).map(x=>({...x,student:byId.get(x.student_account_id)||null}))});
 }));
 
-function verifyBachs(raw,headers,secret){
+export function verifyBachs(raw,headers,secret){
+ // Official Bachs Node SDK v2 contract: X-Bachs-Signature-V2 contains
+ // t=<unix seconds>,v1=<hex HMAC-SHA256>; legacy timestamp/signature
+ // headers are supported only when the v2 header is absent.
  const v2=headers['x-bachs-signature-v2'];
- let timestamp=headers['x-bachs-timestamp'],signatures=[];
- if(v2){for(const part of v2.split(',')){const [k,v]=part.trim().split('=');if(k==='t')timestamp=v;if(k==='v1')signatures.push(v);}}
- else {const sig=headers['x-bachs-signature'];if(sig)signatures=[sig];}
+ let timestamp,signatures=[];
+ if(v2!==undefined){
+  if(typeof v2!=='string')return false;
+  for(const part of v2.split(',')){
+   const split=part.trim().split('=');
+   if(split.length!==2)return false;
+   const [key,value]=split;
+   if(key==='t')timestamp=value;
+   else if(key==='v1')signatures.push(value);
+  }
+  if(!timestamp||!signatures.length)return false;
+ }else{
+  timestamp=headers['x-bachs-timestamp'];
+  const legacy=headers['x-bachs-signature'];
+  if(typeof legacy==='string')signatures=[legacy];
+ }
  const seconds=Number(timestamp);
- if(!Number.isFinite(seconds)||Math.abs(Date.now()/1000-seconds)>300||!signatures.length)return false;
- const expected=crypto.createHmac('sha256',secret).update(String(seconds)+'.').update(raw).digest('hex');
- return signatures.some(sig=>{const a=Buffer.from(expected),b=Buffer.from(sig||'');return a.length===b.length&&crypto.timingSafeEqual(a,b);});
+ if(!Number.isInteger(seconds)||Math.abs(Date.now()/1000-seconds)>300||!signatures.length)return false;
+ const keyText=typeof secret==='string'&&secret.startsWith('whsec_')?secret.slice(6):'';
+ if(!keyText)return false;
+ let key;
+ try{key=Buffer.from(keyText,'base64');}catch{return false;}
+ if(!key.length||key.toString('base64').replace(/=+$/,'')!==keyText.replace(/=+$/,''))return false;
+ const expected=crypto.createHmac('sha256',key).update(String(seconds)+'.').update(raw).digest();
+ return signatures.some(signature=>{
+  const candidate=Buffer.from(String(signature).trim(),'hex');
+  return candidate.length===expected.length&&crypto.timingSafeEqual(candidate,expected);
+ });
 }
 export async function handleBachsWebhook(req,res){
  try{
