@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {Bachs,webhooks,BachsWebhookError} from '@bachs/sdk';
 import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
