@@ -1,3 +1,4 @@
+import {handleBachsWebhook} from './bachs-payments.js';
 import {queueMonthlyPaymentReminders} from './payment-reminders.js';
 import educationNews from './education-news.js';
 import {queueExamReminders,processEmailOutbox} from './notification-worker.js';
@@ -17,6 +18,7 @@ try{getMailer();if(!process.env.MAIL_FROM||process.env.MAIL_FROM.includes('youra
 
 const app=express();
 app.disable('x-powered-by');
+app.post('/api/webhooks/bachs',express.raw({type:'application/json',limit:'256kb'}),handleBachsWebhook);
 app.use(express.json({limit:'32kb'}));
 // Keep local Vite development origins enabled even if WEB_ORIGINS defines production hosts.
 const localWebOrigins=['http://localhost:5173','http://localhost:5174','http://127.0.0.1:5173','http://127.0.0.1:5174','http://localhost:3000','http://localhost:3100','http://127.0.0.1:3000','http://127.0.0.1:3100'];
