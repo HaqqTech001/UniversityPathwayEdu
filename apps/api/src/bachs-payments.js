@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+import {Bachs,webhooks,BachsWebhookError} from '@bachs/sdk';
 import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
@@ -6,17 +6,11 @@ import {requireRole} from './security.js';
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
 const money=value=>Number(Number(value).toFixed(2));
-const apiBase=()=>{if(process.env.BACHS_API_BASE_URL)return process.env.BACHS_API_BASE_URL.replace(/\/$/,'').replace(/\/v1$/,'')+'/v1';return (process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';};
-
-async function bachsRequest(path,body,idempotencyKey){
+const getBachs=()=>{
  const key=process.env.BACHS_API_KEY;
  if(!key)throw Object.assign(new Error('Online payment is not configured. Use bank transfer or contact Accounts.'),{status:503});
- const response=await fetch(apiBase()+path,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(body)});
- const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Object.assign(new Error(data.error?.message||data.message||'Bachs checkout could not be created.'),{status:502});
- return data.data||data;
-}
-
+ return new Bachs({apiKey:key});
+};
 export const studentBachsPayments=Router();
 studentBachsPayments.use(requireRole('student'));
 studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
@@ -38,7 +32,15 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  if(insertError)throw insertError;
  const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
  if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
- const checkout=await bachsRequest('/checkout-sessions',{pricing:{currency:'NGN',amount:amount.toFixed(2)},customer:{email:account.email,name:account.full_name||'UPEC Student'},payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],success_url:appUrl+'/portal/payments',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
+ const checkout=await getBachs().checkoutSessions.create({
+  pricing:{currency:'NGN',amount:amount.toFixed(2)},
+  customer:{email:account.email,name:account.full_name||'UPEC Student'},
+  payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],
+  success_url:appUrl+'/portal/payments',
+  cancel_url:appUrl+'/portal/payments?payment=cancelled',
+  reference,
+  metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}
+ },{idempotencyKey:'upec-checkout-'+attemptId});
  if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
  const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
  if(updateError)throw updateError;
@@ -63,46 +65,15 @@ staffBachsPayments.get('/',wrap(async(req,res)=>{
  res.json({payments:(data||[]).map(x=>({...x,student:byId.get(x.student_account_id)||null}))});
 }));
 
-export function verifyBachs(raw,headers,secret){
- // Official Bachs Node SDK v2 contract: X-Bachs-Signature-V2 contains
- // t=<unix seconds>,v1=<hex HMAC-SHA256>; legacy timestamp/signature
- // headers are supported only when the v2 header is absent.
- const v2=headers['x-bachs-signature-v2'];
- let timestamp,signatures=[];
- if(v2!==undefined){
-  if(typeof v2!=='string')return false;
-  for(const part of v2.split(',')){
-   const split=part.trim().split('=');
-   if(split.length!==2)return false;
-   const [key,value]=split;
-   if(key==='t')timestamp=value;
-   else if(key==='v1')signatures.push(value);
-  }
-  if(!timestamp||!signatures.length)return false;
- }else{
-  timestamp=headers['x-bachs-timestamp'];
-  const legacy=headers['x-bachs-signature'];
-  if(typeof legacy==='string')signatures=[legacy];
- }
- const seconds=Number(timestamp);
- if(!Number.isInteger(seconds)||Math.abs(Date.now()/1000-seconds)>300||!signatures.length)return false;
- const keyText=typeof secret==='string'&&secret.startsWith('whsec_')?secret.slice(6):'';
- if(!keyText)return false;
- let key;
- try{key=Buffer.from(keyText,'base64');}catch{return false;}
- if(!key.length||key.toString('base64').replace(/=+$/,'')!==keyText.replace(/=+$/,''))return false;
- const expected=crypto.createHmac('sha256',key).update(String(seconds)+'.').update(raw).digest();
- return signatures.some(signature=>{
-  const candidate=Buffer.from(String(signature).trim(),'hex');
-  return candidate.length===expected.length&&crypto.timingSafeEqual(candidate,expected);
- });
-}
+
 export async function handleBachsWebhook(req,res){
  try{
   const secret=process.env.BACHS_WEBHOOK_SECRET;
   const raw=Buffer.isBuffer(req.body)?req.body:Buffer.from('');
-  if(!secret||!verifyBachs(raw,req.headers,secret))return res.status(400).json({error:'Invalid webhook signature.'});
-  const event=JSON.parse(raw.toString('utf8'));
+  if(!secret)return res.status(503).json({error:'Webhook verification is not configured.'});
+  let event;
+  try{event=webhooks.constructEvent(raw,req.headers,secret);}
+  catch(error){if(error instanceof BachsWebhookError)return res.status(400).json({error:'Invalid webhook signature.'});throw error;}
   if(!event?.id||!event?.type||!event?.data)return res.status(400).json({error:'Invalid webhook event.'});
   const data=event.data,metadata=data.metadata||{};
   const attemptId=metadata.upec_payment_attempt_id||data.upec_payment_attempt_id;
