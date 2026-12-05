@@ -280,7 +280,7 @@ router.get('/learning/resources/:id/open',wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid resource ID.'});
  const {data,error}=await db.from('upec_learning_resources').select('resource_url,storage_path,allow_downloads').eq('id',req.params.id).eq('status','published').maybeSingle();
  if(error)throw error;if(!data)return res.status(404).json({error:'Resource unavailable.'});
- if(data.allow_downloads===false)return res.status(403).json({code:'RESOURCE_DOWNLOAD_DISABLED',error:'Downloads are disabled for this resource. Contact your administrator if you need access.'});
+ if(data.allow_downloads===false)return res.status(403).json({code:'RESOURCE_DOWNLOAD_DISABLED',error:'Access to this resource has been disabled by an administrator.'});
  if(data.storage_path){
   const signed=await db.storage.from('upec-learning').createSignedUrl(data.storage_path,120);
   if(signed.error)throw signed.error;
