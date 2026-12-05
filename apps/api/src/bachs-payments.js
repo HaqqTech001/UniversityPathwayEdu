@@ -6,7 +6,7 @@ import {requireRole} from './security.js';
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
 const money=value=>Number(Number(value).toFixed(2));
-const apiBase=()=>process.env.BACHS_API_BASE_URL||(process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';
+const apiBase=()=>{if(process.env.BACHS_API_BASE_URL)return process.env.BACHS_API_BASE_URL.replace(/\\/$/,'')+'/v1';return (process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';};
 
 async function bachsRequest(path,body,idempotencyKey){
  const key=process.env.BACHS_API_KEY;
@@ -36,13 +36,9 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  const attemptId=crypto.randomUUID(),reference='UPEC-'+crypto.randomUUID().replace(/-/g,'').toUpperCase();
  const {error:insertError}=await db.from('upec_bachs_checkout_attempts').insert({id:attemptId,student_account_id:req.actor.sub,invoice_type:invoiceType,invoice_id:invoiceId,amount_ngn:amount,reference});
  if(insertError)throw insertError;
- const product=await bachsRequest('/products',{name:'UPEC '+(invoiceType==='monthly'?'Monthly Programme Fee':'Registration Fee'),price:{currency:'NGN',amount:amount.toFixed(2)}},'upec-product-'+attemptId);
- if(!product.id)throw new Error('Bachs did not return a product identifier.');
- const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
- if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
- const checkout=await bachsRequest('/checkout-sessions',{product_cart:[{product_id:product.id}],customer:{email:account.email,name:account.full_name||'UPEC Student'},success_url:appUrl+'/portal/payments?payment=return',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
+ const checkout=await bachsRequest('/checkout-sessions',{pricing:{currency:'NGN',amount:amount.toFixed(2)},customer:{email:account.email,name:account.full_name||'UPEC Student'},payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],success_url:appUrl+'/portal/payments?payment=return',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
  if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
- const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
+ const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
  if(updateError)throw updateError;
  res.status(201).json({checkoutUrl:checkout.checkout_url,reference,attemptId,amountNgn:amount,status:'pending'});
 }));
@@ -89,10 +85,14 @@ export async function handleBachsWebhook(req,res){
    return res.status(202).json({received:true,reviewRequired:true});
   }
   if(event.type==='collection.succeeded'){
-   const amount=Number(data.settlement_amount??data.amount);
+   if(data.status!=='SUCCEEDED'||data.currency!=='NGN')return res.status(202).json({received:true,reviewRequired:true});
+   let resolvedAttemptId=attemptId;
+   if(!validUuid(resolvedAttemptId)&&data.reference){const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('reference',data.reference).maybeSingle();if(matchError)throw matchError;resolvedAttemptId=matched?.id;}
+   if(!validUuid(resolvedAttemptId))return res.status(202).json({received:true,reviewRequired:true});
+   const amount=Number(data.amount);
    if(!Number.isFinite(amount))return res.status(400).json({error:'Payment amount missing.'});
    const reference=String(data.reference||data.id||event.id).slice(0,120);
-   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:attemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.id||event.id),p_payload:event});
+   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:resolvedAttemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.id||event.id),p_payload:event});
    if(error)throw error;
    return res.status(200).json({received:true,result});
   }
