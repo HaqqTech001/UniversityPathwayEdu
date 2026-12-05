@@ -796,4 +796,5 @@ router.patch('/finance/registration-receipts/:id/review',permit('finance.manage'
  if(error?.message?.includes('already reviewed'))return res.status(409).json({error:error.message});
  if(error)throw error;res.json({receipt:data});
 }));
-\nexport default router;
+
+export default router;
