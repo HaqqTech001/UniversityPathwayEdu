@@ -22,6 +22,7 @@ import StudentFeeStatement from '../StudentFeeStatement';
 import StudentRegistrationFees from '../StudentRegistrationFees';
 import StudentMonthlyFees from '../StudentMonthlyFees';
 import StudentOnlinePayment from './StudentOnlinePayment';
+import StudentRegistrationTransfer from './StudentRegistrationTransfer';
 
 interface PaymentsTabViewProps {
   currentUser: StudentUser;
@@ -330,6 +331,7 @@ export default function PaymentsTabView({
                   </div>
                 </div>
               </div>
+              <StudentRegistrationTransfer />
             </div>
           )}
 
