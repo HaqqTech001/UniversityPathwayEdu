@@ -37,7 +37,7 @@ alter table public.upec_registration_payments add column if not exists source te
 
 create or replace function public.upec_process_bachs_payment(
  p_event_id text,p_event_type text,p_attempt_id uuid,p_amount numeric,p_provider_reference text,p_provider_payment_id text,p_payload jsonb
-) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $
+) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
 declare attempt public.upec_bachs_checkout_attempts; bill_month public.upec_student_monthly_fees; bill_reg public.upec_registration_invoices; inserted integer; recorded_reference text;
 begin
  -- Claim each authenticated event atomically. An unresolved event has processed_at NULL
@@ -71,20 +71,19 @@ begin
  if attempt.invoice_type='monthly' then
   select * into bill_month from public.upec_student_monthly_fees where id=attempt.invoice_id and student_account_id=attempt.student_account_id for update;
   if not found or bill_month.status='waived' or bill_month.amount_paid_ngn+p_amount>bill_month.amount_due_ngn then raise exception 'Monthly invoice mismatch or overpayment'; end if;
-  insert into public.upec_fee_payments(invoice_id,amount_ngn,reference,recorded_by)
-  values(attempt.invoice_id,p_amount,recorded_reference,null);
+  insert into public.upec_fee_payments(invoice_id,amount_ngn,reference,recorded_by,source)
+  values(attempt.invoice_id,p_amount,recorded_reference,null,'bachs');
   update public.upec_student_monthly_fees set amount_paid_ngn=bill_month.amount_paid_ngn+p_amount,status=case when bill_month.amount_paid_ngn+p_amount=bill_month.amount_due_ngn then 'paid' else 'partial' end where id=attempt.invoice_id;
  else
   select * into bill_reg from public.upec_registration_invoices where id=attempt.invoice_id and student_account_id=attempt.student_account_id for update;
   if not found or bill_reg.amount_paid_ngn+p_amount>bill_reg.fee_amount_ngn then raise exception 'Registration invoice mismatch or overpayment'; end if;
-  insert into public.upec_registration_payments(invoice_id,amount_ngn,reference,recorded_by)
-  values(attempt.invoice_id,p_amount,recorded_reference,null);
+  insert into public.upec_registration_payments(invoice_id,amount_ngn,reference,recorded_by,source)
+  values(attempt.invoice_id,p_amount,recorded_reference,null,'bachs');
   update public.upec_registration_invoices set amount_paid_ngn=bill_reg.amount_paid_ngn+p_amount,status=case when bill_reg.amount_paid_ngn+p_amount=fee_amount_ngn then 'paid' else 'partial' end where id=attempt.invoice_id;
  end if;
  update public.upec_bachs_checkout_attempts set status='paid',provider_payment_id=p_provider_payment_id,updated_at=now() where id=attempt.id;
- insert into public.upec_bachs_webhook_events(event_id,event_type,payload,processed_at)
- values(p_event_id,p_event_type,p_payload,now()) on conflict(event_id) do nothing;
+ update public.upec_bachs_webhook_events set processed_at=now(),payload=p_payload,event_type=p_event_type where event_id=p_event_id;
  return jsonb_build_object('paid',true,'attemptId',attempt.id);
-end $;
+end $$;
 revoke all on function public.upec_process_bachs_payment(text,text,uuid,numeric,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.upec_process_bachs_payment(text,text,uuid,numeric,text,text,jsonb) to service_role;
