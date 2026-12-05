@@ -6,7 +6,7 @@ import {requireRole} from './security.js';
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
 const money=value=>Number(Number(value).toFixed(2));
-const apiBase=()=>{if(process.env.BACHS_API_BASE_URL)return process.env.BACHS_API_BASE_URL.replace(/\\/$/,'')+'/v1';return (process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';};
+const apiBase=()=>{if(process.env.BACHS_API_BASE_URL)return process.env.BACHS_API_BASE_URL.replace(/\/$/,'').replace(/\/v1$/,'')+'/v1';return (process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';};
 
 async function bachsRequest(path,body,idempotencyKey){
  const key=process.env.BACHS_API_KEY;
@@ -36,7 +36,9 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  const attemptId=crypto.randomUUID(),reference='UPEC-'+crypto.randomUUID().replace(/-/g,'').toUpperCase();
  const {error:insertError}=await db.from('upec_bachs_checkout_attempts').insert({id:attemptId,student_account_id:req.actor.sub,invoice_type:invoiceType,invoice_id:invoiceId,amount_ngn:amount,reference});
  if(insertError)throw insertError;
- const checkout=await bachsRequest('/checkout-sessions',{pricing:{currency:'NGN',amount:amount.toFixed(2)},customer:{email:account.email,name:account.full_name||'UPEC Student'},payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],success_url:appUrl+'/portal/payments?payment=return',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
+ const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
+ if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
+ const checkout=await bachsRequest('/checkout-sessions',{pricing:{currency:'NGN',amount:amount.toFixed(2)},customer:{email:account.email,name:account.full_name||'UPEC Student'},payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],success_url:appUrl+'/portal/payments',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
  if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
  const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
  if(updateError)throw updateError;
