@@ -5,6 +5,7 @@ import ProgrammeFees from './ProgrammeFees';
 import RegistrationBilling from './RegistrationBilling';
 import FeeBilling from './FeeBilling';
 import PaymentLedger from './PaymentLedger';
+import OnlinePayments from './OnlinePayments';
 
 const TABS = [
   { key: 'overview', label: 'Financial Overview' },
@@ -13,6 +14,7 @@ const TABS = [
   { key: 'registration', label: 'Registration Billing' },
   { key: 'monthly', label: 'Monthly Programme Billing' },
   { key: 'ledger', label: 'Payment Verification / Ledger' },
+  { key: 'online', label: 'Online Payments' },
 ];
 
 export default function FinanceWorkspace() {
@@ -47,6 +49,7 @@ export default function FinanceWorkspace() {
         {tab === 'registration' && <RegistrationBilling />}
         {tab === 'monthly' && <FeeBilling />}
         {tab === 'ledger' && <PaymentLedger />}
+        {tab === 'online' && <OnlinePayments />}
       </div>
     </section>
   );
