@@ -40,6 +40,15 @@ create or replace function public.upec_process_bachs_payment(
 ) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $
 declare attempt public.upec_bachs_checkout_attempts; bill_month public.upec_student_monthly_fees; bill_reg public.upec_registration_invoices; inserted integer; recorded_reference text;
 begin
+ -- Claim each authenticated event atomically. An unresolved event has processed_at NULL
+ -- and may be retried after reconciliation; a completed event is an idempotent duplicate.
+ insert into public.upec_bachs_webhook_events(event_id,event_type,payload,processed_at)
+ values(p_event_id,p_event_type,p_payload,null) on conflict(event_id) do nothing;
+ get diagnostics inserted = row_count;
+ if inserted=0 then
+  perform 1 from public.upec_bachs_webhook_events where event_id=p_event_id and processed_at is not null;
+  if found then return jsonb_build_object('duplicate',true); end if;
+ end if;
  if p_event_type<>'collection.succeeded' then
   insert into public.upec_bachs_webhook_events(event_id,event_type,payload,processed_at)
   values(p_event_id,p_event_type,p_payload,now()) on conflict(event_id) do nothing;
