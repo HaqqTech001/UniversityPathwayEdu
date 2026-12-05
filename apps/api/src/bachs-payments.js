@@ -91,7 +91,7 @@ export async function handleBachsWebhook(req,res){
     if(matchError)throw matchError;resolvedAttemptId=matched?.id;
    }
    if(!validUuid(resolvedAttemptId)){
-    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id'});
+    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:null},{onConflict:'event_id'});
     if(parkError)throw parkError;
     return res.status(202).json({received:true,reviewRequired:true});
    }
