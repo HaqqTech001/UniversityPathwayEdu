@@ -83,7 +83,6 @@ export async function handleBachsWebhook(req,res){
   const data=event.data,metadata=data.metadata||{};
   const attemptId=metadata.upec_payment_attempt_id||data.upec_payment_attempt_id;
   if(event.type==='collection.succeeded'){
-   if(data.status!=='SUCCEEDED'||data.currency!=='NGN')return res.status(202).json({received:true,reviewRequired:true});
    let resolvedAttemptId=attemptId;
    // Provider metadata is optional: reconcile by our immutable merchant reference,
    // then by the checkout-session identifier returned at session creation.
@@ -96,14 +95,23 @@ export async function handleBachsWebhook(req,res){
     if(matchError)throw matchError;resolvedAttemptId=matched?.id;
    }
    if(!validUuid(resolvedAttemptId)){
-    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:null},{onConflict:'event_id'});
+    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id'});
+    if(parkError)throw parkError;
+    return res.status(202).json({received:true,reviewRequired:true});
+   }
+   // ACCEPTED/OVERPAID or a non-NGN event is not an exact full settlement.
+   // Keep it out of the ledger and expose the attempt for finance reconciliation.
+   if(data.status!=='SUCCEEDED'||data.currency!=='NGN'){
+    const {error:reviewError}=await db.from('upec_bachs_checkout_attempts').update({status:'review',provider_payment_id:String(data.charge_id||data.id||event.id),updated_at:new Date().toISOString()}).eq('id',resolvedAttemptId);
+    if(reviewError)throw reviewError;
+    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id'});
     if(parkError)throw parkError;
     return res.status(202).json({received:true,reviewRequired:true});
    }
    const amount=Number(data.amount);
    if(!Number.isFinite(amount))return res.status(400).json({error:'Payment amount missing.'});
    const reference=String(data.reference||data.id||event.id).slice(0,120);
-   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:resolvedAttemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.id||event.id),p_payload:event});
+   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:resolvedAttemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.charge_id||data.id||event.id),p_payload:event});
    if(error)throw error;
    return res.status(200).json({received:true,result});
   }
