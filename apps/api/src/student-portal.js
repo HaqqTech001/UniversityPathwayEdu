@@ -864,4 +864,5 @@ router.post('/finance/registration-receipts/confirm',wrap(async(req,res)=>{
  if(error?.code==='23505')return res.status(409).json({error:'This receipt or bank reference has already been submitted.'});if(error)throw error;
  res.status(201).json({receipt:data});
 }));
-\nexport default router;
+
+export default router;
