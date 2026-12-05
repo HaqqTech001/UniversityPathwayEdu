@@ -21,6 +21,7 @@ import StudentPaymentHistory from '../StudentPaymentHistory';
 import StudentFeeStatement from '../StudentFeeStatement';
 import StudentRegistrationFees from '../StudentRegistrationFees';
 import StudentMonthlyFees from '../StudentMonthlyFees';
+import StudentOnlinePayment from './StudentOnlinePayment';
 
 interface PaymentsTabViewProps {
   currentUser: StudentUser;
@@ -218,6 +219,7 @@ export default function PaymentsTabView({
       <div className="flex items-center gap-2 border-b border-[#dce5f0] pb-2">
         {[
           { id: 'history', label: 'Payment History' },
+          { id: 'online', label: 'Pay Online' },
           { id: 'channels', label: 'Approved Payment Channels' },
           { id: 'evidence', label: 'Upload Payment Evidence' },
           { id: 'statement', label: 'Fee Statement & Schedule' },
@@ -241,6 +243,8 @@ export default function PaymentsTabView({
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
         {/* LEFT COLUMN */}
         <div className="space-y-6">
+          {activeSubTab === 'online' && <StudentOnlinePayment />}
+
           {/* Server-backed payment ledger: no fabricated transactions. */}
           {activeSubTab === 'history' && <StudentPaymentHistory />}
 
