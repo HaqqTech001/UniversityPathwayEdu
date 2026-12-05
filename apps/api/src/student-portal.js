@@ -836,4 +836,33 @@ router.get('/exam-registrations',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_exam_registrations').select('id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,verified_at').eq('student_account_id',req.actor.sub).order('exam_year',{ascending:false}).limit(50);
  if(error)throw error;res.json({registrations:data||[]});
 }));
+
+router.get('/finance/registration-receipts',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_registration_payment_evidence').select('id,invoice_id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
+ if(error)throw error;res.json({receipts:data||[]});
+}));
+router.post('/finance/registration-receipts/upload-url',wrap(async(req,res)=>{
+ const {invoiceId,mimeType,sizeBytes,amountNgn,bankReference}=req.body||{};
+ if(!/^[0-9a-f-]{36}$/i.test(invoiceId||''))return res.status(400).json({error:'Select a valid registration invoice.'});
+ if(!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, JPG or PNG receipt up to 5 MB.'});
+ if(!Number.isFinite(amountNgn)||amountNgn<=0||typeof bankReference!=='string'||bankReference.trim().length<3||bankReference.trim().length>120)return res.status(400).json({error:'Enter the transferred amount and bank reference.'});
+ const {data:invoice,error:invoiceError}=await db.from('upec_registration_invoices').select('id,fee_amount_ngn,amount_paid_ngn,status').eq('id',invoiceId).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(invoiceError)throw invoiceError;if(!invoice||invoice.status==='paid'||amountNgn>Number(invoice.fee_amount_ngn)-Number(invoice.amount_paid_ngn))return res.status(409).json({error:'Invoice is unavailable or the transfer exceeds its outstanding balance.'});
+ const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg',path=req.actor.sub+'/registration/'+crypto.randomUUID()+'.'+ext;
+ const {data,error}=await db.storage.from('upec-application-payment').createSignedUploadUrl(path);
+ if(error)throw error;res.json({path,signedUrl:data.signedUrl});
+}));
+router.post('/finance/registration-receipts/confirm',wrap(async(req,res)=>{
+ const {invoiceId,path,mimeType,amountNgn,bankReference}=req.body||{},parts=typeof path==='string'?path.split('/'):[],suffix=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ if(!/^[0-9a-f-]{36}$/i.test(invoiceId||'')||parts.length!==3||parts[0]!==req.actor.sub||parts[1]!=='registration'||!/^[-0-9a-f]{36}\.(pdf|png|jpg)$/i.test(parts[2])||!parts[2].endsWith('.'+suffix)||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isFinite(amountNgn)||amountNgn<=0||typeof bankReference!=='string'||bankReference.trim().length<3||bankReference.trim().length>120)return res.status(400).json({error:'Invalid registration receipt submission.'});
+ const {data:invoice,error:invoiceError}=await db.from('upec_registration_invoices').select('id,fee_amount_ngn,amount_paid_ngn,status').eq('id',invoiceId).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(invoiceError)throw invoiceError;if(!invoice||invoice.status==='paid'||amountNgn>Number(invoice.fee_amount_ngn)-Number(invoice.amount_paid_ngn))return res.status(409).json({error:'Invoice is unavailable or the transfer exceeds its outstanding balance.'});
+ const {data:files,error:storageError}=await db.storage.from('upec-application-payment').list(req.actor.sub+'/registration',{search:parts[2],limit:10});
+ if(storageError)throw storageError;const file=(files||[]).find(x=>x.name===parts[2]),size=Number(file?.metadata?.size);
+ if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Receipt upload incomplete or oversized.'});
+ const {data,error}=await db.from('upec_registration_payment_evidence').insert({student_account_id:req.actor.sub,invoice_id:invoiceId,storage_path:path,mime_type:mimeType,file_size_bytes:size,transfer_amount_ngn:amountNgn,bank_reference:bankReference.trim()}).select('id,review_status,created_at').single();
+ if(error?.code==='23505')return res.status(409).json({error:'This receipt or bank reference has already been submitted.'});if(error)throw error;
+ res.status(201).json({receipt:data});
+}));
+
 export default router;

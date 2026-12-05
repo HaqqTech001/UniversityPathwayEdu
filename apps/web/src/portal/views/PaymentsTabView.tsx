@@ -22,6 +22,7 @@ import StudentFeeStatement from '../StudentFeeStatement';
 import StudentRegistrationFees from '../StudentRegistrationFees';
 import StudentMonthlyFees from '../StudentMonthlyFees';
 import StudentOnlinePayment from './StudentOnlinePayment';
+import StudentRegistrationTransfer from './StudentRegistrationTransfer';
 
 interface PaymentsTabViewProps {
   currentUser: StudentUser;
@@ -32,7 +33,7 @@ export default function PaymentsTabView({
   currentUser,
   onNavigateTab,
 }: PaymentsTabViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'history' | 'channels' | 'evidence' | 'statement'>('history');
+  const [activeSubTab, setActiveSubTab] = useState<'history' | 'online' | 'channels' | 'evidence' | 'statement'>('history');
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
   const [bankError,setBankError]=useState('');
@@ -215,6 +216,22 @@ export default function PaymentsTabView({
         </div>
       </div>
 
+      {/* Primary payment choices: keep both channels visible before the detailed finance tabs. */}
+      <section aria-label="Choose a payment method" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <button type="button" onClick={() => setActiveSubTab('online')} className="group rounded-2xl border-2 border-[#111A43] bg-[#111A43] p-5 text-left text-white shadow-sm transition hover:bg-[#1b285d]">
+          <span className="flex items-center justify-between gap-3"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-white/70">Option 1 · Online</span><CreditCard size={20}/></span>
+          <strong className="mt-3 block text-base font-black">Pay securely on the website</strong>
+          <span className="mt-1 block text-xs leading-5 text-white/75">Choose an outstanding invoice and continue to Bachs hosted checkout.</span>
+          <span className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#111A43]">Pay online <span aria-hidden="true">→</span></span>
+        </button>
+        <button type="button" onClick={() => setActiveSubTab('channels')} className="group rounded-2xl border border-[#dce5f0] bg-white p-5 text-left shadow-sm transition hover:border-[#c62839] hover:shadow-md">
+          <span className="flex items-center justify-between gap-3"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#c62839]">Option 2 · Bank transfer</span><Building size={20} className="text-[#c62839]"/></span>
+          <strong className="mt-3 block text-base font-black text-[#111A43]">Transfer to the official account</strong>
+          <span className="mt-1 block text-xs leading-5 text-slate-600">View the institution's active bank details, then submit the matching payment evidence for review.</span>
+          <span className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-bold text-[#111A43]">View bank details <span aria-hidden="true">→</span></span>
+        </button>
+      </section>
+
       {/* Navigation Subtabs */}
       <div className="flex items-center gap-2 border-b border-[#dce5f0] pb-2">
         {[
@@ -314,6 +331,7 @@ export default function PaymentsTabView({
                   </div>
                 </div>
               </div>
+              <StudentRegistrationTransfer />
             </div>
           )}
 

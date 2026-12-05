@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {Bachs,webhooks,BachsWebhookError} from '@bachs/sdk';
 import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
@@ -6,17 +7,11 @@ import {requireRole} from './security.js';
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
 const money=value=>Number(Number(value).toFixed(2));
-const apiBase=()=>{if(process.env.BACHS_API_BASE_URL)return process.env.BACHS_API_BASE_URL.replace(/\/$/,'').replace(/\/v1$/,'')+'/v1';return (process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';};
-
-async function bachsRequest(path,body,idempotencyKey){
+const getBachs=()=>{
  const key=process.env.BACHS_API_KEY;
  if(!key)throw Object.assign(new Error('Online payment is not configured. Use bank transfer or contact Accounts.'),{status:503});
- const response=await fetch(apiBase()+path,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(body)});
- const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Object.assign(new Error(data.error?.message||data.message||'Bachs checkout could not be created.'),{status:502});
- return data.data||data;
-}
-
+ return new Bachs({apiKey:key});
+};
 export const studentBachsPayments=Router();
 studentBachsPayments.use(requireRole('student'));
 studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
@@ -38,7 +33,15 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  if(insertError)throw insertError;
  const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
  if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
- const checkout=await bachsRequest('/checkout-sessions',{pricing:{currency:'NGN',amount:amount.toFixed(2)},customer:{email:account.email,name:account.full_name||'UPEC Student'},payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],success_url:appUrl+'/portal/payments',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
+ const checkout=await getBachs().checkoutSessions.create({
+  pricing:{currency:'NGN',amount:amount.toFixed(2)},
+  customer:{email:account.email,name:account.full_name||'UPEC Student'},
+  payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],
+  success_url:appUrl+'/portal/payments',
+  cancel_url:appUrl+'/portal/payments?payment=cancelled',
+  reference,
+  metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}
+ },{idempotencyKey:'upec-checkout-'+attemptId});
  if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
  const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
  if(updateError)throw updateError;
@@ -63,38 +66,48 @@ staffBachsPayments.get('/',wrap(async(req,res)=>{
  res.json({payments:(data||[]).map(x=>({...x,student:byId.get(x.student_account_id)||null}))});
 }));
 
-function verifyBachs(raw,headers,secret){
- const v2=headers['x-bachs-signature-v2'];
- let timestamp=headers['x-bachs-timestamp'],signatures=[];
- if(v2){for(const part of v2.split(',')){const [k,v]=part.trim().split('=');if(k==='t')timestamp=v;if(k==='v1')signatures.push(v);}}
- else {const sig=headers['x-bachs-signature'];if(sig)signatures=[sig];}
- const seconds=Number(timestamp);
- if(!Number.isFinite(seconds)||Math.abs(Date.now()/1000-seconds)>300||!signatures.length)return false;
- const expected=crypto.createHmac('sha256',secret).update(String(seconds)+'.').update(raw).digest('hex');
- return signatures.some(sig=>{const a=Buffer.from(expected),b=Buffer.from(sig||'');return a.length===b.length&&crypto.timingSafeEqual(a,b);});
-}
+
 export async function handleBachsWebhook(req,res){
  try{
   const secret=process.env.BACHS_WEBHOOK_SECRET;
   const raw=Buffer.isBuffer(req.body)?req.body:Buffer.from('');
-  if(!secret||!verifyBachs(raw,req.headers,secret))return res.status(400).json({error:'Invalid webhook signature.'});
-  const event=JSON.parse(raw.toString('utf8'));
+  if(!secret)return res.status(503).json({error:'Webhook verification is not configured.'});
+  let event;
+  try{event=webhooks.constructEvent(raw,req.headers,secret);}
+  catch(error){if(error instanceof BachsWebhookError)return res.status(400).json({error:'Invalid webhook signature.'});throw error;}
   if(!event?.id||!event?.type||!event?.data)return res.status(400).json({error:'Invalid webhook event.'});
   const data=event.data,metadata=data.metadata||{};
   const attemptId=metadata.upec_payment_attempt_id||data.upec_payment_attempt_id;
-  if(event.type==='collection.succeeded'&&!validUuid(attemptId)){
-   await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id',ignoreDuplicates:true});
-   return res.status(202).json({received:true,reviewRequired:true});
-  }
   if(event.type==='collection.succeeded'){
-   if(data.status!=='SUCCEEDED'||data.currency!=='NGN')return res.status(202).json({received:true,reviewRequired:true});
    let resolvedAttemptId=attemptId;
-   if(!validUuid(resolvedAttemptId)&&data.reference){const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('reference',data.reference).maybeSingle();if(matchError)throw matchError;resolvedAttemptId=matched?.id;}
-   if(!validUuid(resolvedAttemptId))return res.status(202).json({received:true,reviewRequired:true});
+   // Provider metadata is optional: reconcile by our immutable merchant reference,
+   // then by the checkout-session identifier returned at session creation.
+   if(!validUuid(resolvedAttemptId)&&data.reference){
+    const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('reference',data.reference).maybeSingle();
+    if(matchError)throw matchError;resolvedAttemptId=matched?.id;
+   }
+   if(!validUuid(resolvedAttemptId)&&data.checkout_id){
+    const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('provider_session_id',data.checkout_id).maybeSingle();
+    if(matchError)throw matchError;resolvedAttemptId=matched?.id;
+   }
+   if(!validUuid(resolvedAttemptId)){
+    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:null},{onConflict:'event_id'});
+    if(parkError)throw parkError;
+    return res.status(202).json({received:true,reviewRequired:true});
+   }
+   // ACCEPTED/OVERPAID or a non-NGN event is not an exact full settlement.
+   // Keep it out of the ledger and expose the attempt for finance reconciliation.
+   if(data.status!=='SUCCEEDED'||data.currency!=='NGN'){
+    const {error:reviewError}=await db.from('upec_bachs_checkout_attempts').update({status:'review',provider_payment_id:String(data.charge_id||data.id||event.id),updated_at:new Date().toISOString()}).eq('id',resolvedAttemptId);
+    if(reviewError)throw reviewError;
+    const {error:parkError}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id'});
+    if(parkError)throw parkError;
+    return res.status(202).json({received:true,reviewRequired:true});
+   }
    const amount=Number(data.amount);
    if(!Number.isFinite(amount))return res.status(400).json({error:'Payment amount missing.'});
    const reference=String(data.reference||data.id||event.id).slice(0,120);
-   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:resolvedAttemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.id||event.id),p_payload:event});
+   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:resolvedAttemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.charge_id||data.id||event.id),p_payload:event});
    if(error)throw error;
    return res.status(200).json({received:true,result});
   }
