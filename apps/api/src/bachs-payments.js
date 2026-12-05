@@ -1,0 +1,105 @@
+import crypto from 'node:crypto';
+import {Router} from 'express';
+import {supabaseAdmin as db} from './db.js';
+import {requireRole} from './security.js';
+
+const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
+const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
+const money=value=>Number(Number(value).toFixed(2));
+const apiBase=()=>{if(process.env.BACHS_API_BASE_URL)return process.env.BACHS_API_BASE_URL.replace(/\/$/,'').replace(/\/v1$/,'')+'/v1';return (process.env.BACHS_API_KEY||'').startsWith('sk_sandbox_')?'https://sandbox-api.bachs.io/v1':'https://api.bachs.io/v1';};
+
+async function bachsRequest(path,body,idempotencyKey){
+ const key=process.env.BACHS_API_KEY;
+ if(!key)throw Object.assign(new Error('Online payment is not configured. Use bank transfer or contact Accounts.'),{status:503});
+ const response=await fetch(apiBase()+path,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(body)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Object.assign(new Error(data.error?.message||data.message||'Bachs checkout could not be created.'),{status:502});
+ return data.data||data;
+}
+
+export const studentBachsPayments=Router();
+studentBachsPayments.use(requireRole('student'));
+studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
+ const {invoiceType,invoiceId}=req.body||{};
+ if(!['registration','monthly'].includes(invoiceType)||!validUuid(invoiceId))return res.status(400).json({error:'Choose a valid invoice.'});
+ const table=invoiceType==='monthly'?'upec_student_monthly_fees':'upec_registration_invoices';
+ const amountField=invoiceType==='monthly'?'amount_due_ngn':'fee_amount_ngn';
+ const {data:invoice,error}=await db.from(table).select('id,student_account_id,amount_paid_ngn,'+amountField+(invoiceType==='monthly'?',status':'')).eq('id',invoiceId).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!invoice)return res.status(404).json({error:'Invoice not found.'});
+ if(invoice.status==='waived')return res.status(409).json({error:'This invoice has been waived.'});
+ const amount=money(Number(invoice[amountField])-Number(invoice.amount_paid_ngn||0));
+ if(amount<=0)return res.status(409).json({error:'This invoice has no outstanding balance.'});
+ const {data:account,error:accountError}=await db.from('local_accounts').select('email,full_name').eq('id',req.actor.sub).maybeSingle();
+ if(accountError)throw accountError;
+ if(!account?.email)return res.status(409).json({error:'Add a valid email address to your student profile before paying online.'});
+ const attemptId=crypto.randomUUID(),reference='UPEC-'+crypto.randomUUID().replace(/-/g,'').toUpperCase();
+ const {error:insertError}=await db.from('upec_bachs_checkout_attempts').insert({id:attemptId,student_account_id:req.actor.sub,invoice_type:invoiceType,invoice_id:invoiceId,amount_ngn:amount,reference});
+ if(insertError)throw insertError;
+ const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
+ if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
+ const checkout=await bachsRequest('/checkout-sessions',{pricing:{currency:'NGN',amount:amount.toFixed(2)},customer:{email:account.email,name:account.full_name||'UPEC Student'},payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],success_url:appUrl+'/portal/payments',cancel_url:appUrl+'/portal/payments?payment=cancelled',reference,metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}},'upec-checkout-'+attemptId);
+ if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
+ const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
+ if(updateError)throw updateError;
+ res.status(201).json({checkoutUrl:checkout.checkout_url,reference,attemptId,amountNgn:amount,status:'pending'});
+}));
+
+export const staffBachsPayments=Router();
+staffBachsPayments.use(requireRole('staff'));
+staffBachsPayments.use(wrap(async(req,res,next)=>{
+ const {data:member,error}=await db.from('local_staff_members').select('role,permissions,active').eq('account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!member?.active||!(member.role==='admin'||member.role==='super_admin'||(member.permissions||[]).includes('finance.manage')))return res.status(403).json({error:'Insufficient finance permissions.'});
+ next();
+}));
+staffBachsPayments.get('/',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_bachs_checkout_attempts').select('id,student_account_id,invoice_type,invoice_id,amount_ngn,reference,status,provider_payment_id,created_at,updated_at').order('created_at',{ascending:false}).limit(200);
+ if(error)throw error;
+ const ids=[...new Set((data||[]).map(x=>x.student_account_id))];
+ const accounts=ids.length?await db.from('local_accounts').select('id,full_name,email').in('id',ids):{data:[],error:null};
+ if(accounts.error)throw accounts.error;
+ const byId=new Map((accounts.data||[]).map(x=>[x.id,x]));
+ res.json({payments:(data||[]).map(x=>({...x,student:byId.get(x.student_account_id)||null}))});
+}));
+
+function verifyBachs(raw,headers,secret){
+ const v2=headers['x-bachs-signature-v2'];
+ let timestamp=headers['x-bachs-timestamp'],signatures=[];
+ if(v2){for(const part of v2.split(',')){const [k,v]=part.trim().split('=');if(k==='t')timestamp=v;if(k==='v1')signatures.push(v);}}
+ else {const sig=headers['x-bachs-signature'];if(sig)signatures=[sig];}
+ const seconds=Number(timestamp);
+ if(!Number.isFinite(seconds)||Math.abs(Date.now()/1000-seconds)>300||!signatures.length)return false;
+ const expected=crypto.createHmac('sha256',secret).update(String(seconds)+'.').update(raw).digest('hex');
+ return signatures.some(sig=>{const a=Buffer.from(expected),b=Buffer.from(sig||'');return a.length===b.length&&crypto.timingSafeEqual(a,b);});
+}
+export async function handleBachsWebhook(req,res){
+ try{
+  const secret=process.env.BACHS_WEBHOOK_SECRET;
+  const raw=Buffer.isBuffer(req.body)?req.body:Buffer.from('');
+  if(!secret||!verifyBachs(raw,req.headers,secret))return res.status(400).json({error:'Invalid webhook signature.'});
+  const event=JSON.parse(raw.toString('utf8'));
+  if(!event?.id||!event?.type||!event?.data)return res.status(400).json({error:'Invalid webhook event.'});
+  const data=event.data,metadata=data.metadata||{};
+  const attemptId=metadata.upec_payment_attempt_id||data.upec_payment_attempt_id;
+  if(event.type==='collection.succeeded'&&!validUuid(attemptId)){
+   await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id',ignoreDuplicates:true});
+   return res.status(202).json({received:true,reviewRequired:true});
+  }
+  if(event.type==='collection.succeeded'){
+   if(data.status!=='SUCCEEDED'||data.currency!=='NGN')return res.status(202).json({received:true,reviewRequired:true});
+   let resolvedAttemptId=attemptId;
+   if(!validUuid(resolvedAttemptId)&&data.reference){const {data:matched,error:matchError}=await db.from('upec_bachs_checkout_attempts').select('id').eq('reference',data.reference).maybeSingle();if(matchError)throw matchError;resolvedAttemptId=matched?.id;}
+   if(!validUuid(resolvedAttemptId))return res.status(202).json({received:true,reviewRequired:true});
+   const amount=Number(data.amount);
+   if(!Number.isFinite(amount))return res.status(400).json({error:'Payment amount missing.'});
+   const reference=String(data.reference||data.id||event.id).slice(0,120);
+   const {data:result,error}=await db.rpc('upec_process_bachs_payment',{p_event_id:event.id,p_event_type:event.type,p_attempt_id:resolvedAttemptId,p_amount:amount,p_provider_reference:reference,p_provider_payment_id:String(data.id||event.id),p_payload:event});
+   if(error)throw error;
+   return res.status(200).json({received:true,result});
+  }
+  const {error}=await db.from('upec_bachs_webhook_events').upsert({event_id:event.id,event_type:event.type,payload:event,processed_at:new Date().toISOString()},{onConflict:'event_id',ignoreDuplicates:true});
+  if(error)throw error;
+  return res.status(200).json({received:true});
+ }catch(error){console.error('Bachs webhook processing failed:',error?.message||error);return res.status(500).json({error:'Webhook processing failed; Bachs may retry.'});}
+}

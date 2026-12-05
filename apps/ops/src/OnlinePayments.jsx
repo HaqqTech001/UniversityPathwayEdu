@@ -1,0 +1,9 @@
+import React,{useEffect,useState} from 'react';
+import {opsRequest} from './api';
+const money=value=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(Number(value||0));
+export default function OnlinePayments(){
+ const [payments,setPayments]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const reload=async()=>{setLoading(true);setError('');try{const result=await opsRequest('/finance/bachs-payments');setPayments(result.payments||[]);}catch(e){setError(e.message||'Unable to load online payments.');}finally{setLoading(false);}};
+ useEffect(()=>{void reload();},[]);
+ return <section className="academic-catalogue"><span className="eyebrow">BACHS CHECKOUT</span><h2>Online Payment Monitoring</h2><p>Provider checkout attempts and confirmed payments. A pending checkout is not a payment; only a verified webhook updates the student ledger.</p><div className="admissions-filters"><button type="button" onClick={()=>void reload()} disabled={loading}>{loading?'Loading…':'Refresh payments'}</button></div>{error&&<p role="alert" className="form-error">{error}</p>}{!loading&&!payments.length?<p>No online checkout attempts have been recorded.</p>:<div className="table-scroll"><table><thead><tr><th>Date</th><th>Student</th><th>Invoice</th><th>Reference</th><th>Amount</th><th>Status</th><th>Provider ID</th></tr></thead><tbody>{payments.map(p=><tr key={p.id}><td>{new Date(p.created_at).toLocaleString('en-NG')}</td><td>{p.student?.full_name||p.student?.email||p.student_account_id}</td><td>{p.invoice_type}</td><td style={{overflowWrap:'anywhere'}}>{p.reference}</td><td>{money(p.amount_ngn)}</td><td><strong>{p.status}</strong></td><td>{p.provider_payment_id||'—'}</td></tr>)}</tbody></table></div>}</section>;
+}

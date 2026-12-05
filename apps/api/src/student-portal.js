@@ -1,3 +1,4 @@
+import {studentBachsPayments} from './bachs-payments.js';
 import crypto from 'node:crypto';
 import utmeRoutes from './utme-routes.js';
 import guardianRoutes from './guardian-routes.js';
@@ -33,6 +34,7 @@ router.get('/finance/bank-account',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_bank_accounts').select('bank_name,account_number,account_name').eq('is_active',true).maybeSingle();
  if(error)throw error;res.json({account:data||null});
 }));
+router.use('/finance/bachs',studentBachsPayments);
 router.use('/practice',utmeRoutes);
 router.use('/guardian',guardianRoutes);
 // Published institutional assessments: never send answer keys or explanations.
