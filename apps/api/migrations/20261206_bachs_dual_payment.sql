@@ -43,7 +43,12 @@ begin
  insert into public.upec_bachs_webhook_events(event_id,event_type,payload)
  values(p_event_id,p_event_type,p_payload) on conflict(event_id) do nothing;
  get diagnostics inserted = row_count;
- if inserted=0 then return jsonb_build_object('duplicate',true); end if;
+ if inserted=0 then
+  -- An earlier authenticated delivery may have been parked for reconciliation.
+  -- Only events already marked processed are duplicates; unresolved events may be retried.
+  perform 1 from public.upec_bachs_webhook_events where event_id=p_event_id and processed_at is not null;
+  if found then return jsonb_build_object('duplicate',true); end if;
+ end if;
  if p_event_type<>'collection.succeeded' then
   update public.upec_bachs_webhook_events set processed_at=now() where event_id=p_event_id;
   return jsonb_build_object('ignored',true);
