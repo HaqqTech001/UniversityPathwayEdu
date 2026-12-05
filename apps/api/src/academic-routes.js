@@ -701,7 +701,7 @@ router.get('/assessments/:id/eligibility',grant('super_admin','admin','cbt_manag
 router.get('/resources',grant(...resourceRoles),wrap(async(req,res)=>{
  const limit=100,rawOffset=Number(req.query.offset||0);
  if(!Number.isInteger(rawOffset)||rawOffset<0||rawOffset>49900)return res.status(400).json({error:'Resource offset must be between 0 and 49900.'});
- let query=db.from('upec_learning_resources').select('id,subject_id,author_account_id,title,description,resource_url,storage_path,resource_type,status,created_at').order('created_at',{ascending:false}).range(rawOffset,rawOffset+limit);
+ let query=db.from('upec_learning_resources').select('id,subject_id,author_account_id,title,description,resource_url,storage_path,resource_type,status,allow_downloads,created_at').order('created_at',{ascending:false}).range(rawOffset,rawOffset+limit);
  if(req.staff.role==='teacher')query=query.eq('author_account_id',req.actor.sub);
  const {data,error}=await query;if(error)throw error;
  const rows=data||[],hasMore=rows.length>limit;
@@ -776,6 +776,18 @@ router.get('/resources/:id/open',grant(...resourceRoles),wrap(async(req,res)=>{
  if(signError)throw signError;
  if(!data?.signedUrl)return res.status(404).json({error:'Unable to create a resource access link.'});
  res.json({url:data.signedUrl});
+}));
+router.patch('/resources/:id/download-permission',grant(...resourceRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||typeof req.body?.allowDownloads!=='boolean')return res.status(400).json({error:'A valid resource ID and boolean allowDownloads value are required.'});
+ let query=db.from('upec_learning_resources').select('id,author_account_id').eq('id',req.params.id);
+ if(req.staff.role==='teacher')query=query.eq('author_account_id',req.actor.sub);
+ const {data:resource,error:lookupError}=await query.maybeSingle();
+ if(lookupError)throw lookupError;
+ if(!resource)return res.status(404).json({error:'Resource not found.'});
+ const {data,error}=await db.from('upec_learning_resources').update({allow_downloads:req.body.allowDownloads}).eq('id',resource.id).select('id,allow_downloads').maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Resource not found.'});
+ res.json({resource:data});
 }));
 router.patch('/resources/:id/status',grant(...resourcePublishRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id)||!['draft','published'].includes(req.body?.status))return res.status(400).json({error:'Invalid publication request.'});
