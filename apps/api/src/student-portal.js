@@ -266,7 +266,7 @@ router.get('/assessment-results',wrap(async(req,res)=>{
 router.get('/learning/resources',wrap(async(req,res)=>{
  const subjectId=req.query.subjectId;
  if(subjectId&& !/^[0-9a-f-]{36}$/i.test(String(subjectId)))return res.status(400).json({error:'Invalid subject ID.'});
- let query=db.from('upec_learning_resources').select('id,subject_id,title,description,resource_url,resource_type,created_at').eq('status','published').order('created_at',{ascending:false}).limit(100);
+ let query=db.from('upec_learning_resources').select('id,subject_id,title,description,resource_url,resource_type,allow_downloads,created_at').eq('status','published').order('created_at',{ascending:false}).limit(100);
  if(subjectId)query=query.eq('subject_id',subjectId);
  const {data,error}=await query;if(error)throw error;
  res.json({resources:data||[]});
@@ -278,8 +278,9 @@ router.get('/learning/notices',wrap(async(req,res)=>{
 }));
 router.get('/learning/resources/:id/open',wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid resource ID.'});
- const {data,error}=await db.from('upec_learning_resources').select('resource_url,storage_path').eq('id',req.params.id).eq('status','published').maybeSingle();
+ const {data,error}=await db.from('upec_learning_resources').select('resource_url,storage_path,allow_downloads').eq('id',req.params.id).eq('status','published').maybeSingle();
  if(error)throw error;if(!data)return res.status(404).json({error:'Resource unavailable.'});
+ if(data.allow_downloads===false)return res.status(403).json({code:'RESOURCE_DOWNLOAD_DISABLED',error:'Downloads are disabled for this resource. Contact your administrator if you need access.'});
  if(data.storage_path){
   const signed=await db.storage.from('upec-learning').createSignedUrl(data.storage_path,120);
   if(signed.error)throw signed.error;
