@@ -138,7 +138,7 @@ export function validateJambProgrammeDiscovery(institution,input={}){
  if(!names.length||names.length>500)return {valid:false,error:'Provide between 1 and 500 programme names copied from the official IBASS directory.'};
  const normalized=names.map(value=>typeof value==='string'?value.trim().replace(/\s+/g,' '):'');
  if(normalized.some(value=>!isName(value)||value.length>180))return {valid:false,error:'Every programme name must contain 2–180 characters.'};
- const unique=[...new Map(normalized.map(value=>[value.toLowerCase(),value])).values()];
+ const unique=normalized.filter((value,index)=>normalized.findIndex(candidate=>candidate.toLowerCase()===value.toLowerCase())===index);
  const sourceUrl=typeof input.sourceReference==='string'?input.sourceReference.trim():'';
  let source,institutionSource;
  try{source=new URL(sourceUrl);institutionSource=new URL(institution.official_source_reference);}catch{return {valid:false,error:'Provide the exact official IBASS institution brochure URL.'};}
