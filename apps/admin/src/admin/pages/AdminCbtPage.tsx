@@ -11,7 +11,6 @@ import {
   Lock,
   Plus,
   Radio,
-  RefreshCw,
   Search,
   Send,
   Settings,
@@ -1516,13 +1515,6 @@ export default function AdminCbtPage() {
 
               <div className="flex w-full items-center justify-end gap-2 xl:w-auto">
                 <button
-                  onClick={fetchQuestions}
-                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-                  title="Retry / Refresh Questions"
-                >
-                  <RefreshCw size={13} className={questionsState.loading ? 'animate-spin' : ''} />
-                </button>
-                <button
                   onClick={() => setIsCreatingQuestion(true)}
                   className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-[#111A43] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#1b2760] sm:flex-none sm:min-h-0 sm:py-1.5"
                 >
@@ -1764,13 +1756,6 @@ export default function AdminCbtPage() {
                 </label>
 
               <div className="flex w-full items-center justify-end gap-2 xl:w-auto">
-                <button
-                  onClick={fetchAssessments}
-                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-                  title="Retry / Refresh Examinations"
-                >
-                  <RefreshCw size={13} className={examsState.loading ? 'animate-spin' : ''} />
-                </button>
                 <button
                   onClick={() => setIsCreatingExam(true)}
                   className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-[#C62839] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#a82230] sm:flex-none sm:min-h-0 sm:py-1.5"
@@ -2087,15 +2072,6 @@ export default function AdminCbtPage() {
                   {!examsState.data.length && <option value="">No examinations available</option>}
                 </select>
               </div>
-
-              <button
-                onClick={() => fetchResults(selectedExamForResults)}
-                disabled={resultsState.loading}
-                className="flex min-h-10 w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto sm:py-1.5"
-              >
-                <RefreshCw size={13} className={resultsState.loading ? 'animate-spin' : ''} />
-                <span>Refresh Results</span>
-              </button>
             </div>
 {/* Analytics KPI Ribbon (Derived purely from authentic database records) */}
             {resultsAnalytics && (
