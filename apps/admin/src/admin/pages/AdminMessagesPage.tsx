@@ -150,7 +150,6 @@ export default function AdminMessagesPage() {
   return <div className="min-w-0 space-y-4 sm:space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Student Support Inbox</h1><p className="mt-1 text-xs text-slate-500">Real conversations from the authenticated student support service.</p></div>
-      <button type="button" onClick={() => void loadConversations(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''}/>Refresh</button>
     </header>
     {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={16} className="shrink-0"/><span>{error}</span></div>}
     <div className="grid h-[min(76dvh,780px)] min-h-[560px] min-w-0 grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
