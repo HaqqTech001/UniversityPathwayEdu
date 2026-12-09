@@ -19,15 +19,18 @@ html, body, #root { margin: 0; min-width: 0; min-height: 100%; }
 }
 
 
-/* App-wide interaction and loading motion */
-.app-page-transition { animation: app-page-enter 180ms ease-out both; }
-.app-pull-indicator { position: fixed; z-index: 9999; top: -42px; left: 50%; display: flex; align-items: center; gap: 9px; border: 1px solid #e2e8f0; border-radius: 999px; background: white; padding: 9px 14px; color: #111A43; font-size: 11px; font-weight: 700; box-shadow: 0 5px 20px #111a431a; transition: transform 100ms ease-out; }
-.app-pull-spinner { width: 14px; height: 14px; border: 2px solid #cbd5e1; border-top-color: #C62839; border-radius: 50%; }
-.app-pull-spinner.is-spinning { animation: app-spin 700ms linear infinite; }
-@keyframes app-spin { to { transform: rotate(360deg); } }
-@keyframes app-page-enter { from { opacity: .72; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .app-page-transition { animation: none; } .app-pull-indicator { transition: none; } .app-pull-spinner.is-spinning { animation-duration: 1800ms; } }
-
-.app-network-progress { position: fixed; z-index: 10000; top: 0; left: 0; width: 100%; height: 2px; transform-origin: left; background: linear-gradient(90deg, #C62839 0%, #D5A75B 50%, #111A43 100%); animation: app-network-progress 1.15s ease-in-out infinite; }
-@keyframes app-network-progress { 0% { transform: scaleX(.08); opacity: .75; } 50% { transform: scaleX(.72); opacity: 1; } 100% { transform: scaleX(1); opacity: .7; } }
-@media (prefers-reduced-motion: reduce) { .app-network-progress { animation: none; } }
+/* App-wide interaction, loading and refresh system */
+.app-page-transition { animation: app-page-enter 260ms cubic-bezier(.2,.75,.25,1) both; }
+.site-page-enter { animation: app-page-enter 260ms cubic-bezier(.2,.75,.25,1) both; }
+.app-pull-indicator { position:fixed; z-index:9999; top:0; left:50%; display:flex; align-items:center; gap:10px; min-height:42px; border:1px solid #e6eaf1; border-radius:999px; background:rgba(255,255,255,.97); padding:9px 16px; color:#111A43; font-size:11px; font-weight:750; box-shadow:0 12px 32px rgba(17,26,67,.14); opacity:0; pointer-events:none; transition:opacity 160ms ease,transform 100ms cubic-bezier(.2,.8,.2,1); backdrop-filter:blur(12px); }
+.app-pull-indicator.is-visible { opacity:1; }
+.app-pull-indicator.is-refreshing { border-color:#f1d8dc; }
+.app-pull-icon { display:grid; width:17px; height:17px; place-items:center; border:2px solid #dce2ec; border-top-color:#C62839; border-radius:50%; }
+.app-pull-icon > span { width:4px; height:4px; border-radius:50%; background:#D5A75B; }
+.app-pull-icon.is-spinning { animation:app-spin 720ms linear infinite; border-color:#e7eaf0; border-top-color:#C62839; border-right-color:#D5A75B; }
+.app-network-progress { position:fixed; z-index:10000; top:0; left:0; width:100%; height:3px; overflow:hidden; background:rgba(17,26,67,.07); }
+.app-network-progress > span { display:block; width:38%; height:100%; border-radius:99px; background:linear-gradient(90deg,#C62839,#D5A75B,#111A43); animation:app-network-sweep 1.05s cubic-bezier(.4,0,.2,1) infinite; box-shadow:0 0 12px rgba(198,40,57,.22); }
+@keyframes app-spin { to { transform:rotate(360deg); } }
+@keyframes app-page-enter { from { opacity:.55; transform:translateY(9px) scale(.997); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes app-network-sweep { 0% { transform:translateX(-110%); } 100% { transform:translateX(280%); } }
+@media (prefers-reduced-motion:reduce) { .app-page-transition,.site-page-enter { animation:none; } .app-pull-indicator { transition:none; } .app-pull-icon.is-spinning,.app-network-progress > span { animation-duration:2s; } }
