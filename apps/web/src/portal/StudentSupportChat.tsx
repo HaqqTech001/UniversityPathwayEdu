@@ -352,13 +352,13 @@ export default function StudentSupportChat() {
     });
   };
 
-  const panelHeight = viewportHeight || undefined;
+  const panelHeight = undefined;
 
   return (
     <section
       aria-label="Student support conversation"
-      className="flex min-h-0 w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-none sm:rounded-[22px] sm:border sm:border-[#e1e7f0] sm:shadow-[0_12px_40px_rgba(17,26,67,0.07)]"
-      style={panelHeight ? { height: panelHeight, maxHeight: 'none' } : { height: '100%', maxHeight: 'none' }}
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-none sm:rounded-[22px] sm:border sm:border-[#e1e7f0] sm:shadow-[0_12px_40px_rgba(17,26,67,0.07)]"
+      style={{ height: '100%', maxHeight: '100%' }}
     >
       <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[#edf0f5] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
         <div className="flex min-w-0 items-center gap-3">
