@@ -83,6 +83,7 @@ export default function AdminMessagesPage() {
   }, []);
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
+  useEffect(() => { const refresh=()=>{void loadConversations(true);if(selectedId)void loadThread(selectedId);};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[loadConversations,loadThread,selectedId]);
   useEffect(() => { void loadThread(selectedId); }, [selectedId, loadThread]);
   useEffect(() => { if(stickToBottom) threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages,stickToBottom]);
   useEffect(() => {
