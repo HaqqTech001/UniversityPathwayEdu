@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, FileText, ClipboardCheck, AlertCircle, GraduationCap, CreditCard, BookOpen, MessageSquare, Users, Bell, ChevronLeft, ChevronRight, RefreshCw, Wallet, TrendingUp } from 'lucide-react';
+import { ArrowUpRight, FileText, ClipboardCheck, AlertCircle, GraduationCap, CreditCard, BookOpen, MessageSquare, Users, Bell, ChevronLeft, ChevronRight, Wallet, TrendingUp } from 'lucide-react';
 import { AdminTabId } from '../types';
 
 interface Metrics { total:number; students:number; submitted:number; under_review:number; action_required:number }
