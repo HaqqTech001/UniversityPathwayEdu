@@ -82,6 +82,18 @@ html, body, #root {
   overflow-x: clip;
 }
 
+/* Keep browser-level rubber-banding from hijacking the app's own refresh gesture. */
+html, body {
+  overscroll-behavior-y: none;
+}
+.app-interaction-shell {
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+.app-scroll-refresh {
+  overscroll-behavior-y: contain;
+}
+
 h1, h2, h3, h4, p {
   overflow-wrap: break-word;
   word-break: normal;
@@ -172,7 +184,7 @@ h1, h2, h3, h4, p {
 
 /* App-wide interaction and loading motion */
 .app-page-transition { animation: app-page-enter 180ms ease-out both; }
-.app-pull-indicator { position: fixed; z-index: 9999; top: -42px; left: 50%; display: flex; align-items: center; gap: 9px; border: 1px solid #e2e8f0; border-radius: 999px; background: white; padding: 9px 14px; color: #111A43; font-size: 11px; font-weight: 700; box-shadow: 0 5px 20px #111a431a; transition: transform 100ms ease-out; }
+.app-pull-indicator { position: fixed; z-index: 9999; top: 10px; left: 50%; display: flex; align-items: center; gap: 9px; min-height: 42px; border: 1px solid #e7ebf2; border-radius: 999px; background: rgba(255,255,255,.97); padding: 0 16px; color: #111A43; font-size: 11px; font-weight: 700; letter-spacing: .01em; box-shadow: 0 8px 28px rgba(17,26,67,.14); backdrop-filter: blur(12px); transition: transform 120ms cubic-bezier(.2,.8,.2,1), opacity 120ms ease; will-change: transform; }
 .app-pull-spinner { width: 14px; height: 14px; border: 2px solid #cbd5e1; border-top-color: #C62839; border-radius: 50%; }
 .app-pull-spinner.is-spinning { animation: app-spin 700ms linear infinite; }
 @keyframes app-spin { to { transform: rotate(360deg); } }
