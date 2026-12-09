@@ -161,7 +161,7 @@ export default function PaymentsTabView({
       {activeSubTab === 'overview' ? <>
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0"><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Student Billing &amp; Payments</h1><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm">Your programme fees, payment activity and available payment services.</p></div>
-
+        <button type="button" onClick={refreshFinance} disabled={refreshing} aria-label="Refresh finance information" title="Refresh finance information" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={refreshing ? "animate-spin" : ""}/></button>
       </header>
 
       {/* Finance summary */}
@@ -211,7 +211,7 @@ export default function PaymentsTabView({
         </div>
 
         {/* Card 4: Next Payment Due */}
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-5 shadow-xs">
+        <div className="min-w-0 rounded-xl border border-[#dce5f0] bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Next Payment Due
           </span>
