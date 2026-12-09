@@ -50,14 +50,14 @@ function formatFileSize(bytes: number) {
 
 /** Fixed-ratio video card. The browser's decoded first frame is the thumbnail. */
 function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?: string }) {
-  const videoRef = React.useRef<HTMLVideoElement | null>(null);
-  const frameRef = React.useRef<HTMLDivElement | null>(null);
-  const [previewReady, setPreviewReady] = React.useState(false);
-  const [started, setStarted] = React.useState(false);
-  const [playing, setPlaying] = React.useState(false);
-  const [muted, setMuted] = React.useState(true);
-  const [currentTime, setCurrentTime] = React.useState(0);
-  const [duration, setDuration] = React.useState(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [previewReady, setPreviewReady] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
 
   const timeLabel = (seconds: number) => {
     if (!Number.isFinite(seconds)) return '0:00';
