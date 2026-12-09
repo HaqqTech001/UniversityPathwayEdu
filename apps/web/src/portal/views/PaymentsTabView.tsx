@@ -40,7 +40,7 @@ export default function PaymentsTabView({
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [evidencePreview, setEvidencePreview] = useState('');
-  const refreshFinance = () => { setRefreshing(true); setRefreshKey(v => v + 1); setReceiptReload(v => v + 1); window.setTimeout(() => setRefreshing(false), 700); };
+  const refreshFinance = () => { if(refreshing)return; setRefreshing(true); setRefreshKey(v => v + 1); setReceiptReload(v => v + 1); };
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
   const [bankError,setBankError]=useState('');
   useEffect(()=>{
@@ -52,7 +52,7 @@ export default function PaymentsTabView({
       .then(data=>{if(data.account)setBankAccount(data.account);else setBankError('No active payment account is configured.');})
       .catch(error=>{if(!controller.signal.aborted)setBankError(error instanceof Error?error.message:'Unable to load payment account.');});
     return ()=>controller.abort();
-  },[]);
+  },[refreshKey]);
 
 
   const [receiptRecords,setReceiptRecords]=useState<Array<{id:string;review_status:string;created_at:string;application_id:string|null}>>([]);
@@ -87,8 +87,8 @@ export default function PaymentsTabView({
       return data;
     })).then(([registration,monthly])=>{
       const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))];
-      if(!controller.signal.aborted)setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});
-    }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');});
+      if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});setFeeSummaryError('');}
+    }).catch(error=>{if(!controller.signal.aborted){setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');setRefreshing(false);}});
     return ()=>controller.abort();
   },[refreshKey]);
   const formatNaira=(amount:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(amount);
@@ -141,27 +141,20 @@ export default function PaymentsTabView({
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-2xl border border-[#dce5f0] p-5 shadow-xs">
-        <div>
-          <h1 className="text-xl font-black text-[#111A43] tracking-tight">
-            Student Billing &amp; Payments
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Track tuition schedules, payment history, official receipts and financial clearance
-          </p>
-        </div>
-        <button type="button" onClick={refreshFinance} disabled={refreshing} aria-label="Refresh finance overview" className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] hover:bg-slate-50 disabled:opacity-60"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''}/></button>
-      </div>
+      {activeSubTab === 'overview' ? <>
+      <header className="flex items-start justify-between gap-4">
+        <div className="min-w-0"><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Student Billing &amp; Payments</h1><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm">Your programme fees, payment activity and available payment services.</p></div>
+        <button type="button" onClick={refreshFinance} disabled={refreshing} aria-label="Refresh finance data" title="Refresh finance data" className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839] disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
+      </header>
 
-      {/* 4 Summary KPI Metric Cards (Matching Mockup) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Finance summary */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {/* Card 1: Total Fees */}
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-5 shadow-xs">
+        <div className="min-w-0 rounded-xl border border-[#dce5f0] bg-white p-3 shadow-sm sm:rounded-2xl sm:p-5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Total Programme Fees
           </span>
-          <strong className="text-2xl font-black text-[#111A43] block mt-1">
+          <strong className="mt-1 block break-words text-lg font-black text-[#111A43] sm:text-2xl">
             {feeSummaryError?'Unavailable':feeSummary===null?'Loading…':feeSummary.count===0?'No invoices':formatNaira(feeSummary.total)}
           </strong>
           <span className="text-[11px] text-slate-500 mt-1 block">
@@ -179,7 +172,7 @@ export default function PaymentsTabView({
               {feeSummary?.count ? 'Recorded payments' : 'Awaiting invoices'}
             </span>
           </div>
-          <strong className="text-2xl font-black text-emerald-700 block mt-1">
+          <strong className="mt-1 block break-words text-lg font-black text-emerald-700 sm:text-2xl">
             {feeSummaryError?'Unavailable':feeSummary===null?'Loading…':feeSummary.count===0?'No invoices':formatNaira(feeSummary.paid)}
           </strong>
           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
@@ -192,7 +185,7 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Outstanding Balance
           </span>
-          <strong className="text-2xl font-black text-[#c62839] block mt-1">
+          <strong className="mt-1 block break-words text-lg font-black text-[#c62839] sm:text-2xl">
             {feeSummaryError?'Unavailable':feeSummary===null?'Loading…':feeSummary.count===0?'No invoices':formatNaira(Math.max(0,feeSummary.total-feeSummary.paid))}
           </strong>
           <span className="text-[11px] text-slate-500 mt-1 block">
@@ -214,22 +207,22 @@ export default function PaymentsTabView({
         </div>
       </div>
 
-      {activeSubTab === 'overview' && <section aria-label="Finance quick actions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 flex items-center gap-3"><span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Finance workspaces</span><span className="h-px flex-1 bg-slate-200"/></div>
+      </> : <header className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>setActiveSubTab('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Review your registration and monthly fee obligations.'})[activeSubTab]}</p></div></div>
+        <button type="button" onClick={refreshFinance} disabled={refreshing} aria-label="Refresh this page" title="Refresh" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839] disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
+      </header>}
+      {activeSubTab === 'overview' && <section aria-label="Finance workspaces" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {[
-          {id:'online',title:'Pay online',description:'Settle an outstanding invoice securely.',icon:CreditCard,tone:'navy'},
-          {id:'channels',title:'Bank transfer',description:'View official account and submit transfer evidence.',icon:Building,tone:'red'},
-          {id:'history',title:'Payment history',description:'Review payments recorded on your account.',icon:Clock,tone:'light'},
-          {id:'statement',title:'Fee statement',description:'View registration and monthly fee schedules.',icon:FileText,tone:'light'},
-        ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>setActiveSubTab(action.id as typeof activeSubTab)} className={'group flex min-h-[126px] items-start gap-3 rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#C62839]/30 '+(action.tone==='navy'?'border-[#111A43] bg-[#111A43] text-white':action.tone==='red'?'border-[#C62839] bg-[#C62839] text-white':'border-slate-200 bg-white text-[#111A43] hover:border-[#111A43]')}>
-          <span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+(action.tone==='light'?'bg-[#F7F8FC] text-[#C62839]':'bg-white/15 text-white')}><Icon size={19}/></span>
-          <span className="min-w-0"><strong className="block text-sm font-extrabold">{action.title}</strong><span className={'mt-1 block text-xs leading-5 '+(action.tone==='light'?'text-slate-500':'text-white/75')}>{action.description}</span><span className={'mt-3 inline-block text-xs font-bold '+(action.tone==='light'?'text-[#C62839]':'text-white')}>Open section →</span></span>
+          {id:'online',title:'Pay online',description:'Pay an outstanding invoice using the secure online payment service.',icon:CreditCard,tone:'navy'},
+          {id:'channels',title:'Bank transfer',description:'View verified bank details and submit transfer evidence.',icon:Building,tone:'red'},
+          {id:'history',title:'Payment history',description:'Browse payments confirmed by the Finance Office.',icon:Clock,tone:'light'},
+          {id:'statement',title:'Fee statement',description:'Review registration and monthly charges.',icon:FileText,tone:'light'},
+        ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>setActiveSubTab(action.id as typeof activeSubTab)} className="group flex min-h-[142px] min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#111A43]/30 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]/40 sm:min-h-[156px] sm:rounded-2xl sm:p-5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F8FC] text-[#C62839]"><Icon size={19}/></span><strong className="mt-3 text-sm font-extrabold text-[#111A43]">{action.title}</strong><span className="mt-1 text-[11px] leading-5 text-slate-500 sm:text-xs">{action.description}</span><span className="mt-auto pt-3 text-[11px] font-bold text-[#C62839]">Open workspace <span aria-hidden="true">→</span></span>
         </button>})}
       </section>}
-      {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dce5f0] bg-white p-4 sm:p-5">
-          <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>setActiveSubTab('overview')} aria-label="Back to finance overview" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-[#111A43] hover:bg-slate-50"><ArrowLeft size={17}/></button><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C62839]">Student finance</p><h2 className="truncate text-lg font-extrabold text-[#111A43]">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h2></div></div>
-          <button type="button" onClick={refreshFinance} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#111A43]"><RefreshCw size={14} className={refreshing?'animate-spin':''}/>Refresh</button>
-        </div>
+            {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
         {activeSubTab === 'online' && <StudentOnlinePayment />}
         {activeSubTab === 'history' && <StudentPaymentHistory />}
         {activeSubTab === 'channels' && <div className="space-y-5">
