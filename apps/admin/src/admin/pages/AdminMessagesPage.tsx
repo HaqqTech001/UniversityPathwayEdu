@@ -92,7 +92,7 @@ export default function AdminMessagesPage() {
     Promise.all(images.map(async file => {
       try { const result = await api<{url:string}>('/support/files/' + encodeURIComponent(file.id)); return [file.id, result.url] as const; }
       catch { return null; }
-    })).then(results => { if (active) setAttachmentPreviews(current => ({...current, ...Object.fromEntries(results.filter((item): item is readonly [string,string] => item !== null)})); });
+    })).then(results => { if (active) setAttachmentPreviews(current => ({...current, ...Object.fromEntries(results.filter((item): item is readonly [string,string] => item !== null))})); });
     return () => { active = false; };
   }, [messages,attachmentPreviews]);
 
