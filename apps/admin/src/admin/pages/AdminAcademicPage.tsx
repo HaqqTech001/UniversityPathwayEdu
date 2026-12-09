@@ -18,7 +18,6 @@ import {
   Layers,
   MoreVertical,
   Plus,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
