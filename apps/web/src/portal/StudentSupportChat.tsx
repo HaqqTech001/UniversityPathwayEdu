@@ -166,11 +166,11 @@ export default function StudentSupportChat() {
   }, [emojiOpen]);
 
   const mediaMessages = useMemo(
-    () => messages.filter(message => message.attachment_path && (message.attachment_mime?.startsWith('image/') || message.attachment_mime?.startsWith('video/'))),
+    () => messages.filter(message => message.attachment_path && (message.attachment_mime?.startsWith('image/') || message.attachment_mime?.startsWith('video/') || message.attachment_mime === 'application/pdf')),
     [messages],
   );
   const groupedFiles = useMemo(
-    () => messages.flatMap(message => message.attachments || []).filter(file => file.mime_type.startsWith('image/') || file.mime_type.startsWith('video/')),
+    () => messages.flatMap(message => message.attachments || []),
     [messages],
   );
 
@@ -352,13 +352,13 @@ export default function StudentSupportChat() {
     });
   };
 
-  const panelHeight = viewportHeight ? Math.max(300, viewportHeight - 142) : undefined;
+  const panelHeight = viewportHeight || undefined;
 
   return (
     <section
       aria-label="Student support conversation"
-      className="flex min-h-0 w-full flex-col overflow-hidden rounded-[22px] border border-[#e1e7f0] bg-white shadow-[0_12px_40px_rgba(17,26,67,0.07)]"
-      style={panelHeight ? { height: panelHeight, maxHeight: '900px' } : { height: 'min(760px, calc(100dvh - 142px))', maxHeight: '900px' }}
+      className="flex min-h-0 w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-none sm:rounded-[22px] sm:border sm:border-[#e1e7f0] sm:shadow-[0_12px_40px_rgba(17,26,67,0.07)]"
+      style={panelHeight ? { height: panelHeight, maxHeight: 'none' } : { height: '100%', maxHeight: 'none' }}
     >
       <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[#edf0f5] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -462,34 +462,41 @@ export default function StudentSupportChat() {
                         {message.attachments && message.attachments.length > 0 && (
                           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {message.attachments.map(file => (
-                              <button key={file.id} type="button" onClick={() => void openAttachment(file.id, true)} className="flex min-w-0 items-center gap-3 rounded-xl border border-current/10 bg-black/[0.025] p-2.5 text-left transition hover:bg-black/[0.05]">
-                                {file.mime_type.startsWith('image/') && groupPreviews[file.id]
-                                  ? <img src={groupPreviews[file.id]} alt={file.file_name} loading="lazy" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
-                                  : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#eef1f7] text-[#111A43]">{file.mime_type.startsWith('video/') ? <Video size={19} /> : file.mime_type.startsWith('image/') ? <ImageIcon size={19} /> : <FileText size={19} />}</span>}
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-xs font-semibold">{file.file_name}</span>
-                                  <span className="mt-1 block text-[10px] opacity-65">{formatFileSize(file.size_bytes)} · Open file</span>
-                                </span>
-                              </button>
+                              <div key={file.id} className="min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
+                                {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
+                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="block w-full" aria-label="Open shared image">
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" className="max-h-[340px] w-full object-contain" />
+                                  </button>
+                                ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
+                                  <video src={groupPreviews[file.id]} controls preload="metadata" playsInline className="max-h-[340px] w-full bg-black" aria-label="Shared video" />
+                                ) : file.mime_type === 'application/pdf' && groupPreviews[file.id] ? (
+                                  <div className="relative">
+                                    <iframe src={groupPreviews[file.id] + '#toolbar=0&navpanes=0'} title="Shared document preview" loading="lazy" className="h-[280px] w-full bg-white" />
+                                    <button type="button" onClick={() => void openAttachment(file.id, true)} className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-[#111A43]/90 px-3 py-2.5 text-[11px] font-semibold text-white"><FileText size={14} /> Open document</button>
+                                  </div>
+                                ) : (
+                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="flex w-full items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> {file.mime_type.startsWith('video/') ? 'Video attachment' : file.mime_type.startsWith('image/') ? 'Image attachment' : 'Document attachment'} <span className="ml-auto text-[10px] opacity-60">Open</span></button>
+                                )}
+                              </div>
                             ))}
                           </div>
                         )}
                         {message.attachment_path && (
-                          <div className="mt-3">
+                          <div className="mt-3 min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
-                              <button type="button" onClick={() => void openAttachment(message.id)} className="block max-w-full overflow-hidden rounded-xl" aria-label="Open attached image">
-                                <img src={previews[message.id]} alt={message.attachment_name || 'Shared image'} loading="lazy" className="max-h-72 max-w-full rounded-xl object-contain" />
+                              <button type="button" onClick={() => void openAttachment(message.id)} className="block max-w-full" aria-label="Open attached image">
+                                <img src={previews[message.id]} alt="Shared image" loading="lazy" className="max-h-[360px] max-w-full object-contain" />
                               </button>
                             ) : message.attachment_mime?.startsWith('video/') && previews[message.id] ? (
-                              <video src={previews[message.id]} controls preload="metadata" playsInline className="max-h-72 max-w-full rounded-xl" aria-label={message.attachment_name || 'Shared video'} />
-                            ) : null}
-                            <button type="button" onClick={() => void openAttachment(message.id)} className="mt-2 flex w-full min-w-0 items-center gap-3 rounded-xl border border-current/15 bg-black/[0.025] p-2.5 text-left">
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#eef1f7] text-[#111A43]"><FileText size={18} /></span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-xs font-semibold">{message.attachment_name || 'Attachment'}</span>
-                                <span className="mt-0.5 block text-[10px] opacity-65">{message.attachment_mime?.split('/')[1]?.toUpperCase()} · {formatFileSize(message.attachment_size || 0)} · Open</span>
-                              </span>
-                            </button>
+                              <video src={previews[message.id]} controls preload="metadata" playsInline className="max-h-[360px] w-full bg-black" aria-label="Shared video" />
+                            ) : message.attachment_mime === 'application/pdf' && previews[message.id] ? (
+                              <div className="relative">
+                                <iframe src={previews[message.id] + '#toolbar=0&navpanes=0'} title="Shared document preview" loading="lazy" className="h-[280px] w-full bg-white" />
+                                <button type="button" onClick={() => void openAttachment(message.id)} className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-[#111A43]/90 px-3 py-2.5 text-[11px] font-semibold text-white"><FileText size={14} /> Open document</button>
+                              </div>
+                            ) : (
+                              <button type="button" onClick={() => void openAttachment(message.id)} className="flex w-full items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> Open attachment <span className="ml-auto text-[10px] opacity-60">View</span></button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -532,8 +539,8 @@ export default function StudentSupportChat() {
         </div>
       )}
 
-      <footer className="relative z-20 shrink-0 border-t border-[#e9edf3] bg-white px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:py-4">
-        <div className="mx-auto max-w-[900px]">
+      <footer className="relative z-20 shrink-0 border-t border-[#e9edf3] bg-white px-2 pb-[max(5px,env(safe-area-inset-bottom))] pt-2 sm:px-5 sm:py-3">
+        <div className="mx-auto max-w-[1000px]">
           {error && (
             <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-[11px] leading-5 text-red-700">
               <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -548,30 +555,32 @@ export default function StudentSupportChat() {
             onDrop={event => { event.preventDefault(); setDragging(false); selectFiles(Array.from(event.dataTransfer.files)); }}
             className={'rounded-[18px] border bg-white p-2 shadow-[0_3px_14px_rgba(17,26,67,0.06)] transition ' + (dragging ? 'border-[#c62839] ring-2 ring-[#c62839]/15' : 'border-[#dfe5ee] focus-within:border-[#9ba9c2] focus-within:ring-2 focus-within:ring-[#111A43]/[0.06]')}
           >
-            <textarea
-              ref={inputRef}
-              rows={1}
-              maxLength={3000}
-              value={draft}
-              onChange={event => {
-                setDraft(event.target.value);
-                event.target.style.height = 'auto';
-                event.target.style.height = Math.min(event.target.scrollHeight, 120) + 'px';
-              }}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-              placeholder="Write a message…"
-              aria-label="Write a message"
-              className="block max-h-[120px] min-h-[42px] w-full resize-none overflow-y-auto border-0 bg-transparent px-2.5 py-2.5 text-[13px] leading-5 text-[#26334c] outline-none placeholder:text-[#9aa4b4] focus:ring-0 sm:text-sm"
-            />
-            <div className="flex items-center justify-between gap-2 border-t border-[#f0f2f6] px-1 pt-2">
-              <div className="flex items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-end">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                maxLength={3000}
+                value={draft}
+                onChange={event => {
+                  setDraft(event.target.value);
+                  event.target.style.height = '24px';
+                  event.target.style.height = Math.min(event.target.scrollHeight, 120) + 'px';
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder="Message support…"
+                aria-label="Write a message"
+                className="block max-h-[120px] min-h-[24px] w-full resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1 text-[13px] leading-5 text-[#26334c] outline-none placeholder:text-[#9aa4b4] focus:ring-0 sm:text-sm"
+              />
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <div className="flex shrink-0 items-center gap-0.5">
                 <input ref={fileRef} type="file" accept={ACCEPTED_TYPES.join(',')} multiple className="hidden" onChange={event => { selectFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
-                <button type="button" disabled={sending || files.length >= MAX_FILES} onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43] disabled:opacity-40"><Paperclip size={17} /></button>
+                <button type="button" disabled={sending || files.length >= MAX_FILES} onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-8 w-8 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43] disabled:opacity-40"><Paperclip size={17} /></button>
                 <div ref={emojiRef} className="relative">
                   <button type="button" aria-label="Add emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(value => !value)} title="Add emoji" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43]"><Smile size={17} /></button>
                   {emojiOpen && (
@@ -580,19 +589,19 @@ export default function StudentSupportChat() {
                     </div>
                   )}
                 </div>
-                <span className="hidden pl-2 text-[10px] text-[#a0a8b6] sm:inline">Enter to send · Shift + Enter for a new line</span>
+                
               </div>
               <button
                 type="submit"
                 disabled={sending || (!draft.trim() && !files.length)}
-                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl bg-[#c62839] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none sm:px-5 sm:text-sm"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#c62839] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none sm:px-4 sm:text-sm"
               >
                 <span>{uploadProgress === 'uploading' ? 'Uploading ' + uploadedCount + '/' + files.length : uploadProgress === 'sending' ? 'Sending…' : sending ? 'Sending…' : 'Send'}</span>
                 <Send size={14} />
               </button>
             </div>
           </form>
-          <p className="mt-2 px-1 text-center text-[9px] text-[#a0a8b6] sm:text-[10px]">Please do not share passwords or sensitive account credentials in messages.</p>
+          <p className="mt-1 px-1 text-center text-[9px] text-[#a0a8b6]">Enter to send · Shift + Enter for a new line</p>
         </div>
       </footer>
     </section>
