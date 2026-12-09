@@ -537,6 +537,15 @@ router.get('/application-payment/receipts',wrap(async(req,res)=>{
  if(error)throw error;
  res.json({receipts:data||[]});
 }));
+router.get('/application-payment/receipts/:id/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data,error}=await db.from('upec_application_payment_evidence').select('storage_path,mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Receipt not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-application-payment').createSignedUrl(data.storage_path,60);
+ if(previewError)throw previewError;
+ res.json({url:preview.signedUrl,mimeType:data.mime_type,expiresInSeconds:60});
+}));
 router.post('/application-payment/upload-url',wrap(async(req,res)=>{
  const {mimeType,sizeBytes}=req.body||{};
  if(!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, PNG or JPG receipt under 5 MB.'});
@@ -666,6 +675,15 @@ router.get('/finance/monthly-receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;
  res.json({receipts:data||[]});
+}));
+router.get('/finance/monthly-receipts/:id/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data,error}=await db.from('upec_monthly_payment_evidence').select('storage_path,mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Receipt not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-application-payment').createSignedUrl(data.storage_path,60);
+ if(previewError)throw previewError;
+ res.json({url:preview.signedUrl,mimeType:data.mime_type,expiresInSeconds:60});
 }));
 router.post('/finance/monthly-receipts/upload-url',wrap(async(req,res)=>{
  const {monthlyFeeId,mimeType,sizeBytes}=req.body||{};
