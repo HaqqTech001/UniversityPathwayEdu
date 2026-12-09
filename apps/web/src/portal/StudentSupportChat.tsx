@@ -64,7 +64,6 @@ export default function StudentSupportChat() {
   const [loading, setLoading] = useState(true);
   const [uploadProgress, setUploadProgress] = useState<'idle' | 'uploading' | 'sending'>('idle');
   const [uploadedCount, setUploadedCount] = useState(0);
-  const [lightbox, setLightbox] = useState<{ url: string; kind: 'image' } | null>(null);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -462,11 +461,11 @@ export default function StudentSupportChat() {
                             {message.attachments.map(file => (
                               <div key={file.id} className="w-full max-w-[min(100%,680px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                                 {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
-                                  <button type="button" onClick={() => setLightbox({ url: groupPreviews[file.id], kind: 'image' })} className="block w-full cursor-zoom-in" aria-label="View shared image">
-                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" className="block h-auto max-h-[420px] w-full object-contain" />
-                                  </button>
+                                  <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block h-auto max-h-[420px] w-full object-contain" />
+                                  </a>
                                 ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
-                                  <video src={groupPreviews[file.id]} controls preload="metadata" playsInline className="block h-auto max-h-[420px] w-full bg-black" aria-label="Shared video" />
+                                  <video src={groupPreviews[file.id]} controls preload="none" playsInline className="block h-auto max-h-[420px] w-full bg-black" aria-label="Shared video" />
                                 ) : file.mime_type === 'application/pdf' && groupPreviews[file.id] ? (
                                   <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
                                 ) : (
@@ -479,11 +478,11 @@ export default function StudentSupportChat() {
                         {message.attachment_path && (
                           <div className="mt-3 w-full max-w-[min(100%,680px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
-                              <button type="button" onClick={() => setLightbox({ url: previews[message.id], kind: 'image' })} className="block w-full cursor-zoom-in" aria-label="View attached image">
-                                <img src={previews[message.id]} alt="Shared image" loading="lazy" className="block h-auto max-h-[460px] w-full object-contain" />
-                              </button>
+                              <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
+                                <img src={previews[message.id]} alt="Shared image" loading="lazy" decoding="async" className="block h-auto max-h-[460px] w-full object-contain" />
+                              </a>
                             ) : message.attachment_mime?.startsWith('video/') && previews[message.id] ? (
-                              <video src={previews[message.id]} controls preload="metadata" playsInline className="block h-auto max-h-[460px] w-full bg-black" aria-label="Shared video" />
+                              <video src={previews[message.id]} controls preload="none" playsInline className="block h-auto max-h-[460px] w-full bg-black" aria-label="Shared video" />
                             ) : message.attachment_mime === 'application/pdf' && previews[message.id] ? (
                               <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
                             ) : (
@@ -528,13 +527,6 @@ export default function StudentSupportChat() {
               })}
             </div>
           </div>
-        </div>
-      )}
-
-      {lightbox && (
-        <div role="dialog" aria-modal="true" aria-label={lightbox.kind === 'image' ? 'Image preview' : 'Document preview'} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 sm:p-8" onClick={() => setLightbox(null)}>
-          <button type="button" aria-label="Close preview" onClick={() => setLightbox(null)} className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><X size={22} /></button>
-          <img src={lightbox.url} alt="Shared image enlarged" className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain" onClick={event => event.stopPropagation()} />
         </div>
       )}
 
