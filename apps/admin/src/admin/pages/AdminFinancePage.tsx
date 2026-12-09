@@ -25,7 +25,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  RefreshCw,
 } from 'lucide-react';
 
 interface Transaction {
