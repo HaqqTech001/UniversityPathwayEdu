@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, Search, Send, RefreshCw, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon } from 'lucide-react';
+import { MessageSquare, Search, Send, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
