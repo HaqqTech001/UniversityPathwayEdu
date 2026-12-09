@@ -64,7 +64,6 @@ export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
   const [refreshKey,setRefreshKey]=useState(0);
   useEffect(()=>{const refresh=()=>setRefreshKey(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
-  const [refreshing,setRefreshing]=useState(false);
   const [selectedType, setSelectedType] = useState('All Types');
   const [selectedProgramme, setSelectedProgramme] = useState('All Programmes');
   const [searchFilter, setSearchFilter] = useState('');
@@ -107,7 +106,6 @@ export default function AdminFinancePage() {
       .finally(()=>{if(!controller.signal.aborted)setLedgerLoading(false);});
     return()=>controller.abort();
   },[refreshKey]);
-  useEffect(()=>{if(!refreshing)return;const timer=window.setTimeout(()=>setRefreshing(false),8000);return()=>window.clearTimeout(timer);},[refreshKey]);
   const filtered = transactions.filter((t) => {
     if (selectedType !== 'All Types' && t.paymentType !== selectedType) return false;
     if (selectedProgramme !== 'All Programmes' && t.programme !== selectedProgramme) return false;
