@@ -364,7 +364,7 @@ export default function StudentPortalLayout({
         )}
 
         {/* DEDICATED MAIN CONTENT AREA */}
-        <main className={activeTab === 'messages' ? "app-scroll-refresh h-full min-h-0 min-w-0 flex-1 overflow-hidden p-0" : "app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"}>
+        <main className={activeTab === 'messages' ? "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-hidden p-0" : "app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"}>
           {children}
         </main>
       </div>
