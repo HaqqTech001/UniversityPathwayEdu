@@ -405,9 +405,6 @@ export default function AdminAcademicPage() {
             <h1 className="text-2xl font-black text-[#111A43] tracking-tight">Academic Record</h1>
             <p className="mt-1 text-xs text-slate-500">Manage programmes, subjects, classes, attendance, timetables and coursework.</p>
           </div>
-          <button type="button" onClick={() => setRefreshCount((n) => n + 1)} aria-label="Refresh academic records" title="Refresh" className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 text-[#111A43] shadow-xs hover:bg-slate-50">
-            <RefreshCw size={16} />
-          </button>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-3">
@@ -421,9 +418,6 @@ export default function AdminAcademicPage() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => setRefreshCount((n) => n + 1)} aria-label="Refresh workspace" title="Refresh" className="rounded-xl border border-slate-200 bg-white p-2 text-[#111A43] shadow-xs hover:bg-slate-50">
-              <RefreshCw size={15} />
-            </button>
             <button type="button" onClick={() => {
                 if (currentArea === 'Timetable') {
                   setPlanEditing(null);
