@@ -35,7 +35,24 @@ export default function PaymentsTabView({
   currentUser,
   onNavigateTab,
 }: PaymentsTabViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'history' | 'online' | 'channels' | 'evidence' | 'statement'>('overview');
+  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'history' | 'online' | 'channels' | 'evidence' | 'statement'>(() => {
+    const value = new URLSearchParams(window.location.search).get('finance');
+    return ['history','online','channels','evidence','statement'].includes(value || '') ? value as 'history' | 'online' | 'channels' | 'evidence' | 'statement' : 'overview';
+  });
+  const navigateFinance = (tab: typeof activeSubTab, replace = false) => {
+    setActiveSubTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === 'overview') url.searchParams.delete('finance'); else url.searchParams.set('finance', tab);
+    window.history[replace ? 'replaceState' : 'pushState']({ ...window.history.state, financeSubTab: tab }, '', url);
+  };
+  useEffect(() => {
+    const onPopState = () => {
+      const value = new URLSearchParams(window.location.search).get('finance');
+      setActiveSubTab(['history','online','channels','evidence','statement'].includes(value || '') ? value as 'history' | 'online' | 'channels' | 'evidence' | 'statement' : 'overview');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -181,7 +198,7 @@ export default function PaymentsTabView({
         </div>
 
         {/* Card 3: Outstanding Balance */}
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-5 shadow-xs">
+        <div className="min-w-0 rounded-xl border border-[#dce5f0] bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Outstanding Balance
           </span>
@@ -205,7 +222,7 @@ export default function PaymentsTabView({
 
       <div className="mt-6 flex items-center gap-3"><span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Finance workspaces</span><span className="h-px flex-1 bg-slate-200"/></div>
       </> : <header className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>setActiveSubTab('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Review your registration and monthly fee obligations.'})[activeSubTab]}</p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>navigateFinance('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Review your registration and monthly fee obligations.'})[activeSubTab]}</p></div></div>
       </header>}
       {activeSubTab === 'overview' && <section aria-label="Finance workspaces" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {[
@@ -213,7 +230,8 @@ export default function PaymentsTabView({
           {id:'channels',title:'Bank transfer',description:'View verified bank details and submit transfer evidence.',icon:Building,tone:'red'},
           {id:'history',title:'Payment history',description:'Browse payments confirmed by the Finance Office.',icon:Clock,tone:'light'},
           {id:'statement',title:'Fee statement',description:'Review registration and monthly charges.',icon:FileText,tone:'light'},
-        ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>setActiveSubTab(action.id as typeof activeSubTab)} className="group flex min-h-[142px] min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#111A43]/30 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]/40 sm:min-h-[156px] sm:rounded-2xl sm:p-5">
+          {id:'evidence',title:'Submit application receipt',description:'Upload and track your application payment evidence.',icon:UploadCloud,tone:'light'},
+        ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>navigateFinance(action.id as typeof activeSubTab)} className="group flex min-h-[142px] min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#111A43]/30 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]/40 sm:min-h-[156px] sm:rounded-2xl sm:p-5">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F8FC] text-[#C62839]"><Icon size={19}/></span><strong className="mt-3 text-sm font-extrabold text-[#111A43]">{action.title}</strong><span className="mt-1 text-[11px] leading-5 text-slate-500 sm:text-xs">{action.description}</span><span className="mt-auto pt-3 text-[11px] font-bold text-[#C62839]">Open workspace <span aria-hidden="true">→</span></span>
         </button>})}
       </section>}
