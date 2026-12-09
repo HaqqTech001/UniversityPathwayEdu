@@ -188,7 +188,7 @@ export default function StudentPortalLayout({
       {/* =========================================================================
           PORTAL SHELL: LEFT SIDEBAR / DRAWER + MAIN CONTENT AREA
           ========================================================================= */}
-      <div className="flex-1 flex relative">
+      <div className="flex min-h-0 flex-1 relative">
         {/* DESKTOP LEFT SIDEBAR */}
         <aside
           className={`hidden lg:flex flex-col bg-[#0b1a42] text-white transition-all duration-300 border-r border-[#152a5e] shrink-0 sticky top-[70px] h-[calc(100vh-70px)] ${
@@ -364,7 +364,7 @@ export default function StudentPortalLayout({
         )}
 
         {/* DEDICATED MAIN CONTENT AREA */}
-        <main className="app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8">
+        <main className={activeTab === 'messages' ? "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-hidden p-0" : "app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"} style={activeTab === 'messages' ? { height: 'calc(100dvh - 64px)', maxHeight: 'calc(100dvh - 64px)' } : undefined}>
           {children}
         </main>
       </div>
