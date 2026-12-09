@@ -12,6 +12,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [networkBusy, setNetworkBusy] = useState(false);
+  const [contentVersion, setContentVersion] = useState(0);
 
   useEffect(() => {
     const originalFetch = window.fetch;
@@ -94,8 +95,9 @@ export default function AppInteractionShell({ children }: { children: React.Reac
     if (pullRef.current >= 66 && !refreshing) {
       setRefreshing(true);
       resetGesture();
-      // Native reload is the final fallback for pages without a route-level data refresh.
-      window.location.reload();
+      // Re-mount the active route to refresh its data without a hard browser reload.
+      setContentVersion(version => version + 1);
+      window.setTimeout(() => setRefreshing(false), 850);
       return;
     }
     resetGesture();
@@ -110,7 +112,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
           <span>{refreshing ? 'Refreshing…' : pull >= 66 ? 'Release to refresh' : 'Pull to refresh'}</span>
         </div>
       )}
-      <div className="app-page-transition">{children}</div>
+      <div key={contentVersion} className="app-page-transition">{children}</div>
     </div>
   );
 }
