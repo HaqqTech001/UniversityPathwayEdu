@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, RefreshCw, Search, ChevronDown, FileText, CheckCircle2, Clock3, AlertCircle } from 'lucide-react';
+import { Activity, Search, ChevronDown, FileText, CheckCircle2, Clock3, AlertCircle } from 'lucide-react';
 
 type ActivityItem = { id: string; title: string; body: string; created_at: string; status?: string; reference_number?: string };
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
