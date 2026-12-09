@@ -55,17 +55,15 @@ export default function AppInteractionShell({ children }: { children: React.Reac
       resetGesture();
       return;
     }
-    let target = origin.closest<HTMLElement>('.app-scroll-refresh');
-    if (!target) {
-      let parent = origin.parentElement;
-      while (parent && parent !== event.currentTarget) {
-        const overflowY = window.getComputedStyle(parent).overflowY;
-        if (/(auto|scroll|overlay)/.test(overflowY) && parent.scrollHeight > parent.clientHeight + 2) {
-          target = parent;
-          break;
-        }
-        parent = parent.parentElement;
+    let target: HTMLElement | null = null;
+    let parent: HTMLElement | null = origin;
+    while (parent && parent !== event.currentTarget) {
+      const overflowY = window.getComputedStyle(parent).overflowY;
+      if (/(auto|scroll|overlay)/.test(overflowY) && parent.scrollHeight > parent.clientHeight + 2) {
+        target = parent;
+        break;
       }
+      parent = parent.parentElement;
     }
     target = target || (document.scrollingElement as HTMLElement | null);
     if (!target || target.scrollTop > 2 || refreshing) { resetGesture(); return; }
