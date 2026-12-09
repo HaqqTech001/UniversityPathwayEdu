@@ -55,7 +55,6 @@ export default function AdminNotificationsPage() {
   return <div className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Activity &amp; Notifications</h1><p className="mt-1 text-xs text-slate-500">Live application status activity. This feed does not represent email or push-notification delivery.</p></div>
-      <button type="button" onClick={() => void load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''}/>Refresh</button>
     </header>
     <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-2xl font-black text-[#111A43]">{loading ? '—' : total.toLocaleString('en-NG')}</p><p className="mt-1 text-xs font-semibold text-slate-600">Total applications</p></div>
