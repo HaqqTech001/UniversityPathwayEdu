@@ -149,7 +149,6 @@ export default function StudentSupportChat() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploadProgress, setUploadProgress] = useState<'idle' | 'uploading' | 'sending'>('idle');
   const [uploadedCount, setUploadedCount] = useState(0);
@@ -182,7 +181,6 @@ export default function StudentSupportChat() {
   }, []);
 
   const refresh = useCallback(async (silent = false) => {
-    if (!silent) setRefreshing(true);
     try {
       const data = await request();
       if (mounted.current) {
@@ -194,7 +192,6 @@ export default function StudentSupportChat() {
     } finally {
       if (mounted.current) {
         setLoading(false);
-        if (!silent) setRefreshing(false);
       }
     }
   }, [request]);
@@ -405,7 +402,7 @@ export default function StudentSupportChat() {
     } catch (e) {
       if (mounted.current) {
         setError(submitted
-          ? 'Your message was sent, but the conversation could not refresh. Please refresh messages to see it.'
+          ? 'Your message was sent, but the conversation could not refresh. Pull down to retry loading messages.'
           : (failedFileName ? 'Upload failed for ' + failedFileName + '. ' : '') +
             (e instanceof Error ? e.message : 'Message not sent. Please retry.') +
             ' Completed uploads are retained so you can retry without uploading them again.');
