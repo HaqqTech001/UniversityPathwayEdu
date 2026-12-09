@@ -64,6 +64,7 @@ export default function StudentSupportChat() {
   const [loading, setLoading] = useState(true);
   const [uploadProgress, setUploadProgress] = useState<'idle' | 'uploading' | 'sending'>('idle');
   const [uploadedCount, setUploadedCount] = useState(0);
+  const [lightbox, setLightbox] = useState<{ url: string; kind: 'image' | 'document' } | null>(null);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -229,21 +230,13 @@ export default function StudentSupportChat() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const openAttachment = async (id: string, grouped = false) => {
-    try {
-      const token = getStudentToken();
-      if (!token) throw new Error('Sign in again to open attachments.');
-      const path = grouped ? 'files/' : 'attachments/';
-      const response = await fetch(base + '/api/student/support/' + path + encodeURIComponent(id), {
-        headers: { Authorization: 'Bearer ' + token },
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to open attachment.');
-      if (typeof result.url !== 'string' || !result.url.startsWith('https://')) throw new Error('A secure attachment link was not returned.');
-      window.open(result.url, '_blank', 'noopener,noreferrer');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to open attachment.');
+  const openAttachment = (id: string, grouped = false) => {
+    const url = grouped ? groupPreviews[id] : previews[id];
+    if (!url) {
+      setError('This attachment is still loading. Please try again in a moment.');
+      return;
     }
+    setLightbox({ url, kind: 'document' });
   };
 
   const selectFiles = (selected: File[]) => {
@@ -360,13 +353,10 @@ export default function StudentSupportChat() {
     });
   };
 
-  const panelHeight = viewportHeight ? Math.max(240, viewportHeight - 64) : undefined;
-
   return (
     <section
       aria-label="Student support conversation"
       className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-none sm:rounded-[22px] sm:border sm:border-[#e1e7f0] sm:shadow-[0_12px_40px_rgba(17,26,67,0.07)]"
-      style={panelHeight ? { height: panelHeight, maxHeight: panelHeight } : { height: '100%', maxHeight: '100%' }}
     >
       <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[#edf0f5] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -433,7 +423,7 @@ export default function StudentSupportChat() {
             </span>
           </div>
         ) : (
-          <div className="mx-auto flex w-full max-w-[900px] flex-col gap-5">
+          <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
             {messages.map((message, index) => {
               const isStudent = message.author_role === 'student';
               const previous = messages[index - 1];
@@ -453,7 +443,7 @@ export default function StudentSupportChat() {
                         <MessageCircle size={14} />
                       </div>
                     )}
-                    <div className={'flex min-w-0 max-w-[88%] flex-col sm:max-w-[76%] ' + (isStudent ? 'items-end' : 'items-start')}>
+                    <div className={'flex min-w-0 max-w-[94%] flex-col sm:max-w-[84%] ' + (isStudent ? 'items-end' : 'items-start')}>
                       <span className="mb-1.5 px-1 text-[10px] font-semibold text-[#7c879a]">{isStudent ? 'You' : 'Student Support'}</span>
                       <div className={'min-w-0 overflow-hidden rounded-[18px] px-3.5 py-3 shadow-[0_2px_8px_rgba(22,34,66,0.045)] sm:px-4 ' + (isStudent
                         ? 'rounded-br-[6px] bg-[#111A43] text-white'
@@ -468,42 +458,42 @@ export default function StudentSupportChat() {
                           </p>
                         )}
                         {message.attachments && message.attachments.length > 0 && (
-                          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div className="mt-3 flex max-w-full flex-wrap items-start gap-2">
                             {message.attachments.map(file => (
-                              <div key={file.id} className="min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
+                              <div key={file.id} className="w-fit max-w-full min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                                 {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
-                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="block w-full" aria-label="Open shared image">
-                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" className="max-h-[340px] w-full object-contain" />
+                                  <button type="button" onClick={() => setLightbox({ url: groupPreviews[file.id], kind: 'image' })} className="block max-w-full cursor-zoom-in" aria-label="View shared image">
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" className="block h-auto max-h-[360px] max-w-full object-contain" />
                                   </button>
                                 ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
-                                  <video src={groupPreviews[file.id]} controls preload="metadata" playsInline className="max-h-[340px] w-full bg-black" aria-label="Shared video" />
+                                  <video src={groupPreviews[file.id]} controls preload="metadata" playsInline className="block h-auto max-h-[360px] max-w-full bg-black" aria-label="Shared video" />
                                 ) : file.mime_type === 'application/pdf' && groupPreviews[file.id] ? (
                                   <div className="relative">
-                                    <iframe src={groupPreviews[file.id] + '#toolbar=0&navpanes=0'} title="Shared document preview" loading="lazy" className="h-[280px] w-full bg-white" />
+                                    <div className="flex min-h-[76px] w-[min(100%,320px)] items-center gap-3 bg-white px-4 py-3 text-[#26334c]"><FileText size={24} /><span className="text-xs font-semibold">PDF document</span></div>
                                     <button type="button" onClick={() => void openAttachment(file.id, true)} className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-[#111A43]/90 px-3 py-2.5 text-[11px] font-semibold text-white"><FileText size={14} /> Open document</button>
                                   </div>
                                 ) : (
-                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="flex w-full items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> {file.mime_type.startsWith('video/') ? 'Video attachment' : file.mime_type.startsWith('image/') ? 'Image attachment' : 'Document attachment'} <span className="ml-auto text-[10px] opacity-60">Open</span></button>
+                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="flex w-[min(100%,320px)] items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> {file.mime_type.startsWith('video/') ? 'Video attachment' : file.mime_type.startsWith('image/') ? 'Image attachment' : 'Document attachment'} <span className="ml-auto text-[10px] opacity-60">Open</span></button>
                                 )}
                               </div>
                             ))}
                           </div>
                         )}
                         {message.attachment_path && (
-                          <div className="mt-3 min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
+                          <div className="mt-3 w-fit max-w-full min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
-                              <button type="button" onClick={() => void openAttachment(message.id)} className="block max-w-full" aria-label="Open attached image">
-                                <img src={previews[message.id]} alt="Shared image" loading="lazy" className="max-h-[360px] max-w-full object-contain" />
+                              <button type="button" onClick={() => setLightbox({ url: previews[message.id], kind: 'image' })} className="block max-w-full cursor-zoom-in" aria-label="View attached image">
+                                <img src={previews[message.id]} alt="Shared image" loading="lazy" className="block h-auto max-h-[420px] max-w-full object-contain" />
                               </button>
                             ) : message.attachment_mime?.startsWith('video/') && previews[message.id] ? (
-                              <video src={previews[message.id]} controls preload="metadata" playsInline className="max-h-[360px] w-full bg-black" aria-label="Shared video" />
+                              <video src={previews[message.id]} controls preload="metadata" playsInline className="block h-auto max-h-[420px] max-w-full bg-black" aria-label="Shared video" />
                             ) : message.attachment_mime === 'application/pdf' && previews[message.id] ? (
                               <div className="relative">
-                                <iframe src={previews[message.id] + '#toolbar=0&navpanes=0'} title="Shared document preview" loading="lazy" className="h-[280px] w-full bg-white" />
+                                <div className="flex min-h-[76px] w-[min(100%,320px)] items-center gap-3 bg-white px-4 py-3 text-[#26334c]"><FileText size={24} /><span className="text-xs font-semibold">PDF document</span></div>
                                 <button type="button" onClick={() => void openAttachment(message.id)} className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-[#111A43]/90 px-3 py-2.5 text-[11px] font-semibold text-white"><FileText size={14} /> Open document</button>
                               </div>
                             ) : (
-                              <button type="button" onClick={() => void openAttachment(message.id)} className="flex w-full items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> Open attachment <span className="ml-auto text-[10px] opacity-60">View</span></button>
+                              <button type="button" onClick={() => void openAttachment(message.id)} className="flex w-[min(100%,320px)] items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> Open attachment <span className="ml-auto text-[10px] opacity-60">View</span></button>
                             )}
                           </div>
                         )}
@@ -544,6 +534,18 @@ export default function StudentSupportChat() {
               })}
             </div>
           </div>
+        </div>
+      )}
+
+      {lightbox && (
+        <div role="dialog" aria-modal="true" aria-label={lightbox.kind === 'image' ? 'Image preview' : 'Document preview'} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 sm:p-8" onClick={() => setLightbox(null)}>
+          <button type="button" aria-label="Close preview" onClick={() => setLightbox(null)} className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"><X size={22} /></button>
+          {lightbox.kind === 'image'
+            ? <img src={lightbox.url} alt="Shared image enlarged" className="max-h-[88dvh] max-w-[94vw] rounded-lg object-contain" onClick={event => event.stopPropagation()} />
+            : <div className="flex h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white" onClick={event => event.stopPropagation()}>
+                <div className="flex items-center justify-between border-b px-4 py-3"><span className="text-sm font-semibold text-[#111A43]">Shared PDF document</span><a href={lightbox.url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#c62839] underline">Open in new tab</a></div>
+                <iframe src={lightbox.url} title="Shared PDF document" className="min-h-0 flex-1 border-0" />
+              </div>}
         </div>
       )}
 
