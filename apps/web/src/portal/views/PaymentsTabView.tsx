@@ -198,12 +198,8 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Next Payment Due
           </span>
-          <strong className="text-2xl font-black text-[#111A43] block mt-1">
-            Not scheduled
-          </strong>
-          <span className="text-[11px] font-semibold text-amber-700 mt-1 block">
-            Awaiting verified fee schedule
-          </span>
+          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">N/A</strong>
+          <span className="mt-1 block text-[10px] text-slate-500">No confirmed due date</span>
         </div>
       </div>
 
@@ -228,9 +224,9 @@ export default function PaymentsTabView({
           <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 sm:p-6">
             <div className="flex items-center gap-3 border-b border-slate-100 pb-4"><Building size={20} className="text-[#C62839]"/><div><h3 className="text-sm font-extrabold text-[#111A43]">Official institutional bank account</h3><p className="mt-1 text-xs text-slate-500">Transfer only to the verified account shown below.</p></div></div>
             <div className="mt-5 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-[#F7F8FC] p-4 sm:grid-cols-2">
-              <div><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bank name</span><strong className="mt-1 block text-sm text-[#111A43]">{bankAccount?.bank_name||'Unavailable'}</strong></div>
-              <div><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Account name</span><strong className="mt-1 block text-sm text-[#111A43]">{bankAccount?.account_name||'Unavailable'}</strong></div>
-              <div className="sm:col-span-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Account number</span><div className="mt-1 flex flex-wrap items-center gap-3"><strong className="font-mono text-xl font-black tracking-wider text-[#111A43]">{bankAccount?.account_number||'Unavailable'}</strong><button type="button" disabled={!bankAccount} onClick={()=>bankAccount&&copyToClipboard(bankAccount.account_number)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-[#111A43]">{copiedAccount?<Check size={14}/>:<Copy size={14}/>} {copiedAccount?'Copied':'Copy account number'}</button></div></div>
+              <div><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bank name</span><strong className="mt-1 block text-sm text-[#111A43]">{bankAccount?.bank_name||'N/A'}</strong></div>
+              <div><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Account name</span><strong className="mt-1 block text-sm text-[#111A43]">{bankAccount?.account_name||'N/A'}</strong></div>
+              <div className="sm:col-span-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Account number</span><div className="mt-1 flex flex-wrap items-center gap-3"><strong className="font-mono text-xl font-black tracking-wider text-[#111A43]">{bankAccount?.account_number||'N/A'}</strong><button type="button" disabled={!bankAccount} onClick={()=>bankAccount&&copyToClipboard(bankAccount.account_number)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-[#111A43]">{copiedAccount?<Check size={14}/>:<Copy size={14}/>} {copiedAccount?'Copied':'Copy account number'}</button></div></div>
             </div>
             {bankError&&<p role="alert" className="mt-3 text-xs text-red-700">{bankError}</p>}
             <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-600"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-700"/>Use your student ID or application reference and surname as the transfer narration. A transfer is not verified until the Accounts Office confirms it.</p>
