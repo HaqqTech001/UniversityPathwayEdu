@@ -18,6 +18,8 @@ export default function ReceiptReviewPanel(){
   const [refresh,setRefresh]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false);
+  const [previewFile,setPreviewFile]=useState<{url:string;mime:string;id:string}|null>(null);
+  const [previewing,setPreviewing]=useState<string|null>(null);
   const load=useCallback(async(signal:AbortSignal)=>{
     setLoading(true);setError('');setReceipts([]);
     try{
@@ -37,13 +39,14 @@ export default function ReceiptReviewPanel(){
     }catch(e){setError(e instanceof Error?e.message:'Unable to load more receipts.');}
     finally{setLoadingMore(false);}
   };
-  const preview=async(id:string)=>{
-    setError('');
+  const preview=async(receipt:Receipt)=>{
+    setError('');setPreviewing(receipt.id);
     try{
-      const data=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(id)+'/preview',{headers:auth()}));
-      if(typeof data.previewUrl!=='string')throw Error('Preview unavailable.');
-      window.open(data.previewUrl,'_blank','noopener,noreferrer');
+      const data=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(receipt.id)+'/preview',{headers:auth()}));
+      if(typeof data.previewUrl!=='string'||!data.previewUrl.startsWith('https://'))throw Error('Secure preview unavailable.');
+      setPreviewFile({url:data.previewUrl,mime:receipt.mime_type||'application/pdf',id:receipt.id});
     }catch(e){setError(e instanceof Error?e.message:'Unable to preview receipt.');}
+    finally{setPreviewing(null);}
   };
   const review=async(id:string,decision:'approved'|'rejected')=>{
     if(!window.confirm('Mark this receipt as '+decision+'? This does NOT record a bank payment.'))return;
@@ -70,10 +73,11 @@ export default function ReceiptReviewPanel(){
     {loading?<p className="text-sm">Loading receipts…</p>:receipts.length===0?<p className="text-sm text-slate-500">No receipts for this filter.</p>:(
       <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-slate-500"><th className="p-2">Receipt</th><th className="p-2">Student account</th><th className="p-2">Submitted</th><th className="p-2">Status</th><th className="p-2">Actions</th></tr></thead><tbody>
       {receipts.map(receipt=><tr key={receipt.id} className="border-b"><td className="p-2 font-mono break-all">{receipt.id}</td><td className="p-2 font-mono break-all">{receipt.student_account_id}</td><td className="p-2">{new Date(receipt.created_at).toLocaleDateString('en-NG')}</td><td className="p-2">{receipt.review_status}</td><td className="p-2"><div className="flex gap-2">
-        <button type="button" onClick={()=>preview(receipt.id)} className="rounded-lg border px-2 py-1">Preview</button>
+        <button type="button" onClick={()=>void preview(receipt)} disabled={previewing===receipt.id} className="rounded-lg border px-2 py-1 disabled:opacity-50">{previewing===receipt.id?'Loading…':'Preview'}</button>
         {receipt.review_status==='pending'&&<><button type="button" disabled={saving!==null} onClick={()=>review(receipt.id,'approved')} className="rounded-lg bg-emerald-700 px-2 py-1 text-white disabled:opacity-50">Approve evidence</button><button type="button" disabled={saving!==null} onClick={()=>review(receipt.id,'rejected')} className="rounded-lg bg-[#C62839] px-2 py-1 text-white disabled:opacity-50">Reject</button></>}
       </div></td></tr>)}</tbody></table></div>
     )}
     {hasMore&&<div className="text-center"><button type="button" onClick={()=>void loadMore()} disabled={loadingMore} className="rounded-lg border px-4 py-2 text-xs font-semibold disabled:opacity-50">{loadingMore?'Loading…':'Load more receipts'}</button></div>}
+    {previewFile&&<div role="dialog" aria-modal="true" aria-label="Payment receipt preview" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-6" onClick={()=>setPreviewFile(null)}><div className="max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white p-3" onClick={event=>event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><strong className="truncate text-sm text-[#111A43]">Payment receipt · {previewFile.id}</strong><button type="button" onClick={()=>setPreviewFile(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Close</button></div>{previewFile.mime.startsWith('image/')?<img src={previewFile.url} alt="Private payment receipt" className="max-h-[78dvh] w-full object-contain"/>:<iframe title="Private payment receipt" src={previewFile.url} className="h-[78dvh] w-full rounded-lg border border-slate-200"/>}</div></div>}
   </section>;
 }

@@ -104,7 +104,7 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
   const renderActivePage = () => {
     switch (activeTab) {
       case 'dashboard':
-        return <AdminDashboardPage onNavigateTab={handleTabChange} permissions={permissions} />;
+        return <AdminDashboardPage onNavigateTab={handleTabChange} />;
       case 'students':
         return <AdminStudentsPage />;
       case 'academic':
@@ -124,7 +124,7 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
       case 'staff':
         return <AdminStaffPage />;
       default:
-        return <AdminDashboardPage onNavigateTab={handleTabChange} permissions={permissions} />;
+        return <AdminDashboardPage onNavigateTab={handleTabChange} />;
     }
   };
 

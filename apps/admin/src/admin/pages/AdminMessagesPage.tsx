@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, Search, Send, RefreshCw, UserRound, ArrowLeft, Paperclip, AlertCircle } from 'lucide-react';
+import { MessageSquare, Search, Send, RefreshCw, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
@@ -40,9 +40,14 @@ function dateLabel(value: string) {
 export default function AdminMessagesPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [attachmentPreviews,setAttachmentPreviews] = useState<Record<string,string>>({});
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
+  const [selectedFiles,setSelectedFiles]=useState<File[]>([]);
+  const [uploading,setUploading]=useState(false);
+  const fileInput=useRef<HTMLInputElement>(null);
+  const [stickToBottom,setStickToBottom]=useState(true);
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -79,7 +84,17 @@ export default function AdminMessagesPage() {
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadThread(selectedId); }, [selectedId, loadThread]);
-  useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages]);
+  useEffect(() => { if(stickToBottom) threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages,stickToBottom]);
+  useEffect(() => {
+    let active = true;
+    const images = messages.flatMap(message => message.attachments || []).filter(file => file.mime_type.startsWith('image/') && !attachmentPreviews[file.id]);
+    if (!images.length) return;
+    Promise.all(images.map(async file => {
+      try { const result = await api<{url:string}>('/support/files/' + encodeURIComponent(file.id)); return [file.id, result.url] as const; }
+      catch { return null; }
+    })).then(results => { if (active) setAttachmentPreviews(current => ({...current, ...Object.fromEntries(results.filter((item): item is readonly [string,string] => item !== null))})); });
+    return () => { active = false; };
+  }, [messages,attachmentPreviews]);
 
   const filtered = useMemo(() => conversations.filter(row => {
     const student = row.student;
@@ -104,23 +119,32 @@ export default function AdminMessagesPage() {
     }
   };
 
+  const uploadAttachment=async(file:File)=>{
+    const signed=await api<{path:string;uploadUrl:string}>('/support/attachments/upload-url',{method:'POST',body:JSON.stringify({name:file.name,mimeType:file.type,sizeBytes:file.size})});
+    if(!signed.uploadUrl?.startsWith('https://')||!signed.path)throw new Error('Secure upload destination unavailable.');
+    const uploaded=await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type},body:file});
+    if(!uploaded.ok)throw new Error('Upload failed for '+file.name+'.');
+    return {path:signed.path,name:file.name,mime:file.type,size:file.size};
+  };
+
   const sendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     const body = draft.trim();
-    if (!selectedId || !body || sending) return;
-    setSending(true); setError('');
+    if (!selectedId || (!body&&!selectedFiles.length) || sending) return;
+    setSending(true);setUploading(!!selectedFiles.length);setError('');
     try {
+      const attachments=[];for(const file of selectedFiles)attachments.push(await uploadAttachment(file));
       const data = await api<{ message: Message }>('/support/conversations/' + encodeURIComponent(selectedId), {
-        method: 'POST', body: JSON.stringify({ body }),
+        method: 'POST', body: JSON.stringify({ body, attachments }),
       });
       setMessages(current => [...current, data.message]);
-      setDraft('');
+      setDraft('');setSelectedFiles([]);if(fileInput.current)fileInput.current.value='';
       await loadConversations(true);
       notify('Message sent to the student.');
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Unable to send message.';
       setError(message); notify(message, 'error');
-    } finally { setSending(false); }
+    } finally { setSending(false);setUploading(false); }
   };
 
   return <div className="min-w-0 space-y-4 sm:space-y-5">
@@ -129,7 +153,7 @@ export default function AdminMessagesPage() {
       <button type="button" onClick={() => void loadConversations(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''}/>Refresh</button>
     </header>
     {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={16} className="shrink-0"/><span>{error}</span></div>}
-    <div className="grid min-h-[520px] grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
+    <div className="grid h-[min(76dvh,780px)] min-h-[560px] min-w-0 grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
       <aside className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-4 ${selectedId ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}`}>
         <div className="border-b border-slate-100 p-3">
           <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search students or messages" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs outline-none focus:border-[#111A43]"/></div>
@@ -148,28 +172,33 @@ export default function AdminMessagesPage() {
           })}
         </div>
       </aside>
-      <section className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-8 ${selectedId ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
+      <section className={`min-w-0 min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-8 ${selectedId ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
         {!selectedId ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center"><MessageSquare size={32} className="text-slate-300"/><p className="mt-3 text-sm font-bold text-[#111A43]">Select a conversation</p><p className="mt-1 text-xs text-slate-500">Choose a student from the inbox to view and reply.</p></div> : <>
           <div className="flex items-center gap-3 border-b border-slate-100 p-3 sm:p-4">
             <button type="button" onClick={() => setSelectedId('')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Back to conversations"><ArrowLeft size={17}/></button>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111A43] text-white"><UserRound size={18}/></span>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#111A43]">{selected?.student?.full_name || selected?.student?.email || 'Student'}</h2><p className="truncate text-[11px] text-slate-500">{selected?.student?.email || selectedId}{selected?.student?.phone ? ' · '+selected.student.phone : ''}</p></div>
           </div>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#F7F8FC] p-3 sm:p-5">
+          <div onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-5">
             {threadLoading && <p className="text-center text-xs text-slate-500">Loading messages…</p>}
             {!threadLoading && messages.length === 0 && <div className="py-12 text-center text-xs text-slate-500">No messages in this conversation yet.</div>}
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
+              <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
                 <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
-                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex items-center gap-1 text-[10px] underline ${message.author_role === 'staff' ? 'text-slate-200' : 'text-[#C62839]'}`}><Paperclip size={12}/>{file.file_name}</button>)}
+                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-current/20 p-2 text-left text-[10px] ${message.author_role === 'staff' ? 'text-slate-100' : 'text-[#C62839]'}`}>{file.mime_type.startsWith('image/')&&attachmentPreviews[file.id]?<img src={attachmentPreviews[file.id]} alt={file.file_name} loading="lazy" className="h-16 w-16 shrink-0 rounded-md bg-white object-cover"/>:file.mime_type.startsWith('image/')?<ImageIcon size={15}/>:<FileText size={15}/>}<span className="min-w-0 flex-1 truncate">{file.file_name}</span><span className="shrink-0 opacity-70">Open</span></button>)}
                 <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
               </div>
             </div>)}
             <div ref={threadEnd}/>
           </div>
-          <form onSubmit={sendMessage} className="flex items-end gap-2 border-t border-slate-100 p-3 sm:p-4">
-            <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={3000} placeholder="Write a reply to this student…" className="min-h-[44px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#111A43]" />
-            <button type="submit" disabled={!draft.trim() || sending || threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-4 text-xs font-bold text-white hover:bg-[#a51b2b] disabled:cursor-not-allowed disabled:opacity-50"><Send size={15}/>{sending ? 'Sending…' : 'Send'}</button>
+          <form onSubmit={sendMessage} className="shrink-0 space-y-2 border-t border-slate-100 bg-white p-3 sm:p-4">
+            {selectedFiles.length>0&&<div className="flex min-w-0 flex-wrap gap-2">{selectedFiles.map(file=><span key={file.name+'|'+file.size} className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-[#F7F8FC] p-2 text-[10px]"><Paperclip size={14}/><span className="min-w-0 max-w-[180px] truncate">{file.name}</span><button type="button" onClick={()=>setSelectedFiles(v=>v.filter(x=>x!==file))} className="shrink-0 text-rose-600">×</button></span>)}</div>}
+            <div className="flex min-w-0 items-end gap-2">
+              <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4" className="hidden" onChange={event=>{const incoming=Array.from(event.target.files||[]);setSelectedFiles(current=>[...current,...incoming.filter(file=>['image/jpeg','image/png','image/webp','application/pdf','video/mp4'].includes(file.type)&&file.size>0&&file.size<=20*1024*1024&&!current.some(x=>x.name===file.name&&x.size===file.size))].slice(0,10));event.target.value='';}}/>
+              <button type="button" onClick={()=>fileInput.current?.click()} disabled={sending||selectedFiles.length>=10} aria-label="Attach files" className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 px-3 text-[#111A43]"><Paperclip size={16}/></button>
+              <textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={2} maxLength={3000} placeholder="Write a reply to this student…" className="min-h-[44px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#111A43]"/>
+              <button type="submit" disabled={(!draft.trim()&&!selectedFiles.length)||sending||threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-3 sm:px-4 text-xs font-bold text-white disabled:opacity-50"><Send size={15}/>{uploading?'Uploading…':sending?'Sending…':'Send'}</button>
+            </div>
           </form>
         </>}
       </section>

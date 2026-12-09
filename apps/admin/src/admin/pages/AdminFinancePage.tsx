@@ -25,6 +25,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  RefreshCw,
 } from 'lucide-react';
 
 interface Transaction {
@@ -62,6 +63,8 @@ type FinanceTab = 'Overview' | 'University Bank Accounts' | 'Transactions' | 'Fe
 const financeTabs: FinanceTab[] = ['Overview','University Bank Accounts','Transactions','Fee Structure','Invoices & Receipts','Pending Payments','Refunds','Financial Reports'];
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
+  const [refreshKey,setRefreshKey]=useState(0);
+  const [refreshing,setRefreshing]=useState(false);
   const [selectedType, setSelectedType] = useState('All Types');
   const [selectedProgramme, setSelectedProgramme] = useState('All Programmes');
   const [searchFilter, setSearchFilter] = useState('');
@@ -86,7 +89,7 @@ export default function AdminFinancePage() {
     .then(data=>{if(!controller.signal.aborted)setSummary({...data.report,registration:data.registration});})
     .catch(err=>{if(!controller.signal.aborted)setSummaryError(err instanceof Error?err.message:'Summary unavailable');});
     return()=>controller.abort();
-  },[reportMonth]);
+  },[reportMonth,refreshKey]);
   const money=(value:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(value);
   const [transactions,setTransactions]=useState<Transaction[]>([]);
   const [ledgerError,setLedgerError]=useState('');
@@ -103,7 +106,8 @@ export default function AdminFinancePage() {
       .catch(error=>{if(!controller.signal.aborted)setLedgerError(error instanceof Error?error.message:'Unable to load payments.');})
       .finally(()=>{if(!controller.signal.aborted)setLedgerLoading(false);});
     return()=>controller.abort();
-  },[]);
+  },[refreshKey]);
+  useEffect(()=>{if(!refreshing)return;const timer=window.setTimeout(()=>setRefreshing(false),8000);return()=>window.clearTimeout(timer);},[refreshKey]);
   const filtered = transactions.filter((t) => {
     if (selectedType !== 'All Types' && t.paymentType !== selectedType) return false;
     if (selectedProgramme !== 'All Programmes' && t.programme !== selectedProgramme) return false;
@@ -197,13 +201,12 @@ export default function AdminFinancePage() {
           <h1 className="text-xl sm:text-2xl font-extrabold leading-tight text-[#111A43] tracking-tight">Finance &amp; Payments</h1>
           <p className="max-w-full truncate text-[10px] leading-tight text-slate-500 sm:text-xs">Manage all payments, fees, invoices, and financial records.</p>
         </div>
-        <div className="flex items-center gap-3">
-        </div>
+        <button type="button" onClick={()=>{setRefreshing(true);setRefreshKey(value=>value+1);}} disabled={refreshing} aria-label="Refresh finance workspace" title="Refresh finance workspace" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
       </div>
 
       {summaryError&&<p role="alert" className="text-sm text-rose-700">{summaryError}</p>}
       <p className="text-xs text-slate-500">Summary separates monthly lesson invoices from registration invoices; payment records below reflect verified bank payments only.</p>
-      <nav aria-label="Finance sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{financeTabs.map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} aria-current={activeTab===tab?'page':undefined} className={activeTab===tab?'rounded-lg bg-[#111A43] px-4 py-2 text-xs font-bold text-white':'rounded-lg border bg-white px-4 py-2 text-xs font-semibold text-slate-600'}>{tab}</button>)}</nav>
+      {activeTab==='Overview' ? <nav aria-label="Finance sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{financeTabs.map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} aria-current={activeTab===tab?'page':undefined} className={activeTab===tab?'rounded-lg bg-[#111A43] px-4 py-2 text-xs font-bold text-white':'rounded-lg border bg-white px-4 py-2 text-xs font-semibold text-slate-600'}>{tab}</button>)}</nav> : <div className="flex items-center gap-3 border-b border-slate-200 pb-3"><button type="button" onClick={()=>setActiveTab('Overview')} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] hover:bg-slate-50" aria-label="Back to finance overview" title="Back to finance overview"><ChevronLeft size={17}/></button><div className="min-w-0"><h2 className="truncate text-sm font-extrabold text-[#111A43]">{activeTab}</h2><p className="text-[11px] text-slate-500">Finance workspace</p></div></div>}
       {activeTab==='Overview'&&<section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"><h2 className="text-lg font-bold text-[#111A43]">Finance workspace</h2><p className="mt-1 text-sm text-slate-600">Choose a financial task below. Payment records and management tools stay in their dedicated sections.</p><div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{financeTabs.filter(tab=>tab!=='Overview').map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} className="min-w-0 rounded-xl border border-slate-200 bg-[#F7F8FC] px-4 py-4 text-left text-sm font-semibold text-[#111A43] transition hover:border-[#C62839] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C62839]">{tab} <span aria-hidden="true" className="float-right text-[#C62839]">→</span></button>)}</div></section>}
       {activeTab==='University Bank Accounts'&&<BankAccountManager />}
       {activeTab==='Fee Structure'&&<FeeRateManager />}
@@ -217,25 +220,25 @@ export default function AdminFinancePage() {
       {(activeTab==='Overview'||activeTab==='Financial Reports')&&<>
       {/* 6 KPI Cards */}
       <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3.5">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex items-center gap-3 sm:rounded-2xl sm:p-4">
           <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
             <CreditCard size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?money(summary.billedNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.billedNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Billed</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly invoices</p>
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex items-center gap-3 sm:rounded-2xl sm:p-4">
           <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center text-white shrink-0">
             <Receipt size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?.registration?money(summary.registration.billedNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?.registration?money(summary.registration.billedNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Registration Fees Billed</p>
-            <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{summary?.registration?summary.registration.invoiceCount+' registration invoices':'Registration summary unavailable'}</p>
+            <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{summary?.registration?summary.registration.invoiceCount+' registration invoices':'N/A'}</p>
           </div>
         </div>
 
@@ -244,7 +247,7 @@ export default function AdminFinancePage() {
             <DollarSign size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?money(summary.paidNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.paidNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Received</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Recorded monthly payments</p>
           </div>
@@ -255,7 +258,7 @@ export default function AdminFinancePage() {
             <Calendar size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?money(summary.outstandingNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.outstandingNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Outstanding</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly invoice balances</p>
           </div>
@@ -266,7 +269,7 @@ export default function AdminFinancePage() {
             <FileText size={20} />
           </div>
           <div>
-            <p className="text-xl font-black text-[#111A43] leading-none">{summary?summary.unpaid+summary.partial:'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?summary.unpaid+summary.partial:'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Unpaid / Partial Invoices</p>
             <p className="text-[10px] font-semibold text-rose-600 mt-0.5">Monthly invoice statuses</p>
           </div>
@@ -277,7 +280,7 @@ export default function AdminFinancePage() {
             <TrendingUp size={20} />
           </div>
           <div>
-            <p className="text-xl font-black text-[#111A43] leading-none">{summary&&summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'N/A':'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fee Collection Rate</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly billed vs paid</p>
           </div>

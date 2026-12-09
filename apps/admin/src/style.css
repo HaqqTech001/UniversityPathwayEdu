@@ -17,3 +17,17 @@ html, body, #root { margin: 0; min-width: 0; min-height: 100%; }
 @media (max-width: 639px) {
   #root main { padding: 12px; }
 }
+
+
+/* App-wide interaction and loading motion */
+.app-page-transition { animation: app-page-enter 180ms ease-out both; }
+.app-pull-indicator { position: fixed; z-index: 9999; top: -42px; left: 50%; display: flex; align-items: center; gap: 9px; border: 1px solid #e2e8f0; border-radius: 999px; background: white; padding: 9px 14px; color: #111A43; font-size: 11px; font-weight: 700; box-shadow: 0 5px 20px #111a431a; transition: transform 100ms ease-out; }
+.app-pull-spinner { width: 14px; height: 14px; border: 2px solid #cbd5e1; border-top-color: #C62839; border-radius: 50%; }
+.app-pull-spinner.is-spinning { animation: app-spin 700ms linear infinite; }
+@keyframes app-spin { to { transform: rotate(360deg); } }
+@keyframes app-page-enter { from { opacity: .72; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .app-page-transition { animation: none; } .app-pull-indicator { transition: none; } .app-pull-spinner.is-spinning { animation-duration: 1800ms; } }
+
+.app-network-progress { position: fixed; z-index: 10000; top: 0; left: 0; width: 100%; height: 2px; transform-origin: left; background: linear-gradient(90deg, #C62839 0%, #D5A75B 50%, #111A43 100%); animation: app-network-progress 1.15s ease-in-out infinite; }
+@keyframes app-network-progress { 0% { transform: scaleX(.08); opacity: .75; } 50% { transform: scaleX(.72); opacity: 1; } 100% { transform: scaleX(1); opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .app-network-progress { animation: none; } }
