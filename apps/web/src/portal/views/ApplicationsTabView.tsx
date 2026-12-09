@@ -15,7 +15,6 @@ import {
   FileText,
   Printer,
   ShieldCheck,
-  RefreshCw,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import StudentApplicationRegister from '../StudentApplicationRegister';
