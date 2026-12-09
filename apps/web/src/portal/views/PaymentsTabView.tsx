@@ -88,7 +88,7 @@ export default function PaymentsTabView({
     })).then(([registration,monthly])=>{
       const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))];
       if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});setFeeSummaryError('');}
-    }).catch(error=>{if(!controller.signal.aborted){setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');setRefreshing(false);}});
+    }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');}).finally(()=>{if(!controller.signal.aborted)setRefreshing(false);});
     return ()=>controller.abort();
   },[refreshKey]);
   const formatNaira=(amount:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(amount);
@@ -144,7 +144,7 @@ export default function PaymentsTabView({
       {activeSubTab === 'overview' ? <>
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0"><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Student Billing &amp; Payments</h1><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm">Your programme fees, payment activity and available payment services.</p></div>
-        <button type="button" onClick={refreshFinance} disabled={refreshing} aria-label="Refresh finance data" title="Refresh finance data" className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839] disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
+
       </header>
 
       {/* Finance summary */}
@@ -154,16 +154,16 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Total Programme Fees
           </span>
-          <strong className="mt-1 block break-words text-lg font-black text-[#111A43] sm:text-2xl">
-            {feeSummaryError?'Unavailable':feeSummary===null?'Loading…':feeSummary.count===0?'No invoices':formatNaira(feeSummary.total)}
+          <strong className="mt-1 block break-words text-base font-extrabold tabular-nums text-[#111A43] sm:text-lg">
+            {feeSummaryError?'N/A':feeSummary===null?'—':feeSummary.count===0?'N/A':formatNaira(feeSummary.total)}
           </strong>
           <span className="text-[11px] text-slate-500 mt-1 block">
-            {feeSummaryError||'Issued registration and monthly invoices'}
+            {feeSummaryError?'Summary unavailable':'Registration and monthly invoices'}
           </span>
         </div>
 
         {/* Card 2: Amount Paid */}
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-5 shadow-xs">
+        <div className="min-w-0 rounded-xl border border-[#dce5f0] bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Amount Paid
@@ -172,8 +172,8 @@ export default function PaymentsTabView({
               {feeSummary?.count ? 'Recorded payments' : 'Awaiting invoices'}
             </span>
           </div>
-          <strong className="mt-1 block break-words text-lg font-black text-emerald-700 sm:text-2xl">
-            {feeSummaryError?'Unavailable':feeSummary===null?'Loading…':feeSummary.count===0?'No invoices':formatNaira(feeSummary.paid)}
+          <strong className="mt-1 block break-words text-base font-extrabold tabular-nums text-emerald-700 sm:text-lg">
+            {feeSummaryError?'N/A':feeSummary===null?'—':feeSummary.count===0?'N/A':formatNaira(feeSummary.paid)}
           </strong>
           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
             <div className="bg-emerald-500 h-full rounded-full w-0" />
@@ -185,11 +185,11 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Outstanding Balance
           </span>
-          <strong className="mt-1 block break-words text-lg font-black text-[#c62839] sm:text-2xl">
-            {feeSummaryError?'Unavailable':feeSummary===null?'Loading…':feeSummary.count===0?'No invoices':formatNaira(Math.max(0,feeSummary.total-feeSummary.paid))}
+          <strong className="mt-1 block break-words text-base font-extrabold tabular-nums text-[#c62839] sm:text-lg">
+            {feeSummaryError?'N/A':feeSummary===null?'—':feeSummary.count===0?'N/A':formatNaira(Math.max(0,feeSummary.total-feeSummary.paid))}
           </strong>
           <span className="text-[11px] text-slate-500 mt-1 block">
-            {feeSummaryError||'Based on issued invoices'}
+            {feeSummaryError?'Summary unavailable':'Based on issued invoices'}
           </span>
         </div>
 
