@@ -295,7 +295,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
           {/* Top Header section inside left panel */}
           <div className="relative z-20 min-w-0 max-w-full xl:max-w-[56%]">
             <div className="mb-4">
-              <UniversityPathwayLogo />
+              <UniversityPathwayLogo variant="footer" />
             </div>
 
             <h1 className="font-serif text-[clamp(1.45rem,2.35vw,2.35rem)] font-black text-white leading-tight tracking-tight mt-2 break-words">
