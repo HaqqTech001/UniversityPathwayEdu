@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import EmojiPicker from 'emoji-picker-react';
 import {
   AlertCircle, FileText, Image as ImageIcon, LockKeyhole, MessageCircle,
-  Paperclip, RefreshCw, Send, ShieldCheck, Smile, Video, X,
+  Paperclip, Send, ShieldCheck, Smile, Video, X,
 } from 'lucide-react';
 import { getStudentToken } from '../context/AuthContext';
 
@@ -46,6 +46,79 @@ function formatMessageDay(value: string) {
 function formatFileSize(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** A fixed-ratio media card with an extracted first-frame poster and deliberate playback UI. */
+function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?: string }) {
+  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const [poster, setPoster] = React.useState('');
+  const [started, setStarted] = React.useState(false);
+  const [playing, setPlaying] = React.useState(false);
+
+  const capturePoster = () => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || poster) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 360;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      setPoster(canvas.toDataURL('image/jpeg', 0.78));
+    } catch {
+      // Cross-origin storage may disallow canvas extraction; the branded fallback remains.
+    }
+  };
+
+  const togglePlayback = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      setStarted(true);
+      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    } else {
+      video.pause();
+    }
+  };
+
+  return (
+    <div className="group relative aspect-video w-full overflow-hidden bg-[#10182b]">
+      <video
+        ref={videoRef}
+        src={src}
+        poster={poster || undefined}
+        playsInline
+        preload="metadata"
+        controls={started}
+        onLoadedData={capturePoster}
+        onPlay={() => { setStarted(true); setPlaying(true); }}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        aria-label={label}
+        className="absolute inset-0 h-full w-full bg-[#10182b] object-cover"
+      />
+      {!playing && (
+        <button
+          type="button"
+          onClick={togglePlayback}
+          aria-label={started ? 'Resume video' : 'Play video'}
+          className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/45 via-black/5 to-black/15 transition hover:from-black/55"
+          style={poster ? { backgroundImage: 'linear-gradient(0deg, rgba(0,0,0,.35), rgba(0,0,0,.04))' } : undefined}
+        >
+          {!poster && (
+            <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)] text-white/75">
+              <Video size={30} strokeWidth={1.5} />
+              <span className="text-[10px] font-semibold tracking-[0.16em] uppercase">Video</span>
+            </span>
+          )}
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full border border-white/55 bg-white/90 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.28)] transition group-hover:scale-105">
+            <span className="ml-1 block h-0 w-0 border-y-[9px] border-y-transparent border-l-[13px] border-l-[#111A43]" />
+          </span>
+        </button>
+      )}
+    </div>
+  );
 }
 
 export default function StudentSupportChat() {
@@ -371,16 +444,7 @@ export default function StudentSupportChat() {
           <span className="hidden items-center gap-1.5 rounded-full border border-[#e6ebf3] bg-[#f8f9fc] px-2.5 py-1.5 text-[10px] font-semibold text-[#59647a] sm:inline-flex">
             <LockKeyhole size={12} /> Private channel
           </span>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            disabled={refreshing}
-            aria-label="Refresh messages"
-            title="Refresh messages"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e5e9f0] bg-white text-[#59647a] transition hover:border-[#cbd4e2] hover:bg-[#f8f9fc] hover:text-[#111A43] disabled:opacity-50"
-          >
-            <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
-          </button>
+
         </div>
       </header>
 
@@ -401,7 +465,7 @@ export default function StudentSupportChat() {
           const element = event.currentTarget;
           stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
         }}
-        className="min-h-0 min-w-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#f7f8fb] px-3 py-5 sm:px-6 sm:py-6"
+        className="app-scroll-refresh min-h-0 min-w-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#f7f8fb] px-3 py-5 touch-pan-y sm:px-6 sm:py-6"
       >
         {loading ? (
           <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 text-center">
@@ -459,13 +523,13 @@ export default function StudentSupportChat() {
                         {message.attachments && message.attachments.length > 0 && (
                           <div className="mt-3 flex w-full min-w-0 flex-col items-stretch gap-3">
                             {message.attachments.map(file => (
-                              <div key={file.id} className="w-full max-w-[min(100%,680px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
+                              <div key={file.id} className="w-full max-w-[min(100%,560px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                                 {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
                                   <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
-                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block h-auto max-h-[420px] w-full object-contain" />
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full object-cover" />
                                   </a>
                                 ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
-                                  <video src={groupPreviews[file.id]} controls preload="none" playsInline className="block h-auto max-h-[420px] w-full bg-black" aria-label="Shared video" />
+                                  <ChatVideoPreview src={groupPreviews[file.id]} label="Shared video" />
                                 ) : file.mime_type === 'application/pdf' && groupPreviews[file.id] ? (
                                   <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
                                 ) : (
@@ -479,10 +543,10 @@ export default function StudentSupportChat() {
                           <div className="mt-3 w-full max-w-[min(100%,680px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
                               <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
-                                <img src={previews[message.id]} alt="Shared image" loading="lazy" decoding="async" className="block h-auto max-h-[460px] w-full object-contain" />
+                                <img src={previews[message.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full object-cover" />
                               </a>
                             ) : message.attachment_mime?.startsWith('video/') && previews[message.id] ? (
-                              <video src={previews[message.id]} controls preload="none" playsInline className="block h-auto max-h-[460px] w-full bg-black" aria-label="Shared video" />
+                              <ChatVideoPreview src={previews[message.id]} label="Shared video" />
                             ) : message.attachment_mime === 'application/pdf' && previews[message.id] ? (
                               <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
                             ) : (
