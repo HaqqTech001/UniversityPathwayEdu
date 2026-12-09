@@ -21,6 +21,8 @@ export default function StudentMonthlyFees(){
  const [reload,setReload]=useState(0);
  const [preview,setPreview]=useState<{url:string;mime:string;name:string}|null>(null);
  const [previewLoading,setPreviewLoading]=useState('');
+ const [localPreview,setLocalPreview]=useState('');
+ useEffect(()=>{if(!file){setLocalPreview('');return;}const url=URL.createObjectURL(file);setLocalPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
  const openPreview=async(receipt:Receipt)=>{const token=getStudentToken();if(!token)return;setPreviewLoading(receipt.id);try{const response=await fetch(api+'/monthly-receipts/'+encodeURIComponent(receipt.id)+'/preview',{headers:{Authorization:'Bearer '+token}});const data=await response.json().catch(()=>({}));if(!response.ok||!data.url?.startsWith('https://'))throw Error(data.error||'Receipt preview unavailable.');setPreview({url:data.url,mime:data.mimeType||'application/pdf',name:receipt.id});}catch(e){setMessageIsError(true);setMessage(e instanceof Error?e.message:'Unable to preview receipt.');}finally{setPreviewLoading('');}};
  const input=useRef<HTMLInputElement>(null);
  useEffect(()=>{
@@ -81,7 +83,7 @@ export default function StudentMonthlyFees(){
    </select>
    <div onDragOver={e=>{e.preventDefault();if(!uploading)setDragging(true);}} onDragLeave={e=>{e.preventDefault();setDragging(false);}} onDrop={e=>{e.preventDefault();setDragging(false);if(!uploading)choose(e.dataTransfer.files[0]);}} className={'rounded-xl border-2 border-dashed p-6 text-center '+(dragging?'border-[#C62839] bg-red-50':'border-slate-300 bg-white')}>
     <p className="text-sm text-slate-700">{file?file.name:'Drag and drop your receipt here, or browse your device'}</p>
-    {file&&<div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-left"><div className="flex items-center justify-between gap-2 text-xs"><strong className="min-w-0 truncate text-[#111A43]">{file.name}</strong><span className="shrink-0 text-slate-500">{(file.size/1048576).toFixed(2)} MB</span></div>{file.type.startsWith('image/')?<img src={URL.createObjectURL(file)} alt="Selected monthly receipt preview" className="mt-3 max-h-72 w-full rounded-lg object-contain"/>:<p className="mt-3 text-xs text-slate-500">PDF selected — it will be securely stored and available to authorised finance staff.</p>}</div>}
+    {file&&<div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 text-left"><div className="flex items-center justify-between gap-2 text-xs"><strong className="min-w-0 truncate text-[#111A43]">{file.name}</strong><span className="shrink-0 text-slate-500">{(file.size/1048576).toFixed(2)} MB</span></div>{file.type.startsWith('image/')?<img src={localPreview} alt="Selected monthly receipt preview" className="mt-3 max-h-72 w-full rounded-lg object-contain"/>:<p className="mt-3 text-xs text-slate-500">PDF selected — it will be securely stored and available to authorised finance staff.</p>}</div>}
     <input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="sr-only" disabled={uploading} onChange={e=>choose(e.target.files?.[0])} />
     <button type="button" disabled={uploading} onClick={()=>input.current?.click()} className="mt-3 rounded-lg bg-[#111A43] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Browse files</button>
     <p className="mt-2 text-xs text-slate-500">PDF, JPG or PNG · Maximum 5 MB</p>
