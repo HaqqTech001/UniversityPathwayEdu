@@ -103,11 +103,11 @@ export default function StudentPortalLayout({
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-[#0b1a42] flex flex-col font-sans">
+    <div className={activeTab === 'messages' ? "flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#f4f7fb] font-sans text-[#0b1a42]" : "min-h-screen bg-[#f4f7fb] text-[#0b1a42] flex flex-col font-sans"}>
       {/* =========================================================================
           COMPACT PORTAL TOP BAR
           ========================================================================= */}
-      <header className="sticky top-0 z-40 bg-[#08163b] text-white border-b border-[#0f2150] shadow-sm">
+      <header className="sticky top-0 z-40 shrink-0 bg-[#08163b] text-white border-b border-[#0f2150] shadow-sm">
         <div className="mx-auto flex min-h-[64px] items-center justify-between gap-3 px-3 py-2 sm:px-5 lg:min-h-[70px] lg:px-6">
           {/* Left: Hamburger & Institution Branding */}
           <div className="flex items-center gap-3">
@@ -188,10 +188,10 @@ export default function StudentPortalLayout({
       {/* =========================================================================
           PORTAL SHELL: LEFT SIDEBAR / DRAWER + MAIN CONTENT AREA
           ========================================================================= */}
-      <div className="flex min-h-0 flex-1 relative">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* DESKTOP LEFT SIDEBAR */}
         <aside
-          className={`hidden lg:flex flex-col bg-[#0b1a42] text-white transition-all duration-300 border-r border-[#152a5e] shrink-0 sticky top-[70px] h-[calc(100vh-70px)] ${
+          className={`hidden lg:flex h-full min-h-0 flex-col bg-[#0b1a42] text-white transition-all duration-300 border-r border-[#152a5e] shrink-0 ${
             isDesktopCollapsed ? 'w-[76px]' : 'w-[248px] xl:w-[260px]'
           }`}
         >
@@ -364,7 +364,7 @@ export default function StudentPortalLayout({
         )}
 
         {/* DEDICATED MAIN CONTENT AREA */}
-        <main className={activeTab === 'messages' ? "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-hidden p-0" : "app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"} style={activeTab === 'messages' ? { height: 'calc(100dvh - 64px)', maxHeight: 'calc(100dvh - 64px)' } : undefined}>
+        <main className={activeTab === 'messages' ? "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-hidden p-0" : "app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"} style={activeTab === 'messages' ? { height: '100%', maxHeight: '100%' } : undefined}>
           {children}
         </main>
       </div>
