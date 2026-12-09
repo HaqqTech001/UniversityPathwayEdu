@@ -553,7 +553,7 @@ export default function StudentSupportChat() {
             onDragOver={event => { event.preventDefault(); setDragging(true); }}
             onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
             onDrop={event => { event.preventDefault(); setDragging(false); selectFiles(Array.from(event.dataTransfer.files)); }}
-            className={'rounded-[18px] border bg-white p-2 shadow-[0_3px_14px_rgba(17,26,67,0.06)] transition ' + (dragging ? 'border-[#c62839] ring-2 ring-[#c62839]/15' : 'border-[#dfe5ee] focus-within:border-[#9ba9c2] focus-within:ring-2 focus-within:ring-[#111A43]/[0.06]')}
+            className={'flex items-end gap-1.5 rounded-[22px] border bg-white px-2 py-1.5 shadow-[0_3px_14px_rgba(17,26,67,0.06)] transition ' + (dragging ? 'border-[#c62839] ring-2 ring-[#c62839]/15' : 'border-[#dfe5ee] focus-within:border-[#9ba9c2] focus-within:ring-2 focus-within:ring-[#111A43]/[0.06]')}
           >
             <div className="flex min-w-0 flex-1 items-end">
               <textarea
