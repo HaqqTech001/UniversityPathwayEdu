@@ -14,6 +14,8 @@ import {
   Building,
   ShieldCheck,
   Check,
+  RefreshCw,
+  ArrowLeft,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
@@ -33,8 +35,13 @@ export default function PaymentsTabView({
   currentUser,
   onNavigateTab,
 }: PaymentsTabViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'history' | 'online' | 'channels' | 'evidence' | 'statement'>('history');
+  const [activeSubTab, setActiveSubTab] = useState<'overview' | 'history' | 'online' | 'channels' | 'evidence' | 'statement'>('overview');
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [evidencePreview, setEvidencePreview] = useState('');
+  useEffect(() => { if (!evidenceFile) { setEvidencePreview(''); return; } const url = URL.createObjectURL(evidenceFile); setEvidencePreview(url); return () => URL.revokeObjectURL(url); }, [evidenceFile]);
+  const refreshFinance = () => { setRefreshing(true); setRefreshKey(v => v + 1); setReceiptReload(v => v + 1); window.setTimeout(() => setRefreshing(false), 700); };
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
   const [bankError,setBankError]=useState('');
   useEffect(()=>{
@@ -84,7 +91,7 @@ export default function PaymentsTabView({
       if(!controller.signal.aborted)setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});
     }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');});
     return ()=>controller.abort();
-  },[]);
+  },[refreshKey]);
   const formatNaira=(amount:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(amount);
 
   // Evidence Form State
@@ -144,16 +151,7 @@ export default function PaymentsTabView({
             Track tuition schedules, payment history, official receipts and financial clearance
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('evidence')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-          >
-            <UploadCloud size={14} />
-            <span>+ Upload Payment Evidence</span>
-          </button>
-        </div>
+        <button type="button" onClick={refreshFinance} disabled={refreshing} aria-label="Refresh finance overview" className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] hover:bg-slate-50 disabled:opacity-60"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''}/></button>
       </div>
 
       {/* 4 Summary KPI Metric Cards (Matching Mockup) */}
@@ -216,249 +214,55 @@ export default function PaymentsTabView({
         </div>
       </div>
 
-      {/* Primary payment choices: keep both channels visible before the detailed finance tabs. */}
-      <section aria-label="Choose a payment method" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <button type="button" onClick={() => setActiveSubTab('online')} className="group rounded-2xl border-2 border-[#111A43] bg-[#111A43] p-5 text-left text-white shadow-sm transition hover:bg-[#1b285d]">
-          <span className="flex items-center justify-between gap-3"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-white/70">Option 1 · Online</span><CreditCard size={20}/></span>
-          <strong className="mt-3 block text-base font-black">Pay securely on the website</strong>
-          <span className="mt-1 block text-xs leading-5 text-white/75">Choose an outstanding invoice and continue to Bachs hosted checkout.</span>
-          <span className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#111A43]">Pay online <span aria-hidden="true">→</span></span>
-        </button>
-        <button type="button" onClick={() => setActiveSubTab('channels')} className="group rounded-2xl border border-[#dce5f0] bg-white p-5 text-left shadow-sm transition hover:border-[#c62839] hover:shadow-md">
-          <span className="flex items-center justify-between gap-3"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#c62839]">Option 2 · Bank transfer</span><Building size={20} className="text-[#c62839]"/></span>
-          <strong className="mt-3 block text-base font-black text-[#111A43]">Transfer to the official account</strong>
-          <span className="mt-1 block text-xs leading-5 text-slate-600">View the institution's active bank details, then submit the matching payment evidence for review.</span>
-          <span className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-bold text-[#111A43]">View bank details <span aria-hidden="true">→</span></span>
-        </button>
-      </section>
-
-      {/* Navigation Subtabs */}
-      <div className="flex items-center gap-2 border-b border-[#dce5f0] pb-2">
+      {activeSubTab === 'overview' && <section aria-label="Finance quick actions" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { id: 'history', label: 'Payment History' },
-          { id: 'online', label: 'Pay Online' },
-          { id: 'channels', label: 'Approved Payment Channels' },
-          { id: 'evidence', label: 'Upload Payment Evidence' },
-          { id: 'statement', label: 'Fee Statement & Schedule' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveSubTab(tab.id as any)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeSubTab === tab.id
-                ? 'bg-[#111A43] text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Main Grid: Left (Active Subtab Content), Right (Reminders, FAQs, Support) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
-        {/* LEFT COLUMN */}
-        <div className="space-y-6">
-          {activeSubTab === 'online' && <StudentOnlinePayment />}
-
-          {/* Server-backed payment ledger: no fabricated transactions. */}
-          {activeSubTab === 'history' && <StudentPaymentHistory />}
-
-          {/* Subtab 2: Approved Payment Channels */}
-          {activeSubTab === 'channels' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-                <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
-                  <Building size={20} className="text-[#c62839]" />
-                  <div>
-                    <h2 className="text-sm font-extrabold text-[#111A43]">
-                      Official Institutional Bank Account Details
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Remit all tuition and application fees exclusively to the official UPEC corporate accounts
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-5 p-5 rounded-2xl bg-gradient-to-br from-[#f8faff] to-[#eef3ff] border border-blue-200/60 space-y-4">
-                  {bankError && <p role="alert" className="text-xs text-red-700">{bankError}</p>}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                        Bank Name
-                      </span>
-                      <strong className="text-sm font-bold text-[#111A43] block mt-0.5">
-                        {bankAccount?.bank_name || 'Unavailable'}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                        Account Name
-                      </span>
-                      <strong className="text-sm font-bold text-[#111A43] block mt-0.5">
-                        {bankAccount?.account_name || 'Unavailable'}
-                      </strong>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <span className="text-slate-400 font-bold uppercase text-[10px] block">
-                        Account Number
-                      </span>
-                      <div className="flex items-center gap-3 mt-1">
-                        <strong className="text-xl font-mono font-black text-[#111A43] tracking-wider">
-                          {bankAccount?.account_number || 'Unavailable'}
-                        </strong>
-                        <button
-                          type="button"
-                          onClick={() => bankAccount && copyToClipboard(bankAccount.account_number)}
-                          disabled={!bankAccount}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#111A43] hover:bg-slate-50 shadow-xs cursor-pointer"
-                        >
-                          {copiedAccount ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                          <span>{copiedAccount ? 'Copied!' : 'Copy Number'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-blue-200/50 text-xs text-[#1e3a6a] flex items-start gap-2">
-                    <ShieldCheck size={16} className="text-[#2456a0] shrink-0 mt-0.5" />
-                    <span>
-                      <strong>Payment Narration Rule:</strong> Always specify your Student ID (or Application Reference) and Surname in your bank transfer narration to enable immediate automated verification.
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <StudentRegistrationTransfer />
-            </div>
-          )}
-
-          {/* Subtab 3: Upload Payment Evidence */}
-          {activeSubTab === 'evidence' && (
-            <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-              <div className="flex items-center gap-2 pb-4 border-b border-slate-100">
-                <UploadCloud size={20} className="text-[#c62839]" />
-                <div>
-                  <h2 className="text-sm font-extrabold text-[#111A43]">
-                    Submit Bank Transfer Receipt / Teller
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Upload your proof of payment for bursary clearance and official receipt generation
-                  </p>
-                </div>
-              </div>
-
-              {evidenceSuccess && (
-                <div className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                  <span>{evidenceSuccess}</span>
-                </div>
-              )}
-
-              <section className="mt-5 rounded-xl border border-slate-200 p-4" aria-label="Submitted application payment receipts">
-                <h3 className="text-xs font-bold text-[#111A43] mb-2">Your submitted application receipts</h3>
-                <button type="button" className="text-xs text-[#c62839] font-bold underline mb-2" disabled={receiptLoading} onClick={()=>setReceiptReload(value=>value+1)}>Refresh receipt statuses</button>
-                {receiptLoading ? <p className="text-xs text-slate-600">Loading receipts…</p> :
-                  receiptError ? <p role="alert" className="text-xs text-red-700">{receiptError}</p> :
-                  receiptRecords.length===0 ? <p className="text-xs text-slate-600">No application receipts submitted yet.</p> :
-                  <ul className="space-y-2">{receiptRecords.map(receipt=><li key={receipt.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 text-xs">
-                    <span className="font-mono break-all">{receipt.id}</span>
-                    <span className="flex flex-col gap-1"><span className="font-bold capitalize">{receipt.review_status.replace(/_/g,' ')}</span><time dateTime={receipt.created_at} className="text-slate-500">{new Date(receipt.created_at).toLocaleString()}</time>{receipt.application_id && <span className="text-slate-500">Linked to application</span>}</span>
-                  </li>)}</ul>}
-              </section>
-              <form onSubmit={handleEvidenceSubmit} className="mt-5 space-y-4 max-w-lg">
-                <p className="text-xs font-semibold text-amber-800">This upload is for application payment receipts only. Monthly tuition receipts require a separate finance workflow.</p>
-                <div>
-                  <label className="block text-xs font-bold text-[#111A43] mb-1">
-                    Upload Transfer Screenshot or Receipt (PDF/JPG)
-                  </label>
-                  <label
-                    className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-6 text-center cursor-pointer hover:border-red-600 hover:bg-red-50"
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      const file = event.dataTransfer.files?.[0];
-                      if (file && !evidenceUploading) {setEvidenceFile(file);setEvidenceError('');}
-                    }}
-                  >
-                    <UploadCloud size={28} className="text-red-700" />
-                    <span className="text-xs font-bold">{evidenceFile?.name || 'Drag and drop your receipt here'}</span>
-                    <span className="text-xs text-slate-600">or Browse files from your device</span>
-                    <span className="text-xs text-slate-500">PDF, JPG, PNG - up to 5 MB</span>
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" aria-label="Browse payment receipt files" disabled={evidenceUploading} onChange={(event) => {setEvidenceFile(event.target.files?.[0] || null);setEvidenceError('');}} />
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={evidenceUploading||!evidenceFile}
-                  className="px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-                >
-                  {evidenceUploading ? "Uploading receipt…" : "Submit Application Payment Receipt"}
-                </button>
-                {evidenceError && <p role="alert" className="text-xs font-semibold text-red-700">{evidenceError}</p>}
-              </form>
-            </div>
-          )}
-
-          {/* Subtab 4: Statement */}
-          {activeSubTab === 'statement' && (
-            <div className="space-y-6">
-              <StudentFeeStatement />
-              <StudentRegistrationFees />
-              <StudentMonthlyFees />
-            </div>
-          )}
+          {id:'online',title:'Pay online',description:'Settle an outstanding invoice securely.',icon:CreditCard,tone:'navy'},
+          {id:'channels',title:'Bank transfer',description:'View official account and submit transfer evidence.',icon:Building,tone:'red'},
+          {id:'history',title:'Payment history',description:'Review payments recorded on your account.',icon:Clock,tone:'light'},
+          {id:'statement',title:'Fee statement',description:'View registration and monthly fee schedules.',icon:FileText,tone:'light'},
+        ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>setActiveSubTab(action.id as typeof activeSubTab)} className={'group flex min-h-[126px] items-start gap-3 rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#C62839]/30 '+(action.tone==='navy'?'border-[#111A43] bg-[#111A43] text-white':action.tone==='red'?'border-[#C62839] bg-[#C62839] text-white':'border-slate-200 bg-white text-[#111A43] hover:border-[#111A43]')}>
+          <span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+(action.tone==='light'?'bg-[#F7F8FC] text-[#C62839]':'bg-white/15 text-white')}><Icon size={19}/></span>
+          <span className="min-w-0"><strong className="block text-sm font-extrabold">{action.title}</strong><span className={'mt-1 block text-xs leading-5 '+(action.tone==='light'?'text-slate-500':'text-white/75')}>{action.description}</span><span className={'mt-3 inline-block text-xs font-bold '+(action.tone==='light'?'text-[#C62839]':'text-white')}>Open section →</span></span>
+        </button>})}
+      </section>}
+      {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dce5f0] bg-white p-4 sm:p-5">
+          <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>setActiveSubTab('overview')} aria-label="Back to finance overview" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-[#111A43] hover:bg-slate-50"><ArrowLeft size={17}/></button><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#C62839]">Student finance</p><h2 className="truncate text-lg font-extrabold text-[#111A43]">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h2></div></div>
+          <button type="button" onClick={refreshFinance} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#111A43]"><RefreshCw size={14} className={refreshing?'animate-spin':''}/>Refresh</button>
         </div>
-
-        {/* RIGHT COLUMN: Sidebar Widgets */}
-        <div className="space-y-6">
-          {/* Payment Reminders Card */}
-          <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <Calendar size={18} className="text-[#c62839]" />
-              <h3 className="text-sm font-extrabold text-[#111A43]">
-                Payment Reminder
-              </h3>
+        {activeSubTab === 'online' && <StudentOnlinePayment />}
+        {activeSubTab === 'history' && <StudentPaymentHistory />}
+        {activeSubTab === 'channels' && <div className="space-y-5">
+          <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 sm:p-6">
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-4"><Building size={20} className="text-[#C62839]"/><div><h3 className="text-sm font-extrabold text-[#111A43]">Official institutional bank account</h3><p className="mt-1 text-xs text-slate-500">Transfer only to the verified account shown below.</p></div></div>
+            <div className="mt-5 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-[#F7F8FC] p-4 sm:grid-cols-2">
+              <div><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bank name</span><strong className="mt-1 block text-sm text-[#111A43]">{bankAccount?.bank_name||'Unavailable'}</strong></div>
+              <div><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Account name</span><strong className="mt-1 block text-sm text-[#111A43]">{bankAccount?.account_name||'Unavailable'}</strong></div>
+              <div className="sm:col-span-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Account number</span><div className="mt-1 flex flex-wrap items-center gap-3"><strong className="font-mono text-xl font-black tracking-wider text-[#111A43]">{bankAccount?.account_number||'Unavailable'}</strong><button type="button" disabled={!bankAccount} onClick={()=>bankAccount&&copyToClipboard(bankAccount.account_number)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-[#111A43]">{copiedAccount?<Check size={14}/>:<Copy size={14}/>} {copiedAccount?'Copied':'Copy account number'}</button></div></div>
             </div>
-            <div className="mt-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-[#111A43]">
-              <strong className="block text-amber-900 font-bold mb-1">Payment Schedule</strong>
-              <p className="text-slate-700 leading-relaxed">
-                Your next payment date and outstanding balance will appear on your issued fee statement. Contact the accounts office if you need clarification.
-              </p>
-            </div>
+            {bankError&&<p role="alert" className="mt-3 text-xs text-red-700">{bankError}</p>}
+            <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-600"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-700"/>Use your student ID or application reference and surname as the transfer narration. A transfer is not verified until the Accounts Office confirms it.</p>
           </div>
-
-          {/* Stamped Receipt Info */}
-          <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-            <h3 className="text-sm font-extrabold text-[#111A43] pb-3 border-b border-slate-100">
-              Need an Official Stamped Receipt?
-            </h3>
-            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
-              Official physical stamped receipts can be collected from the Bursary desk during campus clearance upon presenting your bank transfer alert or portal invoice.
-            </p>
+          <StudentRegistrationTransfer/>
+        </div>}
+        {activeSubTab === 'evidence' && <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 sm:p-6">
+          <h3 className="text-sm font-extrabold text-[#111A43]">Application payment receipt</h3>
+          <p className="mt-1 text-xs text-slate-500">This upload is for application payment evidence only. Registration and monthly invoice transfers are submitted in their respective workflows.</p>
+          {evidenceSuccess&&<p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">{evidenceSuccess}</p>}
+          <form onSubmit={handleEvidenceSubmit} className="mt-5 max-w-xl space-y-4">
+            <label className="block text-xs font-bold text-[#111A43]">Receipt file
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={evidenceUploading} onChange={event=>{setEvidenceFile(event.target.files?.[0]||null);setEvidenceError('');}} className="mt-2 block w-full rounded-xl border border-dashed border-slate-300 bg-[#F7F8FC] p-3 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#111A43] file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"/>
+            </label>
+            {evidenceFile&&<div className="rounded-xl border border-slate-200 bg-[#F7F8FC] p-3"><div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate text-xs font-bold text-[#111A43]">{evidenceFile.name}</span><span className="shrink-0 text-[10px] text-slate-500">{(evidenceFile.size/1048576).toFixed(2)} MB</span></div>{evidenceFile.type.startsWith('image/')?<img src={evidencePreview} alt="Selected receipt preview" className="mt-3 max-h-80 w-full rounded-lg bg-white object-contain"/>:<iframe title="Selected receipt PDF preview" src={evidencePreview} className="mt-3 h-80 w-full rounded-lg border border-slate-200 bg-white"/>}</div>}
+            <button type="submit" disabled={evidenceUploading||!evidenceFile} className="rounded-xl bg-[#C62839] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{evidenceUploading?'Uploading receipt…':'Submit receipt for review'}</button>
+            {evidenceError&&<p role="alert" className="text-xs text-red-700">{evidenceError}</p>}
+          </form>
+          <div className="mt-6 border-t border-slate-100 pt-5"><div className="flex items-center justify-between gap-3"><h4 className="text-xs font-extrabold text-[#111A43]">Submitted receipts</h4><button type="button" disabled={receiptLoading} onClick={()=>setReceiptReload(v=>v+1)} className="text-xs font-bold text-[#C62839]">Refresh statuses</button></div>
+            {receiptLoading?<p className="mt-3 text-xs text-slate-500">Loading receipts…</p>:receiptError?<p role="alert" className="mt-3 text-xs text-red-700">{receiptError}</p>:receiptRecords.length===0?<p className="mt-3 text-xs text-slate-500">No application receipts submitted yet.</p>:<ul className="mt-3 divide-y divide-slate-100">{receiptRecords.map(receipt=><li key={receipt.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"><span className="min-w-0"><strong className="block break-all font-mono text-[#111A43]">{receipt.id}</strong><time className="mt-1 block text-slate-500">{new Date(receipt.created_at).toLocaleString('en-NG')}</time></span><span className="rounded-full bg-amber-50 px-3 py-1 font-bold capitalize text-amber-800">{receipt.review_status.replace(/_/g,' ')}</span></li>)}</ul>}
           </div>
-
-          {/* FAQs */}
-          <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-            <h3 className="text-sm font-extrabold text-[#111A43] pb-3 border-b border-slate-100">
-              Payment FAQs
-            </h3>
-            <div className="mt-3 space-y-2.5 text-xs text-slate-600">
-              <div>
-                <strong className="text-[#111A43] block">How long does verification take?</strong>
-                <span className="text-[11px] text-slate-500">Verification depends on the accounts office; only confirmed payments appear as verified.</span>
-              </div>
-              <div className="pt-2 border-t border-slate-100">
-                <strong className="text-[#111A43] block">Can fees be paid in instalments?</strong>
-                <span className="text-[11px] text-slate-500">Instalment arrangements depend on your programme and issued fee statement.</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+        </div>}
+        {activeSubTab === 'statement' && <div className="space-y-5"><StudentFeeStatement/><StudentRegistrationFees/><StudentMonthlyFees/></div>}
+      </section>}
     </div>
   );
 }
