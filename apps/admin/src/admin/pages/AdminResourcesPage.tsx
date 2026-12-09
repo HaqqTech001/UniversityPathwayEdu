@@ -136,6 +136,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const refresh=()=>{void load(true);};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
 
   const loadMoreResources = async () => {
     if (loadingMoreResources || !hasMoreResources) return;
