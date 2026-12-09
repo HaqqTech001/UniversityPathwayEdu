@@ -200,7 +200,6 @@ export default function AdminFinancePage() {
           <h1 className="text-xl sm:text-2xl font-extrabold leading-tight text-[#111A43] tracking-tight">Finance &amp; Payments</h1>
           <p className="max-w-full truncate text-[10px] leading-tight text-slate-500 sm:text-xs">Manage all payments, fees, invoices, and financial records.</p>
         </div>
-        <button type="button" onClick={()=>{setRefreshing(true);setRefreshKey(value=>value+1);}} disabled={refreshing} aria-label="Refresh finance workspace" title="Refresh finance workspace" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
       </div>
 
       {summaryError&&<p role="alert" className="text-sm text-rose-700">{summaryError}</p>}
