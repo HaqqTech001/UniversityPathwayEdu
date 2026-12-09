@@ -79,10 +79,10 @@ export default function App() {
   if (legacyAuthRoutes[currentPath]) {
     const destination = legacyAuthRoutes[currentPath];
     window.history.replaceState({}, '', destination + window.location.search + window.location.hash);
-    if (destination === '/student/login') return <AuthPage initialMode="signin" onNavigate={navigate} />;
-    if (destination === '/student/register') return <AuthPage initialMode="register" onNavigate={navigate} />;
-    if (destination === '/student/forgot-password') return <AuthPage initialMode="forgot-password" onNavigate={navigate} />;
-    if (destination === '/student/reset-password') return <AuthPage initialMode="reset-password" onNavigate={navigate} />;
+    if (destination === '/student/login') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
+    if (destination === '/student/register') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="register" onNavigate={navigate} />;
+    if (destination === '/student/forgot-password') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="forgot-password" onNavigate={navigate} />;
+    if (destination === '/student/reset-password') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="reset-password" onNavigate={navigate} />;
     return <StudentPortalPage onNavigate={navigate} />;
   }
 
@@ -92,19 +92,19 @@ export default function App() {
     return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
   }
   if (currentPath === '/student/register') {
-    return <AuthPage key={currentPath} initialMode="register" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="register" onNavigate={navigate} />;
   }
   if (currentPath === '/student/forgot-password') {
-    return <AuthPage key={currentPath} initialMode="forgot-password" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="forgot-password" onNavigate={navigate} />;
   }
   if (currentPath === '/student/reset-password') {
-    return <AuthPage key={currentPath} initialMode="reset-password" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="reset-password" onNavigate={navigate} />;
   }
   if (currentPath === '/student/verify-email') {
-    return <AuthPage key={currentPath} initialMode="email-verify" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="email-verify" onNavigate={navigate} />;
   }
   if (currentPath === '/student/verify-otp') {
-    return <AuthPage key={currentPath} initialMode="otp-verify" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="otp-verify" onNavigate={navigate} />;
   }
   if (currentPath === '/auth') {
     return <AuthPage initialMode="signin" onNavigate={navigate} />;
