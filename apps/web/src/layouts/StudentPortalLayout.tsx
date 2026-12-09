@@ -103,7 +103,7 @@ export default function StudentPortalLayout({
   };
 
   return (
-    <div className={activeTab === 'messages' ? "flex h-dvh max-h-dvh min-h-0 flex-col overflow-hidden bg-[#f4f7fb] font-sans text-[#0b1a42]" : "min-h-screen bg-[#f4f7fb] text-[#0b1a42] flex flex-col font-sans"}>
+    <div className="flex h-dvh max-h-dvh min-h-0 flex-col overflow-hidden bg-[#f4f7fb] font-sans text-[#0b1a42]">
       {/* =========================================================================
           COMPACT PORTAL TOP BAR
           ========================================================================= */}
@@ -364,7 +364,7 @@ export default function StudentPortalLayout({
         )}
 
         {/* DEDICATED MAIN CONTENT AREA */}
-        <main className={activeTab === 'messages' ? "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-hidden p-0" : "app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"}>
+        <main className={activeTab === 'messages' ? "app-scroll-refresh flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0" : "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"}>
           {children}
         </main>
       </div>
