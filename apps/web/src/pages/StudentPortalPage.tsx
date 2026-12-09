@@ -95,6 +95,17 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     typeof window === 'undefined' ? 'overview' : tabFromHash()
   );
 
+  // Refresh only the active module; preserve the portal shell, selected tab and sidebar.
+  const [moduleRefreshKey, setModuleRefreshKey] = useState(0);
+  React.useEffect(() => {
+    const refreshActiveModule = () => {
+      setModuleRefreshKey(value => value + 1);
+      void refreshStudent().catch(() => {});
+    };
+    window.addEventListener('upec-app-pull-refresh', refreshActiveModule);
+    return () => window.removeEventListener('upec-app-pull-refresh', refreshActiveModule);
+  }, [refreshStudent]);
+
   const [dashboardPhoto,setDashboardPhoto] = useState<string | null>(null);
   React.useEffect(()=>{
     if (!currentUser?.id || dashboardTab !== 'overview') return;
@@ -272,7 +283,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
     >
-      <div className={dashboardTab === 'messages' ? "flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
+      <div key={dashboardTab + "-" + moduleRefreshKey} className={dashboardTab === 'messages' ? "flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
         {/* Success Alert */}
         {editSuccessMsg && (
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
