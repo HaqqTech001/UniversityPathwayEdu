@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import EmojiPicker from 'emoji-picker-react';
 import {
   AlertCircle, FileText, Image as ImageIcon, LockKeyhole, MessageCircle,
@@ -275,7 +275,7 @@ export default function StudentSupportChat() {
     return { path: info.path, name: file.name, mime: file.type, size: file.size };
   };
 
-  const send = async (event: React.FormEvent) => {
+  const send = async (event: FormEvent) => {
     event.preventDefault();
     const body = draft.trim();
     if ((!body && !files.length) || sending) return;
