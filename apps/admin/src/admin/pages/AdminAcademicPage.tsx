@@ -87,6 +87,7 @@ export default function AdminAcademicPage() {
   const [programmeFilter, setProgrammeFilter] = useState('All');
   const [filterOpen, setFilterOpen] = useState(false);
   const [refreshCount, setRefreshCount] = useState(0);
+  useEffect(()=>{const refresh=()=>setRefreshCount(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
 
   const [catalogue, setCatalogue] = useState<{ programmes: any[]; subjects: any[] }>({
     programmes: [],
