@@ -40,6 +40,7 @@ function dateLabel(value: string) {
 export default function AdminMessagesPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [attachmentPreviews,setAttachmentPreviews] = useState<Record<string,string>>({});
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
@@ -84,6 +85,16 @@ export default function AdminMessagesPage() {
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadThread(selectedId); }, [selectedId, loadThread]);
   useEffect(() => { if(stickToBottom) threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages,stickToBottom]);
+  useEffect(() => {
+    let active = true;
+    const images = messages.flatMap(message => message.attachments || []).filter(file => file.mime_type.startsWith('image/') && !attachmentPreviews[file.id]);
+    if (!images.length) return;
+    Promise.all(images.map(async file => {
+      try { const result = await api<{url:string}>('/support/files/' + encodeURIComponent(file.id)); return [file.id, result.url] as const; }
+      catch { return null; }
+    })).then(results => { if (active) setAttachmentPreviews(current => ({...current, ...Object.fromEntries(results.filter((item): item is readonly [string,string] => item !== null)})); });
+    return () => { active = false; };
+  }, [messages,attachmentPreviews]);
 
   const filtered = useMemo(() => conversations.filter(row => {
     const student = row.student;
@@ -174,7 +185,7 @@ export default function AdminMessagesPage() {
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
               <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
                 <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
-                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-current/20 p-2 text-left text-[10px] ${message.author_role === 'staff' ? 'text-slate-100' : 'text-[#C62839]'}`}>{file.mime_type.startsWith('image/')?<ImageIcon size={15}/>:<FileText size={15}/>}<span className="min-w-0 flex-1 truncate">{file.file_name}</span><span className="shrink-0 opacity-70">Open</span></button>)}
+                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-current/20 p-2 text-left text-[10px] ${message.author_role === 'staff' ? 'text-slate-100' : 'text-[#C62839]'}`}>{file.mime_type.startsWith('image/')&&attachmentPreviews[file.id]?<img src={attachmentPreviews[file.id]} alt={file.file_name} loading="lazy" className="h-16 w-16 shrink-0 rounded-md bg-white object-cover"/>:file.mime_type.startsWith('image/')?<ImageIcon size={15}/>:<FileText size={15}/>}<span className="min-w-0 flex-1 truncate">{file.file_name}</span><span className="shrink-0 opacity-70">Open</span></button>)}
                 <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
               </div>
             </div>)}
