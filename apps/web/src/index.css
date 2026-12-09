@@ -178,3 +178,7 @@ h1, h2, h3, h4, p {
 @keyframes app-spin { to { transform: rotate(360deg); } }
 @keyframes app-page-enter { from { opacity: .72; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .app-page-transition { animation: none; } .app-pull-indicator { transition: none; } .app-pull-spinner.is-spinning { animation-duration: 1800ms; } }
+
+.app-network-progress { position: fixed; z-index: 10000; top: 0; left: 0; width: 100%; height: 2px; transform-origin: left; background: linear-gradient(90deg, #C62839 0%, #D5A75B 50%, #111A43 100%); animation: app-network-progress 1.15s ease-in-out infinite; }
+@keyframes app-network-progress { 0% { transform: scaleX(.08); opacity: .75; } 50% { transform: scaleX(.72); opacity: 1; } 100% { transform: scaleX(1); opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .app-network-progress { animation: none; } }
