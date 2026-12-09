@@ -48,12 +48,22 @@ function formatFileSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** A fixed-ratio media card with an extracted first-frame poster and deliberate playback UI. */
+/** Fixed-ratio, thumbnail-first video card with a deliberate, touch-friendly player UI. */
 function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?: string }) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const frameRef = React.useRef<HTMLDivElement | null>(null);
   const [poster, setPoster] = React.useState('');
   const [started, setStarted] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
+  const [muted, setMuted] = React.useState(true);
+  const [currentTime, setCurrentTime] = React.useState(0);
+  const [duration, setDuration] = React.useState(0);
+
+  const timeLabel = (seconds: number) => {
+    if (!Number.isFinite(seconds)) return '0:00';
+    const total = Math.floor(seconds);
+    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+  };
 
   const capturePoster = () => {
     const video = videoRef.current;
@@ -65,9 +75,9 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
       const context = canvas.getContext('2d');
       if (!context) return;
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      setPoster(canvas.toDataURL('image/jpeg', 0.78));
+      setPoster(canvas.toDataURL('image/jpeg', 0.82));
     } catch {
-      // Cross-origin storage may disallow canvas extraction; the branded fallback remains.
+      // If storage disallows canvas capture, retain the branded gradient thumbnail.
     }
   };
 
@@ -82,34 +92,88 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
     }
   };
 
+  const toggleMute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !video.muted;
+    setMuted(video.muted);
+  };
+
+  const toggleFullscreen = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void frame.requestFullscreen?.();
+  };
+
   return (
-    <div className="group relative aspect-video w-full overflow-hidden bg-[#10182b]">
+    <div ref={frameRef} className="group relative aspect-video w-full overflow-hidden bg-[#10182b] text-white" data-no-pull-refresh>
       <video
         ref={videoRef}
         src={src}
         poster={poster || undefined}
+        crossOrigin="anonymous"
         playsInline
-        preload="metadata"
-        controls={started}
+        muted={muted}
+        preload="auto"
         onLoadedData={capturePoster}
+        onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
+        onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
         onPlay={() => { setStarted(true); setPlaying(true); }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         aria-label={label}
         className="absolute inset-0 h-full w-full bg-[#10182b] object-contain"
       />
-      {!playing && (
+      {!started && (
         <button
           type="button"
           onClick={togglePlayback}
-          aria-label={started ? 'Resume video' : 'Play video'}
-          className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/45 via-black/5 to-black/15 transition hover:from-black/55"
-          style={poster ? { backgroundImage: 'linear-gradient(0deg, rgba(0,0,0,.35), rgba(0,0,0,.04))' } : undefined}
+          aria-label="Play video"
+          className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/35 via-transparent to-black/10 transition hover:from-black/50"
         >
-          <span className="relative flex h-14 w-14 items-center justify-center rounded-full border border-white/55 bg-white/90 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.28)] transition group-hover:scale-105">
+          {!poster && <span className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)]" />}
+          <span className="relative flex h-14 w-14 items-center justify-center rounded-full border border-white/70 bg-white/95 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.3)] transition group-hover:scale-105">
             <span className="ml-1 block h-0 w-0 border-y-[9px] border-y-transparent border-l-[13px] border-l-[#111A43]" />
           </span>
         </button>
+      )}
+      {started && (
+        <>
+          {!playing && (
+            <button type="button" onClick={togglePlayback} aria-label="Resume video" className="absolute inset-0 z-10 flex items-center justify-center bg-black/15">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#111A43] shadow-lg">
+                <span className="ml-1 block h-0 w-0 border-y-[8px] border-y-transparent border-l-[12px] border-l-[#111A43]" />
+              </span>
+            </button>
+          )}
+          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3 pb-2.5 pt-8" onClick={event => event.stopPropagation()}>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(duration, 0.1)}
+              step="0.1"
+              value={Math.min(currentTime, duration || 0)}
+              aria-label="Seek video"
+              onChange={event => {
+                const video = videoRef.current;
+                if (video) video.currentTime = Number(event.target.value);
+              }}
+              className="mb-1.5 h-1 w-full cursor-pointer accent-white"
+            />
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={togglePlayback} aria-label={playing ? 'Pause video' : 'Play video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">
+                {playing ? <span className="flex gap-1"><i className="h-3.5 w-1 rounded-sm bg-white" /><i className="h-3.5 w-1 rounded-sm bg-white" /></span> : <span className="ml-0.5 h-0 w-0 border-y-[6px] border-y-transparent border-l-[9px] border-l-white" />}
+              </button>
+              <span className="min-w-[76px] text-[10px] font-medium tabular-nums text-white/90">{timeLabel(currentTime)} / {timeLabel(duration)}</span>
+              <span className="flex-1" />
+              <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute video' : 'Mute video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">
+                {muted ? <span className="text-sm">♪̸</span> : <span className="text-sm">♪</span>}
+              </button>
+              <button type="button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" className="flex h-7 w-7 items-center justify-center rounded-full text-sm text-white hover:bg-white/15">⛶</button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
