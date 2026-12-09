@@ -109,7 +109,7 @@ export default function AdminApp() {
   }
 
   if (!profile) {
-    return <StaffLogin onSuccess={verifyStaffSession} logoSrc="/logo/pathway-header.png" />;
+    return <StaffLogin onSuccess={verifyStaffSession} logoSrc="/logo/pathway-footer.png" />;
   }
 
   return (
