@@ -859,6 +859,15 @@ router.get('/finance/registration-receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_registration_payment_evidence').select('id,invoice_id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({receipts:data||[]});
 }));
+router.get('/finance/registration-receipts/:id/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data,error}=await db.from('upec_registration_payment_evidence').select('storage_path,mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Receipt not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-application-payment').createSignedUrl(data.storage_path,60);
+ if(previewError)throw previewError;
+ res.json({url:preview.signedUrl,mimeType:data.mime_type,expiresInSeconds:60});
+}));
 router.post('/finance/registration-receipts/upload-url',wrap(async(req,res)=>{
  const {invoiceId,mimeType,sizeBytes,amountNgn,bankReference}=req.body||{};
  if(!/^[0-9a-f-]{36}$/i.test(invoiceId||''))return res.status(400).json({error:'Select a valid registration invoice.'});
