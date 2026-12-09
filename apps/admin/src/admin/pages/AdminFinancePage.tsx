@@ -25,6 +25,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  RefreshCw,
 } from 'lucide-react';
 
 interface Transaction {
@@ -62,6 +63,8 @@ type FinanceTab = 'Overview' | 'University Bank Accounts' | 'Transactions' | 'Fe
 const financeTabs: FinanceTab[] = ['Overview','University Bank Accounts','Transactions','Fee Structure','Invoices & Receipts','Pending Payments','Refunds','Financial Reports'];
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
+  const [refreshKey,setRefreshKey]=useState(0);
+  const [refreshing,setRefreshing]=useState(false);
   const [selectedType, setSelectedType] = useState('All Types');
   const [selectedProgramme, setSelectedProgramme] = useState('All Programmes');
   const [searchFilter, setSearchFilter] = useState('');
@@ -86,7 +89,7 @@ export default function AdminFinancePage() {
     .then(data=>{if(!controller.signal.aborted)setSummary({...data.report,registration:data.registration});})
     .catch(err=>{if(!controller.signal.aborted)setSummaryError(err instanceof Error?err.message:'Summary unavailable');});
     return()=>controller.abort();
-  },[reportMonth]);
+  },[reportMonth,refreshKey]);
   const money=(value:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(value);
   const [transactions,setTransactions]=useState<Transaction[]>([]);
   const [ledgerError,setLedgerError]=useState('');
@@ -103,7 +106,8 @@ export default function AdminFinancePage() {
       .catch(error=>{if(!controller.signal.aborted)setLedgerError(error instanceof Error?error.message:'Unable to load payments.');})
       .finally(()=>{if(!controller.signal.aborted)setLedgerLoading(false);});
     return()=>controller.abort();
-  },[]);
+  },[refreshKey]);
+  useEffect(()=>{if(!refreshing)return;const timer=window.setTimeout(()=>setRefreshing(false),8000);return()=>window.clearTimeout(timer);},[refreshKey]);
   const filtered = transactions.filter((t) => {
     if (selectedType !== 'All Types' && t.paymentType !== selectedType) return false;
     if (selectedProgramme !== 'All Programmes' && t.programme !== selectedProgramme) return false;
@@ -197,8 +201,7 @@ export default function AdminFinancePage() {
           <h1 className="text-xl sm:text-2xl font-extrabold leading-tight text-[#111A43] tracking-tight">Finance &amp; Payments</h1>
           <p className="max-w-full truncate text-[10px] leading-tight text-slate-500 sm:text-xs">Manage all payments, fees, invoices, and financial records.</p>
         </div>
-        <div className="flex items-center gap-3">
-        </div>
+        <button type="button" onClick={()=>{setRefreshing(true);setRefreshKey(value=>value+1);}} disabled={refreshing} aria-label="Refresh finance workspace" title="Refresh finance workspace" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
       </div>
 
       {summaryError&&<p role="alert" className="text-sm text-rose-700">{summaryError}</p>}
@@ -217,7 +220,7 @@ export default function AdminFinancePage() {
       {(activeTab==='Overview'||activeTab==='Financial Reports')&&<>
       {/* 6 KPI Cards */}
       <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3.5">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex items-center gap-3 sm:rounded-2xl sm:p-4">
           <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
             <CreditCard size={20} />
           </div>
@@ -228,7 +231,7 @@ export default function AdminFinancePage() {
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex items-center gap-3 sm:rounded-2xl sm:p-4">
           <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center text-white shrink-0">
             <Receipt size={20} />
           </div>
