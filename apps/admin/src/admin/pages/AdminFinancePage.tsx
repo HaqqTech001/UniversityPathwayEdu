@@ -63,6 +63,7 @@ const financeTabs: FinanceTab[] = ['Overview','University Bank Accounts','Transa
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
   const [refreshKey,setRefreshKey]=useState(0);
+  useEffect(()=>{const refresh=()=>setRefreshKey(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   const [refreshing,setRefreshing]=useState(false);
   const [selectedType, setSelectedType] = useState('All Types');
   const [selectedProgramme, setSelectedProgramme] = useState('All Programmes');
