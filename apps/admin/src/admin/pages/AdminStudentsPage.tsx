@@ -91,7 +91,6 @@ export default function AdminStudentsPage() {
   const [apiLoading,setApiLoading]=useState(true);
   const [apiError,setApiError]=useState('');
   const [reload,setReload]=useState(0);
-  useEffect(()=>{const refresh=()=>{setReload(value=>value+1);if(selectedStudent){setDetailReload(value=>value+1);setDocumentReload(value=>value+1);}};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[selectedStudent]);
   useEffect(()=>{
     const controller=new AbortController();
     const token=sessionStorage.getItem('upec_admin_session');
@@ -247,6 +246,7 @@ export default function AdminStudentsPage() {
   const [documentNote,setDocumentNote]=useState<Record<string,string>>({});
   const [documentSaving,setDocumentSaving]=useState<string|null>(null);
   const [documentReload,setDocumentReload]=useState(0);
+  useEffect(()=>{const refresh=()=>{setReload(value=>value+1);if(selectedStudent){setDetailReload(value=>value+1);setDocumentReload(value=>value+1);}};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[selectedStudent]);
   const apiBase=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
   useEffect(()=>{
     setDocuments([]);setDocumentError('');
