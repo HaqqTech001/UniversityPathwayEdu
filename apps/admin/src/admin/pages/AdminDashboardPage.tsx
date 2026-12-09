@@ -9,7 +9,6 @@ const notify = (message:string) => window.dispatchEvent(new CustomEvent('upec-ad
 export default function AdminDashboardPage({onNavigateTab=()=>{}}:Props) {
   const [metrics,setMetrics]=useState<Metrics|null>(null);
   const [loading,setLoading]=useState(true);
-  const [retry,setRetry]=useState(0);
   const [activeGraph,setActiveGraph]=useState(0);
   const [sliderPaused,setSliderPaused]=useState(false);
   useEffect(()=>{
@@ -30,7 +29,7 @@ export default function AdminDashboardPage({onNavigateTab=()=>{}}:Props) {
       .catch(()=>{if(!controller.signal.aborted)setNotifications([]);})
       .finally(()=>{if(!controller.signal.aborted)setNotificationsReady(true);});
     return()=>controller.abort();
-  },[retry]);
+  },[]);
   useEffect(()=>{
     const controller=new AbortController();
     const token=sessionStorage.getItem('upec_admin_session');
