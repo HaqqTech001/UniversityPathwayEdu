@@ -9,6 +9,8 @@ const notify = (message:string) => window.dispatchEvent(new CustomEvent('upec-ad
 export default function AdminDashboardPage({onNavigateTab=()=>{}}:Props) {
   const [metrics,setMetrics]=useState<Metrics|null>(null);
   const [loading,setLoading]=useState(true);
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{const refresh=()=>setRetry(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   const [activeGraph,setActiveGraph]=useState(0);
   const [sliderPaused,setSliderPaused]=useState(false);
   useEffect(()=>{
