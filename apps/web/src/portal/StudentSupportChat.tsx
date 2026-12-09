@@ -112,10 +112,9 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         ref={videoRef}
         src={src}
         poster={poster || undefined}
-        crossOrigin="anonymous"
         playsInline
         muted={muted}
-        preload="auto"
+        preload="metadata"
         onLoadedData={capturePoster}
         onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
         onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
