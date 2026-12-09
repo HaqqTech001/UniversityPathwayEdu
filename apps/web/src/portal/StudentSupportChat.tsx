@@ -183,8 +183,14 @@ export default function StudentSupportChat() {
         headers: { Authorization: 'Bearer ' + token },
       });
       if (!response.ok) return null;
-      const data = await response.json();
-      return typeof data.url === 'string' && data.url.startsWith('https://') ? data.url as string : null;
+      const data = await response.json().catch(() => ({}));
+      const rawUrl = typeof data.url === 'string' ? data.url : typeof data.signedUrl === 'string' ? data.signedUrl : '';
+      if (!rawUrl) return null;
+      let resolved: URL;
+      try { resolved = new URL(rawUrl, base); } catch { return null; }
+      const isLocalHttp = resolved.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(resolved.hostname);
+      if (resolved.protocol !== 'https:' && !isLocalHttp) return null;
+      return resolved.href;
     } catch {
       return null;
     }
@@ -196,6 +202,7 @@ export default function StudentSupportChat() {
     pending.forEach(message => previewRequests.current.add(message.id));
     Promise.all(pending.map(async message => ({ id: message.id, url: await fetchPreview(message.id, false) })))
       .then(results => {
+        pending.forEach(message => previewRequests.current.delete(message.id));
         if (active) setPreviews(current => ({ ...current, ...Object.fromEntries(results.filter(item => item.url).map(item => [item.id, item.url!])) }));
       });
     return () => { active = false; };
@@ -207,6 +214,7 @@ export default function StudentSupportChat() {
     pending.forEach(file => previewRequests.current.add(file.id));
     Promise.all(pending.map(async file => ({ id: file.id, url: await fetchPreview(file.id, true) })))
       .then(results => {
+        pending.forEach(file => previewRequests.current.delete(file.id));
         if (active) setGroupPreviews(current => ({ ...current, ...Object.fromEntries(results.filter(item => item.url).map(item => [item.id, item.url!])) }));
       });
     return () => { active = false; };
@@ -555,6 +563,8 @@ export default function StudentSupportChat() {
             onDrop={event => { event.preventDefault(); setDragging(false); selectFiles(Array.from(event.dataTransfer.files)); }}
             className={'flex items-end gap-1.5 rounded-[22px] border bg-white px-2 py-1.5 shadow-[0_3px_14px_rgba(17,26,67,0.06)] transition ' + (dragging ? 'border-[#c62839] ring-2 ring-[#c62839]/15' : 'border-[#dfe5ee] focus-within:border-[#9ba9c2] focus-within:ring-2 focus-within:ring-[#111A43]/[0.06]')}
           >
+            <input ref={fileRef} type="file" accept={ACCEPTED_TYPES.join(',')} multiple className="hidden" onChange={event => { selectFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
+            <button type="button" disabled={sending || files.length >= MAX_FILES} onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43] disabled:opacity-40"><Paperclip size={18} /></button>
             <div className="flex min-w-0 flex-1 items-end">
               <textarea
                 ref={inputRef}
@@ -578,9 +588,7 @@ export default function StudentSupportChat() {
               />
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
-              <div className="flex shrink-0 items-center gap-0.5">
-                <input ref={fileRef} type="file" accept={ACCEPTED_TYPES.join(',')} multiple className="hidden" onChange={event => { selectFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
-                <button type="button" disabled={sending || files.length >= MAX_FILES} onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-8 w-8 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43] disabled:opacity-40"><Paperclip size={17} /></button>
+
                 <div ref={emojiRef} className="relative">
                   <button type="button" aria-label="Add emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(value => !value)} title="Add emoji" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43]"><Smile size={17} /></button>
                   {emojiOpen && (
@@ -588,9 +596,6 @@ export default function StudentSupportChat() {
                       <EmojiPicker width="min(320px, calc(100vw - 2rem))" height={360} lazyLoadEmojis onEmojiClick={emoji => insertEmoji(emoji.emoji)} />
                     </div>
                   )}
-                </div>
-                
-              </div>
               <button
                 type="submit"
                 disabled={sending || (!draft.trim() && !files.length)}
