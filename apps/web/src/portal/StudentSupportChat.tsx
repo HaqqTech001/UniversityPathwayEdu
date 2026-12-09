@@ -96,7 +96,7 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         aria-label={label}
-        className="absolute inset-0 h-full w-full bg-[#10182b] object-cover"
+        className="absolute inset-0 h-full w-full bg-[#10182b] object-contain"
       />
       {!playing && (
         <button
@@ -106,12 +106,6 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
           className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/45 via-black/5 to-black/15 transition hover:from-black/55"
           style={poster ? { backgroundImage: 'linear-gradient(0deg, rgba(0,0,0,.35), rgba(0,0,0,.04))' } : undefined}
         >
-          {!poster && (
-            <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)] text-white/75">
-              <Video size={30} strokeWidth={1.5} />
-              <span className="text-[10px] font-semibold tracking-[0.16em] uppercase">Video</span>
-            </span>
-          )}
           <span className="relative flex h-14 w-14 items-center justify-center rounded-full border border-white/55 bg-white/90 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.28)] transition group-hover:scale-105">
             <span className="ml-1 block h-0 w-0 border-y-[9px] border-y-transparent border-l-[13px] border-l-[#111A43]" />
           </span>
@@ -526,7 +520,7 @@ export default function StudentSupportChat() {
                               <div key={file.id} className="w-full max-w-[min(100%,560px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
                                 {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
                                   <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
-                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full object-cover" />
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full bg-[#edf1f7] object-contain" />
                                   </a>
                                 ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
                                   <ChatVideoPreview src={groupPreviews[file.id]} label="Shared video" />
