@@ -272,7 +272,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
     >
-      <div className="mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5">
+      <div className={dashboardTab === 'messages' ? "flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
         {/* Success Alert */}
         {editSuccessMsg && (
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
