@@ -29,10 +29,11 @@ export default function App() {
   });
 
   useEffect(() => {
+    if (currentPath === '/student' || currentPath === '/student/portal') return;
     const refreshCurrentPage = () => setRefreshVersion(value => value + 1);
     window.addEventListener('upec-app-pull-refresh', refreshCurrentPage);
     return () => window.removeEventListener('upec-app-pull-refresh', refreshCurrentPage);
-  }, []);
+  }, [currentPath]);
 
   useEffect(() => {
     const handlePopState = () => {
