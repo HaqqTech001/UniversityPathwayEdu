@@ -92,8 +92,14 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         src={src}
         playsInline
         muted={muted}
-        preload="auto"
+        preload="metadata"
+        onLoadedMetadata={event => {
+          const video = event.currentTarget;
+          if (video.duration > 0) video.currentTime = Math.min(0.1, video.duration / 2);
+          else setPreviewReady(true);
+        }}
         onLoadedData={() => setPreviewReady(true)}
+        onSeeked={() => setPreviewReady(true)}
         onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
         onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
         onPlay={() => { setStarted(true); setPlaying(true); }}
