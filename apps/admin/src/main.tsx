@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import AdminApp from './AdminApp';
+import AppInteractionShell from './components/AppInteractionShell';
 import './style.css';
-createRoot(document.getElementById('root')!).render(<React.StrictMode><AdminApp /></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode><AppInteractionShell><AdminApp /></AppInteractionShell></React.StrictMode>);
