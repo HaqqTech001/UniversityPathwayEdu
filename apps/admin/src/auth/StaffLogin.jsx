@@ -29,7 +29,18 @@ export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-he
     <div className="ops-login-feature-footer">UNIVERSITY PATHWAY EDUCATIONAL CONSULT <small>EDUCATION · GUIDANCE · OPPORTUNITY</small></div>
    </aside>
    <section className="ops-login-card" aria-labelledby="ops-login-title">
-    <div className="ops-login-logo"><img src={logoSrc} alt="University Pathway Educational Consult" /></div>
+    <div className="ops-login-logo" aria-label="University Pathway Educational Consult">
+     <img
+      src={logoSrc}
+      alt="University Pathway Educational Consult"
+      width="300"
+      height="100"
+      loading="eager"
+      decoding="async"
+      onError={(event)=>{const image=event.currentTarget;if(!image.dataset.fallback){image.dataset.fallback='true';image.src='/logo/pathway-footer.png';}else{image.style.display='none';const fallback=image.parentElement?.querySelector('[data-logo-fallback]');if(fallback)fallback.style.display='block';}}}
+     />
+     <span data-logo-fallback style={{display:'none',fontWeight:900,letterSpacing:'.08em',fontSize:'18px',color:'#111a43',textAlign:'center'}}>UNIVERSITY PATHWAY<br/><small style={{fontSize:'10px',letterSpacing:'.18em'}}>EDUCATIONAL CONSULT</small></span>
+    </div>
     <h2 id="ops-login-title">Staff Sign In</h2>
     <p className="ops-login-intro">Access the University Pathway Admin Desk to manage admissions, programmes, students and more.</p>
     <form onSubmit={submit} className="ops-login-form">
