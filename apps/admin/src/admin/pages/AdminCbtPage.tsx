@@ -209,6 +209,8 @@ const SETTINGS_STORAGE_KEY = 'upec_cbt_station_settings';
 
 export default function AdminCbtPage() {
   const [activeSection, setActiveSection] = useState<SectionTab>('Overview');
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  useEffect(() => { const refresh=()=>setRefreshVersion(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh); }, []);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
   const [isMobileSectionPickerOpen, setIsMobileSectionPickerOpen] = useState(false);
@@ -392,7 +394,7 @@ export default function AdminCbtPage() {
     void fetchAssessments();
     void fetchQuestions();
     void fetchCatalogue();
-  }, []);
+  }, [refreshVersion]);
 
   // Fetch Results for Selected Examination
   const fetchResults = async (examId: string) => {
@@ -425,7 +427,7 @@ export default function AdminCbtPage() {
     // examination's result request is in flight.
     setResultsState({ data: null, loading: true, error: null });
     void fetchResults(selectedExamForResults);
-  }, [selectedExamForResults, activeSection]);
+  }, [selectedExamForResults, activeSection, refreshVersion]);
 
   // Keep the results view current while staff are monitoring a recently closed exam.
   useEffect(() => {
@@ -470,7 +472,7 @@ export default function AdminCbtPage() {
       void fetchLiveAttempts(monitoringExamId);
     }, 10000);
     return () => window.clearInterval(refreshInterval);
-  }, [monitoringExamId, activeSection]);
+  }, [monitoringExamId, activeSection, refreshVersion]);
 
   // Student Search for Eligibility. Preserve API errors instead of presenting
   // a failed request as a successful search with zero matching candidates.
