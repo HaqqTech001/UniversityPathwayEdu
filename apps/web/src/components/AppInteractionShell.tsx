@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
  */
 export default function AppInteractionShell({ children }: { children: React.ReactNode }) {
   const startY = useRef<number | null>(null);
+  const scrollTarget = useRef<HTMLElement | null>(null);
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [networkBusy, setNetworkBusy] = useState(false);
@@ -31,10 +32,14 @@ export default function AppInteractionShell({ children }: { children: React.Reac
   }, []);
 
   const onTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (window.scrollY <= 2 && !refreshing) startY.current = event.touches[0]?.clientY ?? null;
+    const target = (event.target as HTMLElement).closest<HTMLElement>('.app-scroll-refresh');
+    if (target && target.scrollTop <= 2 && !refreshing) {
+      scrollTarget.current = target;
+      startY.current = event.touches[0]?.clientY ?? null;
+    }
   };
   const onTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (startY.current === null || refreshing) return;
+    if (startY.current === null || refreshing || (scrollTarget.current && scrollTarget.current.scrollTop > 2)) { setPull(0); return; }
     const distance = Math.max(0, Math.min(92, (event.touches[0]?.clientY ?? startY.current) - startY.current));
     setPull(distance);
   };
@@ -45,6 +50,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
       return;
     }
     startY.current = null;
+    scrollTarget.current = null;
     setPull(0);
   };
 
