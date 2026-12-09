@@ -222,7 +222,7 @@ export default function AdminFinancePage() {
             <CreditCard size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?money(summary.billedNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.billedNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Billed</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly invoices</p>
           </div>
@@ -233,9 +233,9 @@ export default function AdminFinancePage() {
             <Receipt size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?.registration?money(summary.registration.billedNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?.registration?money(summary.registration.billedNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Registration Fees Billed</p>
-            <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{summary?.registration?summary.registration.invoiceCount+' registration invoices':'Registration summary unavailable'}</p>
+            <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{summary?.registration?summary.registration.invoiceCount+' registration invoices':'N/A'}</p>
           </div>
         </div>
 
@@ -244,7 +244,7 @@ export default function AdminFinancePage() {
             <DollarSign size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?money(summary.paidNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.paidNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Received</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Recorded monthly payments</p>
           </div>
@@ -255,7 +255,7 @@ export default function AdminFinancePage() {
             <Calendar size={20} />
           </div>
           <div>
-            <p className="text-lg font-black text-[#111A43] leading-none">{summary?money(summary.outstandingNgn):'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.outstandingNgn):'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Outstanding</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly invoice balances</p>
           </div>
@@ -266,7 +266,7 @@ export default function AdminFinancePage() {
             <FileText size={20} />
           </div>
           <div>
-            <p className="text-xl font-black text-[#111A43] leading-none">{summary?summary.unpaid+summary.partial:'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?summary.unpaid+summary.partial:'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Unpaid / Partial Invoices</p>
             <p className="text-[10px] font-semibold text-rose-600 mt-0.5">Monthly invoice statuses</p>
           </div>
@@ -277,7 +277,7 @@ export default function AdminFinancePage() {
             <TrendingUp size={20} />
           </div>
           <div>
-            <p className="text-xl font-black text-[#111A43] leading-none">{summary&&summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'—'}</p>
+            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'N/A':'N/A'}</p>
             <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fee Collection Rate</p>
             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly billed vs paid</p>
           </div>
