@@ -19,6 +19,7 @@ import StudentPortalPage from './pages/StudentPortalPage';
 import AuthPage from './pages/AuthPage';
 
 export default function App() {
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [currentPath, setCurrentPath] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const rawPath = window.location.pathname.replace(/\/$/, '') || '/';
@@ -26,6 +27,12 @@ export default function App() {
     }
     return '/';
   });
+
+  useEffect(() => {
+    const refreshCurrentPage = () => setRefreshVersion(value => value + 1);
+    window.addEventListener('upec-app-pull-refresh', refreshCurrentPage);
+    return () => window.removeEventListener('upec-app-pull-refresh', refreshCurrentPage);
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -81,7 +88,7 @@ export default function App() {
   // ROUTING WITH THREE COMPLETELY DISTINCT LAYOUT SYSTEMS (Directive 1)
   // System B: AuthLayout / AuthPage for student authentication flows
   if (currentPath === '/student/login') {
-    return <AuthPage key={currentPath} initialMode="signin" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
   }
   if (currentPath === '/student/register') {
     return <AuthPage key={currentPath} initialMode="register" onNavigate={navigate} />;
@@ -164,7 +171,7 @@ export default function App() {
   };
 
   return (
-    <PublicWebsiteLayout currentPath={currentPath} onNavigate={navigate}>
+    <PublicWebsiteLayout key={currentPath + "-" + refreshVersion} currentPath={currentPath} onNavigate={navigate}>
       {renderPublicContent()}
     </PublicWebsiteLayout>
   );
