@@ -129,7 +129,7 @@ export default function AdminMessagesPage() {
       <button type="button" onClick={() => void loadConversations(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''}/>Refresh</button>
     </header>
     {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={16} className="shrink-0"/><span>{error}</span></div>}
-    <div className="grid min-h-[520px] grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
+    <div className="grid h-[min(76dvh,780px)] min-h-[560px] min-w-0 grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
       <aside className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-4 ${selectedId ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}`}>
         <div className="border-b border-slate-100 p-3">
           <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search students or messages" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs outline-none focus:border-[#111A43]"/></div>
@@ -148,18 +148,18 @@ export default function AdminMessagesPage() {
           })}
         </div>
       </aside>
-      <section className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-8 ${selectedId ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
+      <section className={`min-w-0 min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-8 ${selectedId ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
         {!selectedId ? <div className="flex flex-1 flex-col items-center justify-center p-8 text-center"><MessageSquare size={32} className="text-slate-300"/><p className="mt-3 text-sm font-bold text-[#111A43]">Select a conversation</p><p className="mt-1 text-xs text-slate-500">Choose a student from the inbox to view and reply.</p></div> : <>
           <div className="flex items-center gap-3 border-b border-slate-100 p-3 sm:p-4">
             <button type="button" onClick={() => setSelectedId('')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Back to conversations"><ArrowLeft size={17}/></button>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111A43] text-white"><UserRound size={18}/></span>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#111A43]">{selected?.student?.full_name || selected?.student?.email || 'Student'}</h2><p className="truncate text-[11px] text-slate-500">{selected?.student?.email || selectedId}{selected?.student?.phone ? ' · '+selected.student.phone : ''}</p></div>
           </div>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#F7F8FC] p-3 sm:p-5">
+          <div onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-5">
             {threadLoading && <p className="text-center text-xs text-slate-500">Loading messages…</p>}
             {!threadLoading && messages.length === 0 && <div className="py-12 text-center text-xs text-slate-500">No messages in this conversation yet.</div>}
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[88%] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
+              <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
                 <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
                 {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex items-center gap-1 text-[10px] underline ${message.author_role === 'staff' ? 'text-slate-200' : 'text-[#C62839]'}`}><Paperclip size={12}/>{file.file_name}</button>)}
                 <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
@@ -168,7 +168,7 @@ export default function AdminMessagesPage() {
             <div ref={threadEnd}/>
           </div>
           <form onSubmit={sendMessage} className="flex items-end gap-2 border-t border-slate-100 p-3 sm:p-4">
-            <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={3000} placeholder="Write a reply to this student…" className="min-h-[44px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#111A43]" />
+            <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={3000} placeholder="Write a reply to this student…" className="min-h-[44px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#111A43]" />
             <button type="submit" disabled={!draft.trim() || sending || threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-4 text-xs font-bold text-white hover:bg-[#a51b2b] disabled:cursor-not-allowed disabled:opacity-50"><Send size={15}/>{sending ? 'Sending…' : 'Send'}</button>
           </form>
         </>}
