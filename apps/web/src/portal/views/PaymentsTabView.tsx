@@ -40,7 +40,6 @@ export default function PaymentsTabView({
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [evidencePreview, setEvidencePreview] = useState('');
-  useEffect(() => { if (!evidenceFile) { setEvidencePreview(''); return; } const url = URL.createObjectURL(evidenceFile); setEvidencePreview(url); return () => URL.revokeObjectURL(url); }, [evidenceFile]);
   const refreshFinance = () => { setRefreshing(true); setRefreshKey(v => v + 1); setReceiptReload(v => v + 1); window.setTimeout(() => setRefreshing(false), 700); };
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
   const [bankError,setBankError]=useState('');
@@ -107,6 +106,7 @@ export default function PaymentsTabView({
   };
 
   const [evidenceFile,setEvidenceFile]=useState<File|null>(null);
+  useEffect(() => { if (!evidenceFile) { setEvidencePreview(''); return; } const url = URL.createObjectURL(evidenceFile); setEvidencePreview(url); return () => URL.revokeObjectURL(url); }, [evidenceFile]);
   const [evidenceUploading,setEvidenceUploading]=useState(false);
   const handleEvidenceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
