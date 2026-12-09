@@ -43,6 +43,7 @@ export default function AdminMessagesPage() {
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
+  const [stickToBottom,setStickToBottom]=useState(true);
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -79,7 +80,7 @@ export default function AdminMessagesPage() {
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
   useEffect(() => { void loadThread(selectedId); }, [selectedId, loadThread]);
-  useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages]);
+  useEffect(() => { if(stickToBottom) threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages,stickToBottom]);
 
   const filtered = useMemo(() => conversations.filter(row => {
     const student = row.student;
