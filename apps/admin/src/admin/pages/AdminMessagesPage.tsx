@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, Search, Send, RefreshCw, UserRound, ArrowLeft, Paperclip, AlertCircle } from 'lucide-react';
+import { MessageSquare, Search, Send, RefreshCw, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
@@ -43,6 +43,9 @@ export default function AdminMessagesPage() {
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
+  const [selectedFiles,setSelectedFiles]=useState<File[]>([]);
+  const [uploading,setUploading]=useState(false);
+  const fileInput=useRef<HTMLInputElement>(null);
   const [stickToBottom,setStickToBottom]=useState(true);
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
@@ -105,23 +108,32 @@ export default function AdminMessagesPage() {
     }
   };
 
+  const uploadAttachment=async(file:File)=>{
+    const signed=await api<{path:string;uploadUrl:string}>('/support/attachments/upload-url',{method:'POST',body:JSON.stringify({name:file.name,mimeType:file.type,sizeBytes:file.size})});
+    if(!signed.uploadUrl?.startsWith('https://')||!signed.path)throw new Error('Secure upload destination unavailable.');
+    const uploaded=await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type},body:file});
+    if(!uploaded.ok)throw new Error('Upload failed for '+file.name+'.');
+    return {path:signed.path,name:file.name,mime:file.type,size:file.size};
+  };
+
   const sendMessage = async (event: React.FormEvent) => {
     event.preventDefault();
     const body = draft.trim();
-    if (!selectedId || !body || sending) return;
-    setSending(true); setError('');
+    if (!selectedId || (!body&&!selectedFiles.length) || sending) return;
+    setSending(true);setUploading(!!selectedFiles.length);setError('');
     try {
+      const attachments=[];for(const file of selectedFiles)attachments.push(await uploadAttachment(file));
       const data = await api<{ message: Message }>('/support/conversations/' + encodeURIComponent(selectedId), {
-        method: 'POST', body: JSON.stringify({ body }),
+        method: 'POST', body: JSON.stringify({ body, attachments }),
       });
       setMessages(current => [...current, data.message]);
-      setDraft('');
+      setDraft('');setSelectedFiles([]);if(fileInput.current)fileInput.current.value='';
       await loadConversations(true);
       notify('Message sent to the student.');
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Unable to send message.';
       setError(message); notify(message, 'error');
-    } finally { setSending(false); }
+    } finally { setSending(false);setUploading(false); }
   };
 
   return <div className="min-w-0 space-y-4 sm:space-y-5">
@@ -162,15 +174,20 @@ export default function AdminMessagesPage() {
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
               <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
                 <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
-                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex items-center gap-1 text-[10px] underline ${message.author_role === 'staff' ? 'text-slate-200' : 'text-[#C62839]'}`}><Paperclip size={12}/>{file.file_name}</button>)}
+                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-current/20 p-2 text-left text-[10px] ${message.author_role === 'staff' ? 'text-slate-100' : 'text-[#C62839]'}`}>{file.mime_type.startsWith('image/')?<ImageIcon size={15}/>:<FileText size={15}/>}<span className="min-w-0 flex-1 truncate">{file.file_name}</span><span className="shrink-0 opacity-70">Open</span></button>)}
                 <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
               </div>
             </div>)}
             <div ref={threadEnd}/>
           </div>
-          <form onSubmit={sendMessage} className="flex items-end gap-2 border-t border-slate-100 p-3 sm:p-4">
-            <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={3000} placeholder="Write a reply to this student…" className="min-h-[44px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#111A43]" />
-            <button type="submit" disabled={!draft.trim() || sending || threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-4 text-xs font-bold text-white hover:bg-[#a51b2b] disabled:cursor-not-allowed disabled:opacity-50"><Send size={15}/>{sending ? 'Sending…' : 'Send'}</button>
+          <form onSubmit={sendMessage} className="shrink-0 space-y-2 border-t border-slate-100 bg-white p-3 sm:p-4">
+            {selectedFiles.length>0&&<div className="flex min-w-0 flex-wrap gap-2">{selectedFiles.map(file=><span key={file.name+'|'+file.size} className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-[#F7F8FC] p-2 text-[10px]"><Paperclip size={14}/><span className="min-w-0 max-w-[180px] truncate">{file.name}</span><button type="button" onClick={()=>setSelectedFiles(v=>v.filter(x=>x!==file))} className="shrink-0 text-rose-600">×</button></span>)}</div>}
+            <div className="flex min-w-0 items-end gap-2">
+              <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4" className="hidden" onChange={event=>{const incoming=Array.from(event.target.files||[]);setSelectedFiles(current=>[...current,...incoming.filter(file=>['image/jpeg','image/png','image/webp','application/pdf','video/mp4'].includes(file.type)&&file.size>0&&file.size<=20*1024*1024&&!current.some(x=>x.name===file.name&&x.size===file.size))].slice(0,10));event.target.value='';}}/>
+              <button type="button" onClick={()=>fileInput.current?.click()} disabled={sending||selectedFiles.length>=10} aria-label="Attach files" className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 px-3 text-[#111A43]"><Paperclip size={16}/></button>
+              <textarea value={draft} onChange={e=>setDraft(e.target.value)} rows={2} maxLength={3000} placeholder="Write a reply to this student…" className="min-h-[44px] min-w-0 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#111A43]"/>
+              <button type="submit" disabled={(!draft.trim()&&!selectedFiles.length)||sending||threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-3 sm:px-4 text-xs font-bold text-white disabled:opacity-50"><Send size={15}/>{uploading?'Uploading…':sending?'Sending…':'Send'}</button>
+            </div>
           </form>
         </>}
       </section>
