@@ -194,3 +194,31 @@ h1, h2, h3, h4, p {
 .app-network-progress { position: fixed; z-index: 10000; top: 0; left: 0; width: 100%; height: 2px; transform-origin: left; background: linear-gradient(90deg, #C62839 0%, #D5A75B 50%, #111A43 100%); animation: app-network-progress 1.15s ease-in-out infinite; }
 @keyframes app-network-progress { 0% { transform: scaleX(.08); opacity: .75; } 50% { transform: scaleX(.72); opacity: 1; } 100% { transform: scaleX(1); opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .app-network-progress { animation: none; } }
+
+
+/* Hero: animated convergence field and faceted image carousel */
+.upec-hero{isolation:isolate}
+.upec-hero-pattern{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:.5;background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.13) 1px,transparent 0);background-size:34px 34px;mask-image:linear-gradient(90deg,transparent 5%,#000 58%,#000)}
+.upec-hero-pattern span{position:absolute;left:72%;top:48%;width:min(58vw,720px);aspect-ratio:1;border:1px solid rgba(240,187,91,.2);border-radius:50%;transform:translate(-50%,-50%);animation:upec-ripple 12s ease-out infinite}
+.upec-hero-pattern span:nth-child(2){animation-delay:3s}.upec-hero-pattern span:nth-child(3){animation-delay:6s}.upec-hero-pattern span:nth-child(4){animation-delay:9s}
+@keyframes upec-ripple{0%{transform:translate(-50%,-50%) scale(.18);opacity:0}15%{opacity:.8}85%{opacity:.12}100%{transform:translate(-50%,-50%) scale(1.35);opacity:0}}
+.upec-hero-glow{position:absolute;width:34rem;height:34rem;border-radius:50%;filter:blur(90px);pointer-events:none;opacity:.18}
+.upec-hero-glow--one{right:3%;top:2%;background:#c62839}.upec-hero-glow--two{right:28%;bottom:-35%;background:#d5a75b;opacity:.12}
+.upec-hero-frame{position:relative;padding:12px;isolation:isolate;filter:drop-shadow(0 28px 55px rgba(0,0,0,.35))}
+.upec-hero-frame:before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,#f7d58d,#c62839 34%,#f8e7bc 55%,#7d8fca 76%,#d5a75b);clip-path:polygon(50% 0,94% 16%,100% 50%,84% 88%,50% 100%,16% 88%,0 50%,6% 16%);z-index:-1}
+.upec-hero-frame__inner{position:relative;overflow:hidden;aspect-ratio: .91;clip-path:polygon(50% 0,94% 16%,100% 50%,84% 88%,50% 100%,16% 88%,0 50%,6% 16%);background:#101d44}
+.upec-hero-frame__ornament{position:absolute;inset:7px;border:1px solid rgba(255,255,255,.55);clip-path:polygon(50% 0,94% 16%,100% 50%,84% 88%,50% 100%,16% 88%,0 50%,6% 16%);pointer-events:none;z-index:3}
+.upec-hero-slides,.upec-hero-slide{position:absolute;inset:0}
+.upec-hero-slide{margin:0;opacity:0;visibility:hidden;animation:upec-hero-cycle 24s infinite}
+.upec-hero-slide:nth-child(1){animation-delay:0s}.upec-hero-slide:nth-child(2){animation-delay:6s}.upec-hero-slide:nth-child(3){animation-delay:12s}.upec-hero-slide:nth-child(4){animation-delay:18s}
+.upec-hero-slide img{width:100%;height:100%;object-fit:cover;object-position:center;transform:scale(1.06);animation:upec-image-drift 6s ease-in-out infinite alternate}
+.upec-hero-slide:after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(180deg,transparent 0%,rgba(4,12,34,.2) 25%,rgba(4,12,34,.94) 100%)}
+.upec-hero-slide figcaption{position:absolute;z-index:2;left:9%;right:9%;bottom:12%;color:#fff}
+.upec-hero-slide figcaption h2{font-family:var(--font-serif);font-size:clamp(1.2rem,2.3vw,2rem);font-weight:800;line-height:1.12;margin-top:12px;text-shadow:0 2px 14px #0008}
+.upec-hero-slide figcaption p{font-size:clamp(.68rem,1vw,.85rem);line-height:1.5;color:#e2e8f0;margin-top:8px;max-width:28rem}
+.upec-hero-tag{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid rgba(255,255,255,.3);border-radius:999px;background:rgba(8,22,59,.32);backdrop-filter:blur(12px);font-size:9px;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+.tag-gold{color:#ffe0a0}.tag-crimson{color:#ffb5c0}.tag-blue{color:#b9d7ff}.tag-violet{color:#e0c6ff}
+@keyframes upec-hero-cycle{0%,3%{opacity:0;visibility:hidden}7%,21%{opacity:1;visibility:visible}25%,100%{opacity:0;visibility:hidden}}
+@keyframes upec-image-drift{from{transform:scale(1.04)}to{transform:scale(1.13)}}
+@media(max-width:1023px){.upec-hero-frame{max-width:460px;margin-inline:auto}.upec-hero-frame__inner{aspect-ratio:1.1}}
+@media(prefers-reduced-motion:reduce){.upec-hero-pattern span,.upec-hero-slide,.upec-hero-slide img{animation:none!important}.upec-hero-slide:first-child{opacity:1;visibility:visible}}
