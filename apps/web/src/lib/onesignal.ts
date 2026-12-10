@@ -19,10 +19,10 @@ async function loadOneSignal():Promise<OneSignalPush>{
  initialization=(async()=>{
   let sdk=window.OneSignal;
   if(!sdk){
-   await new Promise<void>((resolve,reject)=>{
+   sdk=await new Promise<OneSignalPush>((resolve,reject)=>{
     window.OneSignalDeferred=window.OneSignalDeferred||[];
     const timeout=window.setTimeout(()=>reject(new Error('OneSignal SDK could not be loaded.')),15000);
-    window.OneSignalDeferred.push(()=>{window.clearTimeout(timeout);resolve();});
+    window.OneSignalDeferred.push((loadedSdk)=>{window.clearTimeout(timeout);resolve(loadedSdk);});
     if(!document.querySelector('script[data-onesignal-sdk]')){
      const script=document.createElement('script');
      script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
@@ -31,7 +31,6 @@ async function loadOneSignal():Promise<OneSignalPush>{
      document.head.appendChild(script);
     }
    });
-   sdk=window.OneSignal;
   }
   if(!sdk)throw new Error('OneSignal SDK did not initialize.');
   await sdk.init({appId,serviceWorkerPath:'/OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'}});
