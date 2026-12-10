@@ -18,13 +18,18 @@ export default function AppInteractionShell({ children }: { children: React.Reac
     const trackedFetch: typeof window.fetch = (...args) => {
       activeRequests += 1;
       if (activeRequests === 1) showTimer = window.setTimeout(() => setNetworkBusy(true), 280);
-      return originalFetch(...args).finally(() => {
+      return originalFetch(...args).then(response => {
+        const requestUrl = typeof args[0] === 'string' ? args[0] : args[0] instanceof URL ? args[0].toString() : args[0].url;
+        if (response.status === 401 && requestUrl.includes('/api/staff/') && !requestUrl.includes('/api/staff/auth/login')) {
+          window.dispatchEvent(new Event('upec-admin-session-expired'));
+        }
         activeRequests = Math.max(0, activeRequests - 1);
         if (activeRequests === 0) {
           if (showTimer !== undefined) window.clearTimeout(showTimer);
           showTimer = undefined;
-          setNetworkBusy(false);
+            setNetworkBusy(false);
         }
+        return response;
       });
     };
     window.fetch = trackedFetch;
