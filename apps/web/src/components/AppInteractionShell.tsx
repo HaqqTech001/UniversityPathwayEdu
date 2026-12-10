@@ -109,15 +109,14 @@ export default function AppInteractionShell({ children }: { children: React.Reac
     }, 1800);
   };
 
-  const indicatorVisible = pull > 0 || refreshing;
-  const indicatorY = refreshing ? 16 : Math.max(-48, -48 + pull * 1.05);
+  const indicatorVisible = refreshing;
+  const indicatorY = refreshing ? 12 : -56;
 
   return (
     <div className="app-interaction-shell min-h-screen" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={resetGesture}>
       {networkBusy && <div className="app-network-progress" role="progressbar" aria-label="Loading page data"><span /></div>}
       <div className={'app-pull-indicator' + (indicatorVisible ? ' is-visible' : '') + (refreshing ? ' is-refreshing' : '')} role="status" aria-live="polite" style={{ transform: `translate(-50%, ${indicatorY}px)` }}>
         <span className={'app-pull-icon' + (refreshing || pull >= 66 ? ' is-spinning' : '')}><span /></span>
-        <span className="app-pull-copy">{refreshing ? 'Refreshing this page…' : pull >= 66 ? 'Release to refresh' : 'Pull down to refresh'}</span>
       </div>
       <div className="app-page-transition">{children}</div>
     </div>
