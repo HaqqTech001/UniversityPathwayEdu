@@ -51,7 +51,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
 
   const onTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     const origin = event.target as HTMLElement;
-    if (origin.closest('video,audio,button,a,input,textarea,select,[role="slider"],[data-no-pull-refresh],[contenteditable="true"]')) {
+    if (origin.closest('video,audio,button,a,input,textarea,select,[role="slider"],[role="dialog"],[aria-modal="true"],dialog,[data-no-pull-refresh],[contenteditable="true"]')) {
       resetGesture();
       return;
     }
