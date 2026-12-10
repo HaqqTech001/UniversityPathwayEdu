@@ -40,6 +40,12 @@ export default function DocumentsTabView({
   currentUser,
   onNavigateTab,
 }: DocumentsTabViewProps) {
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRefreshRevision(value => value + 1);
+    window.addEventListener('upec-app-pull-refresh', refresh);
+    return () => window.removeEventListener('upec-app-pull-refresh', refresh);
+  }, []);
   const [activeFilterTab, setActiveFilterTab] = useState<'required' | 'uploaded' | 'all'>('required');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedKind, setSelectedKind] = useState('academic_result');
@@ -139,7 +145,7 @@ export default function DocumentsTabView({
         }
       })
       .catch(() => {});
-  }, [applicationId]);
+  }, [applicationId, refreshRevision]);
 
   const handleFileSelect = (f?: File) => {
     if (!f) return;
