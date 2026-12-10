@@ -108,7 +108,7 @@ export async function processPushOutbox(){
      include_aliases:{external_id:[item.recipient_account_id]},
      headings:{en:item.title},
      contents:{en:item.body},
-     ...(item.url?{url:item.url}:{}),
+     ...(item.url?{url:new URL(item.url,process.env.PUBLIC_WEB_URL||'https://example.invalid').toString()}:{}),
      data:item.data||{}
     }),
     signal:AbortSignal.timeout(15000)
