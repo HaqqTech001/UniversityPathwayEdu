@@ -193,9 +193,15 @@ export default function AdminFinancePage() {
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-5">
-      {activeTab==='Overview'&&<div className="min-w-0">
+      {activeTab==='Overview'?<div className="min-w-0">
         <h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Finance &amp; Payments</h1>
         <p className="mt-1 text-xs text-slate-500 sm:text-sm">Manage institutional fees, invoices and verified payments.</p>
+      </div>:<div className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <button type="button" onClick={()=>setActiveTab('Overview')} aria-label="Back to Finance overview" title="Back to Finance overview" className="mt-0.5 shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-[#111A43] hover:bg-slate-50"><ChevronLeft size={18}/></button>
+          <div className="min-w-0"><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">{activeTab}</h1>
+          <p className="mt-1 text-xs text-slate-500">{activeTab==='Bank Accounts'?'Manage verified institutional bank transfer destinations.':activeTab==='Fee Catalogue'?'Configure effective-dated programme fees.':activeTab==='Monthly Invoices'?'Issue and manage monthly lesson invoices and verified payments.':activeTab==='Registration Invoices'?'Create and manage registration invoices for approved applications.':activeTab==='Receipt Review'?'Review submitted payment evidence before independently verifying transfers.':activeTab==='Transactions'?'Review recorded payments and export ledger records.':'Review finance performance and programme fee reports.'}</p></div>
+        </div>
       </div>}
       {(activeTab==='Overview'||activeTab==='Reports')&&summaryError&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{summaryError}</p>}
       
