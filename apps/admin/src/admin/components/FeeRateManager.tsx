@@ -56,6 +56,9 @@ export default function FeeRateManager(){
     </form>
     {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
     {notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
-    {loading?<p className="text-sm">Loading rates…</p>:rates.length===0?<p className="text-sm text-slate-500">No configured rates found.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b"><th className="p-2">Programme</th><th className="p-2">Amount</th><th className="p-2">Effective month</th></tr></thead><tbody>{rates.map(rate=><tr key={rate.id} className="border-b"><td className="p-2 font-bold">{rate.programme_code}</td><td className="p-2">{currency(type==='monthly'?rate.monthly_amount_ngn??0:rate.amount_ngn??0)}</td><td className="p-2">{rate.effective_month}</td></tr>)}</tbody></table></div>}
+    {loading?<p className="text-sm">Loading rates…</p>:rates.length===0?<p className="text-sm text-slate-500">No configured rates found.</p>:<>
+      <div className="grid gap-2 sm:hidden">{rates.map(rate=><article key={rate.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div><p className="text-sm font-bold text-[#111A43]">{rate.programme_code}</p><p className="mt-1 text-[11px] text-slate-500">Effective {rate.effective_month}</p></div><p className="text-right text-sm font-extrabold tabular-nums text-[#111A43]">{currency(type==='monthly'?rate.monthly_amount_ngn??0:rate.amount_ngn??0)}</p></article>)}</div>
+      <div className="hidden overflow-x-auto sm:block"><table className="w-full text-left text-xs"><thead><tr className="border-b"><th className="p-2">Programme</th><th className="p-2">Amount</th><th className="p-2">Effective month</th></tr></thead><tbody>{rates.map(rate=><tr key={rate.id} className="border-b"><td className="p-2 font-bold">{rate.programme_code}</td><td className="p-2">{currency(type==='monthly'?rate.monthly_amount_ngn??0:rate.amount_ngn??0)}</td><td className="p-2">{rate.effective_month}</td></tr>)}</tbody></table></div>
+    </>}
   </section>;
 }
