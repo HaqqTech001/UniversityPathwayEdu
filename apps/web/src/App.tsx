@@ -83,7 +83,7 @@ export default function App() {
     if (destination === '/student/register') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="register" onNavigate={navigate} />;
     if (destination === '/student/forgot-password') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="forgot-password" onNavigate={navigate} />;
     if (destination === '/student/reset-password') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="reset-password" onNavigate={navigate} />;
-    return <StudentPortalPage onNavigate={navigate} />;
+    return <StudentPortalPage key={currentPath + '-' + refreshVersion} onNavigate={navigate} />;
   }
 
   // ROUTING WITH THREE COMPLETELY DISTINCT LAYOUT SYSTEMS (Directive 1)
