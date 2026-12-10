@@ -824,17 +824,24 @@ router.patch('/notices/:id/status',grant('super_admin','admin'),wrap(async(req,r
  let pushQueued=0,pushWarning=null;
  if(status==='published'){
   try{
-   const accounts=await db.from('local_accounts').select('id').not('verified_at','is',null).limit(1000);
-   if(accounts.error)throw accounts.error;
-   let recipients=accounts.data||[];
+   const staffIds=new Set();
    if(data.audience==='students'){
-    const staff=await db.from('local_staff_members').select('account_id').limit(1000);
-    if(staff.error)throw staff.error;
-    const staffIds=new Set((staff.data||[]).map(row=>row.account_id));
-    recipients=recipients.filter(account=>!staffIds.has(account.id));
+    for(let offset=0;;offset+=500){
+     const staff=await db.from('local_staff_members').select('account_id').range(offset,offset+499);
+     if(staff.error)throw staff.error;
+     for(const row of staff.data||[])staffIds.add(row.account_id);
+     if((staff.data||[]).length<500)break;
+    }
    }
-   for(const account of recipients){
-    if(await queuePush({key:'notice:'+data.id+':'+account.id,to:account.id,title:data.title,body:data.body,url:'/student/portal#notices',data:{type:'notice',noticeId:data.id}}))pushQueued++;
+   for(let offset=0;;offset+=500){
+    const accounts=await db.from('local_accounts').select('id').not('verified_at','is',null).order('id').range(offset,offset+499);
+    if(accounts.error)throw accounts.error;
+    const recipients=(accounts.data||[]).filter(account=>!staffIds.has(account.id));
+    for(const account of recipients){
+     await queuePush({key:'notice:'+data.id+':'+account.id,to:account.id,title:data.title,body:data.body,url:'/student/portal#notices',data:{type:'notice',noticeId:data.id}});
+     pushQueued++;
+    }
+    if((accounts.data||[]).length<500)break;
    }
   }catch(pushError){pushWarning='The notice was published, but some browser push alerts could not be queued.';console.error('Notice push queue failed:',pushError);}
  }
