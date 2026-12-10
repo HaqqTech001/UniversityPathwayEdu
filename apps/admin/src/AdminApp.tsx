@@ -55,9 +55,9 @@ export default function AdminApp() {
   // Apply one authentication boundary to every admin module, including pages
   // that call fetch directly instead of going through staffRequest.
   useEffect(() => {
-    const nativeFetch = window.fetch.bind(window);
+    const nativeFetch = window.fetch;
     const guardedFetch: typeof window.fetch = async (input, init) => {
-      const response = await nativeFetch(input, init);
+      const response = await nativeFetch.call(window, input, init);
       const requestUrl = typeof input === 'string'
         ? input
         : input instanceof URL
@@ -103,7 +103,7 @@ export default function AdminApp() {
   if (checking) {
     return (
       <main className="min-h-screen grid place-items-center bg-[#F7F8FC] text-[#111A43]">
-        <p>Verifying staff access…</p>
+        <div className="flex flex-col items-center gap-4" role="status" aria-live="polite"><span className="h-10 w-10 animate-spin rounded-full border-[3px] border-[#111A43]/15 border-t-[#C62839]"/><div className="text-center"><p className="text-sm font-extrabold tracking-wide">UNIVERSITY PATHWAY</p><p className="mt-1 text-xs text-slate-500">Verifying secure staff access…</p></div></div>
       </main>
     );
   }
