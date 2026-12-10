@@ -20,6 +20,7 @@ export default function RegistrationInvoiceManager(){
   const [reload,setReload]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false);
+  useEffect(()=>{const refresh=()=>setReload(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);
     (async()=>{try{const data=await json(await fetch(base+'/registration-invoices?limit=100&offset=0',{headers:headers(),signal:controller.signal}));if(!controller.signal.aborted){setInvoices(data.invoices||[]);setHasMore(Boolean(data.hasMore));}}
