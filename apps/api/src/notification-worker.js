@@ -75,6 +75,7 @@ export async function queueExamReminders(){
    if(!account.email)continue;
    const queuedSuccessfully=await queueEmail({key:'exam:'+exam.id+':'+exam.opens_at+':'+account.id,to:account.email,subject:'Examination reminder — '+exam.title+' | University Pathway Educational Consult',text:'Your assigned assessment '+exam.title+' opens on '+new Date(exam.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Sign in to the student portal for details.'});
    if(queuedSuccessfully)queued++;
+   await queuePush({key:'exam-push:'+exam.id+':'+exam.opens_at+':'+account.id,to:account.id,title:'Upcoming assessment: '+exam.title,body:'Your assessment opens '+new Date(exam.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Open your student portal for details.',url:'/student/portal#cbt',data:{type:'examination',assessmentId:exam.id}});
   }
  }
  return {queued};
