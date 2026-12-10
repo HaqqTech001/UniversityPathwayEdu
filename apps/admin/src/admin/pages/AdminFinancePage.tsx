@@ -220,44 +220,44 @@ export default function AdminFinancePage() {
             <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly invoices</p>
           </div>
         </article>
-        <article className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-3">
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><Receipt size={17}/></div>
           <div className="min-w-0 w-full">
-            <p className="break-all text-[clamp(0.55rem,2.15vw,0.9rem)] font-extrabold leading-tight tabular-nums text-[#111A43] sm:text-base">{summary?.registration?money(summary.registration.billedNgn):'N/A'}</p>
-            <p className="mt-1 min-h-[2.1em] break-words text-[9px] font-bold leading-tight text-slate-700 sm:text-xs">Registration Fees Billed</p>
-            <p className="mt-1 hidden break-words text-[10px] font-medium leading-tight text-slate-500 min-[420px]:block">Registration invoices</p>
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?.registration?money(summary.registration.billedNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Registration Fees Billed</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Registration invoices</p>
           </div>
         </article>
-        <article className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-3">
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white sm:h-9 sm:w-9 sm:rounded-xl"><DollarSign size={17}/></div>
           <div className="min-w-0 w-full">
-            <p className="break-all text-[clamp(0.55rem,2.15vw,0.9rem)] font-extrabold leading-tight tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.paidNgn):'N/A'}</p>
-            <p className="mt-1 min-h-[2.1em] break-words text-[9px] font-bold leading-tight text-slate-700 sm:text-xs">Monthly Fees Received</p>
-            <p className="mt-1 hidden break-words text-[10px] font-medium leading-tight text-slate-500 min-[420px]:block">Recorded monthly payments</p>
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.paidNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Fees Received</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Recorded monthly payments</p>
           </div>
         </article>
-        <article className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-3">
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><Calendar size={17}/></div>
           <div className="min-w-0 w-full">
-            <p className="break-all text-[clamp(0.55rem,2.15vw,0.9rem)] font-extrabold leading-tight tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.outstandingNgn):'N/A'}</p>
-            <p className="mt-1 min-h-[2.1em] break-words text-[9px] font-bold leading-tight text-slate-700 sm:text-xs">Monthly Fees Outstanding</p>
-            <p className="mt-1 hidden break-words text-[10px] font-medium leading-tight text-slate-500 min-[420px]:block">Monthly invoice balances</p>
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.outstandingNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Fees Outstanding</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly invoice balances</p>
           </div>
         </article>
-        <article className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-3">
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><FileText size={17}/></div>
           <div className="min-w-0 w-full">
-            <p className="break-all text-[clamp(0.55rem,2.15vw,0.9rem)] font-extrabold leading-tight tabular-nums text-[#111A43] sm:text-base">{summary?summary.unpaid+summary.partial:'N/A'}</p>
-            <p className="mt-1 min-h-[2.1em] break-words text-[9px] font-bold leading-tight text-slate-700 sm:text-xs">Unpaid / Partial Invoices</p>
-            <p className="mt-1 hidden break-words text-[10px] font-medium leading-tight text-slate-500 min-[420px]:block">Monthly invoice statuses</p>
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?summary.unpaid+summary.partial:'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Unpaid / Partial Invoices</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly invoice statuses</p>
           </div>
         </article>
-        <article className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-3">
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><TrendingUp size={17}/></div>
           <div className="min-w-0 w-full">
-            <p className="break-all text-[clamp(0.55rem,2.15vw,0.9rem)] font-extrabold leading-tight tabular-nums text-[#111A43] sm:text-base">{summary?summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'N/A':'N/A'}</p>
-            <p className="mt-1 min-h-[2.1em] break-words text-[9px] font-bold leading-tight text-slate-700 sm:text-xs">Monthly Collection Rate</p>
-            <p className="mt-1 hidden break-words text-[10px] font-medium leading-tight text-slate-500 min-[420px]:block">Monthly billed vs paid</p>
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'N/A':'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Collection Rate</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly billed vs paid</p>
           </div>
         </article>
       </div>}      {activeTab==='Reports'&&<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
