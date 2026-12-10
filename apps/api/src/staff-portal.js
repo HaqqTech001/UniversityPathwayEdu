@@ -278,6 +278,21 @@ router.get('/students/:id',permit('applications.read'),wrap(async(req,res)=>{
  if(reviews.error)throw reviews.error;
  res.json({student:account.data,biodata:biodata.data,applications:applications.data||[],reviews:reviews.data||[]});
 }));
+router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,res)=>{
+ const countRows=async(table,status)=>db.from(table).select('id',{count:'exact',head:true}).eq('status',status);
+ const [emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed]=await Promise.all([
+  countRows('upec_email_outbox','pending'),countRows('upec_email_outbox','sent'),countRows('upec_email_outbox','failed'),
+  countRows('upec_push_outbox','pending'),countRows('upec_push_outbox','sent'),countRows('upec_push_outbox','failed')
+ ]);
+ const results=[emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed];
+ const unavailable=results.some(item=>item.error);
+ res.json({
+  configured:{email:Boolean(process.env.MAIL_FROM&&process.env.MAIL_PROVIDER),browserPush:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY)},
+  storageAvailable:!unavailable,
+  email:unavailable?null:{pending:emailPending.count||0,sent:emailSent.count||0,failed:emailFailed.count||0},
+  browserPush:unavailable?null:{pending:pushPending.count||0,sent:pushSent.count||0,failed:pushFailed.count||0}
+ });
+}));
 router.get('/activity',permit('applications.read'),wrap(async(req,res)=>{
  const limit=Math.min(100,Math.max(1,Number.parseInt(String(req.query.limit||'50'),10)||50));
  const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
