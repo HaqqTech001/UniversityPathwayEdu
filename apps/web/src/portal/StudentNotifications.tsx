@@ -3,7 +3,8 @@ import {
   Bell, Check, CheckCheck, Clock3, CreditCard, FileText, GraduationCap,
   Inbox, RefreshCw, Search, Sparkles, CalendarDays, CircleDot
 } from 'lucide-react';
-import {getStudentToken} from '../context/AuthContext';
+import {getStudentToken,useAuth} from '../context/AuthContext';
+import {browserPushStatus,enableBrowserPush,isBrowserPushConfigured} from '../lib/onesignal';
 import {upecAuthApi} from '../lib/upecAuthApi';
 
 type Item={key:string;title:string;body:string;createdAt:string;type:string;read:boolean};
@@ -41,6 +42,10 @@ function dateLabel(value:string){
 }
 
 export default function StudentNotifications(){
+  const {currentUser}=useAuth();
+  const [pushEnabled,setPushEnabled]=useState(false);
+  const [pushBusy,setPushBusy]=useState(false);
+  const [pushMessage,setPushMessage]=useState('');
   const [items,setItems]=useState<Item[]>([]);
   const [busy,setBusy]=useState(true);
   const [refreshing,setRefreshing]=useState(false);
@@ -63,6 +68,8 @@ export default function StudentNotifications(){
   };
 
   useEffect(()=>{void refresh();},[]);
+  useEffect(()=>{if(!currentUser?.id||!isBrowserPushConfigured())return;let active=true;void browserPushStatus().then(status=>{if(active)setPushEnabled(status.enabled);}).catch(error=>{if(active)setPushMessage(error instanceof Error?error.message:'Browser alerts are unavailable.');});return()=>{active=false;};},[currentUser?.id]);
+  const enablePush=async()=>{if(!currentUser?.id||pushBusy)return;setPushBusy(true);setPushMessage('');try{const result=await enableBrowserPush(currentUser.id);setPushEnabled(result.enabled);setPushMessage(result.enabled?'Browser alerts are enabled on this device.':'Please allow browser notifications to continue.');}catch(error){setPushMessage(error instanceof Error?error.message:'Unable to enable browser alerts.');}finally{setPushBusy(false);}};
 
   const unread=items.filter(item=>!item.read).length;
   const visible=useMemo(()=>{
@@ -130,6 +137,14 @@ export default function StudentNotifications(){
           </div>
         </div>
       </div>
+    </div>
+
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#111a43]/5 text-[#111a43]"><Bell size={19}/></div>
+        <div><p className="text-sm font-bold text-[#111a43]">Browser notifications</p><p className="mt-1 text-xs leading-5 text-slate-500">{!isBrowserPushConfigured()?'Browser push is not configured by the institution yet.':pushEnabled?'This device is set to receive important updates.':'Enable alerts on this device to hear about important updates even when the portal is closed.'}</p>{pushMessage&&<p role="status" className="mt-1 text-xs text-slate-600">{pushMessage}</p>}</div>
+      </div>
+      {isBrowserPushConfigured()&&<button type="button" onClick={()=>void enablePush()} disabled={pushBusy||pushEnabled||!currentUser?.id} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111a43] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#202d62] disabled:cursor-not-allowed disabled:opacity-50">{pushBusy?'Enabling…':pushEnabled?'Alerts enabled':'Enable browser alerts'}</button>}
     </div>
 
     <div className="grid gap-3 sm:grid-cols-3">
