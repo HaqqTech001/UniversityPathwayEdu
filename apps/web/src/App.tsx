@@ -107,7 +107,7 @@ export default function App() {
     return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="otp-verify" onNavigate={navigate} />;
   }
   if (currentPath === '/auth') {
-    return <AuthPage initialMode="signin" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
   }
 
   // System C: StudentPortalLayout for authenticated student workspace
