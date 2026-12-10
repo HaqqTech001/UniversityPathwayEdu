@@ -37,6 +37,12 @@ export default function NoticeBoardTabView({
   currentUser,
   onNavigateTab,
 }: NoticeBoardTabViewProps) {
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRefreshRevision(value => value + 1);
+    window.addEventListener('upec-app-pull-refresh', refresh);
+    return () => window.removeEventListener('upec-app-pull-refresh', refresh);
+  }, [refreshRevision]);
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNotice, setSelectedNotice] = useState<NoticeItem | null>(null);
