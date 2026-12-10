@@ -937,7 +937,7 @@ export default function AdminAcademicPage() {
           )}
 
           {/* Records Table and Detail Drawer */}
-          <div className="flex min-w-0 min-h-0 flex-col items-stretch gap-3 lg:h-[min(68dvh,760px)] lg:min-h-[420px] lg:flex-row lg:items-stretch lg:gap-4">
+          <div className="flex min-w-0 min-h-[320px] h-[min(68dvh,760px)] flex-col items-stretch gap-3 lg:min-h-[420px] lg:flex-row lg:items-stretch lg:gap-4">
             <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
               <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain md:block">
                 <table className="w-full min-w-[650px] text-xs">
