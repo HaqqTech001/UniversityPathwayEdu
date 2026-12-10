@@ -68,11 +68,11 @@ export default function AdminNotificationsPage() {
       </div>
       {error && <p role="alert" className="m-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{error}</p>}
       {loading ? <p className="p-8 text-center text-xs text-slate-500">Loading live activity…</p> : filtered.length === 0 ? <div className="p-10 text-center"><Activity size={28} className="mx-auto text-slate-300"/><p className="mt-2 text-sm font-bold text-[#111A43]">No activity found</p><p className="mt-1 text-xs text-slate-500">New application submissions and review updates will appear here.</p></div> :
-        <div className="divide-y divide-slate-100">{filtered.map(item => <article key={item.id} className="flex gap-3 p-4">
+        <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain">{filtered.map(item => <article key={item.id} className="flex gap-3 p-4">
           <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : item.status === 'rejected' || item.status === 'action_required' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-[#111A43]'}`}>{statusIcon(item.status)}</span>
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xs font-bold text-[#111A43]">{item.title}</h2><time className="text-[10px] text-slate-400">{formatDate(item.created_at)}</time></div><p className="mt-1 break-words text-xs text-slate-600">{item.body}</p>{item.reference_number && <p className="mt-1 font-mono text-[10px] text-slate-400">{item.reference_number}</p>}</div>
         </article>)}</div>}
-      {hasMore && <div className="border-t border-slate-100 p-3 text-center"><button type="button" onClick={() => void loadMore()} disabled={loadingMore} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{loadingMore ? 'Loading…' : 'Load more activity'}</button></div>}
+      {hasMore && <div className="shrink-0 border-t border-slate-100 p-3 text-center"><button type="button" onClick={() => void loadMore()} disabled={loadingMore} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{loadingMore ? 'Loading…' : 'Load more activity'}</button></div>}
     </section>
   </div>;
 }
