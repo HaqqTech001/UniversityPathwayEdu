@@ -19,6 +19,7 @@ export default function FeeRateManager(){
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [reload,setReload]=useState(0);
+  useEffect(()=>{const refresh=()=>setReload(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);setRates([]);setError('');
