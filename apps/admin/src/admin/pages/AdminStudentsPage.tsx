@@ -571,7 +571,7 @@ export default function AdminStudentsPage() {
             </div>)}
             {!apiLoading&&visibleStudents.length===0&&<p className="p-6 text-center text-sm text-slate-500">No matching student records.</p>}
           </div>
-          <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain md:block">
+          <div className="hidden min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain md:block">
             <table className="w-full min-w-[800px] text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
