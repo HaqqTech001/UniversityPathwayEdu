@@ -941,8 +941,7 @@ export default function AdminAcademicPage() {
             <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
               <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain md:block">
                 <table className="w-full min-w-[650px] text-xs">
-                  <thead>
-                    <tr className="bg-[#F7F8FC] border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
+                  <thead className="sticky top-0 z-10 bg-[#F7F8FC] shadow-[0_1px_0_#e2e8f0]"><tr className="bg-[#F7F8FC] border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
                       <th className="p-3.5 text-left w-12">#</th>
                       <th className="p-3.5 text-left">Record Name / Title</th>
                       <th className="p-3.5 text-left">Code / Identifier</th>
