@@ -74,7 +74,7 @@ router.get('/members',permit('staff.manage'),wrap(async(req,res)=>{
 router.post('/members',permit('staff.manage'),wrap(async(req,res)=>{
  const email=normalize(req.body?.email),role=String(req.body?.role||'teacher');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!staffRoles.includes(role))return res.status(400).json({error:'Enter a valid existing account email and staff role.'});
- if(role==='super_admin'&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can appoint another Super Admin.'});
+ if(['super_admin','admin'].includes(role)&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can appoint an Administrator or Super Admin.'});
  const {data:account,error:accountError}=await db.from('local_accounts').select('id,email,full_name,verified_at').eq('email',email).maybeSingle();
  if(accountError)throw accountError;
  if(!account)return res.status(404).json({error:'No registered account exists for this email. The person must create an account first.'});
@@ -98,7 +98,7 @@ router.patch('/members/:id',permit('staff.manage'),wrap(async(req,res)=>{
  const body=req.body||{},updates={},actions=[];
  if(Object.hasOwn(body,'role')){
   if(!staffRoles.includes(body.role))return res.status(400).json({error:'Select a valid staff role.'});
-  if(body.role==='super_admin'&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can appoint another Super Admin.'});
+  if(['super_admin','admin'].includes(body.role)&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can appoint an Administrator or Super Admin.'});
   if(target.role==='super_admin'&&body.role!=='super_admin')return res.status(403).json({error:'A Super Admin role can only be changed by another Super Admin.'});
   if(body.role!==target.role){updates.role=body.role;actions.push(['role_changed',{from:target.role,to:body.role}]);}
  }
