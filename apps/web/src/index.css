@@ -244,3 +244,13 @@ h1, h2, h3, h4, p {
 @media(max-width:1023px){.upec-hero-frame{max-width:min(100%,500px)}.upec-hero-frame__inner{aspect-ratio:1/1;min-height:0}}
 @media(max-width:480px){.upec-hero-frame{padding:8px;max-width:440px}.upec-hero-frame__inner{aspect-ratio:1/1}.upec-hero-slide figcaption{left:12%;right:12%;bottom:15%}.upec-hero-slide figcaption h2{font-size:clamp(1rem,4.5vw,1.25rem);margin-top:8px}.upec-hero-slide figcaption p{font-size:.68rem;line-height:1.4;margin-top:6px}.upec-hero-tag{font-size:7px;letter-spacing:.07em;padding:5px 8px}.upec-hero-controls{bottom:5%;gap:7px;padding:6px 9px}}
 @media(prefers-reduced-motion:reduce){.upec-hero-slide,.upec-hero-slide img{transition:none!important;transform:none!important}.upec-hero-slide:not(.is-active){display:none}}
+
+
+/* Pull-to-refresh feedback is a compact loader, never a floating text card. */
+.app-pull-indicator{top:12px;left:50%;width:42px;min-width:42px;height:42px;min-height:42px;padding:0;display:flex;align-items:center;justify-content:center;gap:0;border:1px solid rgba(17,26,67,.12);border-radius:50%;background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(17,26,67,.16);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,visibility .18s ease,transform .18s ease}
+.app-pull-indicator.is-visible{opacity:1;visibility:visible}
+.app-pull-icon{display:block;width:19px;height:19px;border:2px solid rgba(17,26,67,.16);border-top-color:#c62839;border-right-color:#d5a75b;border-radius:50%}
+.app-pull-icon.is-spinning{animation:app-spin 700ms linear infinite}
+.app-pull-icon>span{display:none}
+.app-pull-indicator.is-refreshing{opacity:1;visibility:visible}
+@media(prefers-reduced-motion:reduce){.app-pull-icon.is-spinning{animation-duration:1800ms}}
