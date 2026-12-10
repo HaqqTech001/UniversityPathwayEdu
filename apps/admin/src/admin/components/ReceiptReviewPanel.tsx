@@ -16,6 +16,7 @@ export default function ReceiptReviewPanel(){
   const [message,setMessage]=useState('');
   const [saving,setSaving]=useState<string|null>(null);
   const [refresh,setRefresh]=useState(0);
+  useEffect(()=>{const refreshPanel=()=>setRefresh(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refreshPanel);return()=>window.removeEventListener('upec-admin-refresh-active-module',refreshPanel);},[]);
   const [hasMore,setHasMore]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false);
   const [previewFile,setPreviewFile]=useState<{url:string;mime:string;id:string}|null>(null);
@@ -66,7 +67,7 @@ export default function ReceiptReviewPanel(){
     <div className="flex flex-wrap items-center gap-3">
       <label className="text-xs font-semibold">Receipt type <select value={kind} onChange={e=>setKind(e.target.value as Kind)} className="ml-2 rounded-lg border p-2"><option value="application">Application</option><option value="monthly">Monthly lessons</option></select></label>
       <label className="text-xs font-semibold">Status <select value={status} onChange={e=>setStatus(e.target.value)} className="ml-2 rounded-lg border p-2"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select></label>
-      <button type="button" onClick={()=>setRefresh(n=>n+1)} disabled={loading} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">Refresh</button>
+
     </div>
     {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
     {message&&<p role="status" className="text-sm text-emerald-700">{message}</p>}
