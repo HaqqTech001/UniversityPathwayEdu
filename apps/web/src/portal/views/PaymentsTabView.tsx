@@ -53,10 +53,8 @@ export default function PaymentsTabView({
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
   const [copiedAccount, setCopiedAccount] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [evidencePreview, setEvidencePreview] = useState('');
-  const refreshFinance = () => { if(refreshing)return; setRefreshing(true); setRefreshKey(v => v + 1); setReceiptReload(v => v + 1); };
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
   const [bankError,setBankError]=useState('');
   useEffect(()=>{
@@ -75,6 +73,7 @@ export default function PaymentsTabView({
   const [receiptError,setReceiptError]=useState('');
   const [receiptLoading,setReceiptLoading]=useState(true);
   const [receiptReload,setReceiptReload]=useState(0);
+  useEffect(()=>{const refresh=()=>{setRefreshKey(value=>value+1);setReceiptReload(value=>value+1);};window.addEventListener('upec-app-pull-refresh',refresh);return()=>window.removeEventListener('upec-app-pull-refresh',refresh);},[]);
   useEffect(()=>{
     const token=getStudentToken();
     if(!token){setReceiptLoading(false);setReceiptError('Sign in to see your receipts.');return;}
@@ -104,7 +103,7 @@ export default function PaymentsTabView({
     })).then(([registration,monthly])=>{
       const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))];
       if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});setFeeSummaryError('');}
-    }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');}).finally(()=>{if(!controller.signal.aborted)setRefreshing(false);});
+    }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');});
     return ()=>controller.abort();
   },[refreshKey]);
   const formatNaira=(amount:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(amount);
@@ -262,7 +261,7 @@ export default function PaymentsTabView({
             <button type="submit" disabled={evidenceUploading||!evidenceFile} className="rounded-xl bg-[#C62839] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{evidenceUploading?'Uploading receipt…':'Submit receipt for review'}</button>
             {evidenceError&&<p role="alert" className="text-xs text-red-700">{evidenceError}</p>}
           </form>
-          <div className="mt-6 border-t border-slate-100 pt-5"><div className="flex items-center justify-between gap-3"><h4 className="text-xs font-extrabold text-[#111A43]">Submitted receipts</h4><button type="button" disabled={receiptLoading} onClick={()=>setReceiptReload(v=>v+1)} className="text-xs font-bold text-[#C62839]">Refresh statuses</button></div>
+          <div className="mt-6 border-t border-slate-100 pt-5"><div className="flex items-center justify-between gap-3"><h4 className="text-xs font-extrabold text-[#111A43]">Submitted receipts</h4></div>
             {receiptLoading?<p className="mt-3 text-xs text-slate-500">Loading receipts…</p>:receiptError?<p role="alert" className="mt-3 text-xs text-red-700">{receiptError}</p>:receiptRecords.length===0?<p className="mt-3 text-xs text-slate-500">No application receipts submitted yet.</p>:<ul className="mt-3 divide-y divide-slate-100">{receiptRecords.map(receipt=><li key={receipt.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"><span className="min-w-0"><strong className="block break-all font-mono text-[#111A43]">{receipt.id}</strong><time className="mt-1 block text-slate-500">{new Date(receipt.created_at).toLocaleString('en-NG')}</time></span><span className="rounded-full bg-amber-50 px-3 py-1 font-bold capitalize text-amber-800">{receipt.review_status.replace(/_/g,' ')}</span></li>)}</ul>}
           </div>
         </div>}
