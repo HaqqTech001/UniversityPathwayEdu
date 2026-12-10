@@ -1,6 +1,6 @@
 import {staffBachsPayments} from './bachs-payments.js';
 import {studentLessonFeeChangeEmail,lessonFeeChangeEmail} from './fee-email-templates.js';
-import {queueEmail} from './notification-worker.js';
+import {queueEmail,queuePush} from './notification-worker.js';
 import academicRoutes from './academic-routes.js';
 import guardianCbtRoutes from './guardian-cbt-routes.js';
 import {Router} from 'express';
@@ -334,6 +334,7 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
     if(reviewEvent.error)throw reviewEvent.error;
     if(!reviewEvent.data?.id)throw Error('Could not resolve review event for email notification');
     await queueEmail({key:'review:'+reviewEvent.data.id,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
+    await queuePush({key:'application-review:'+reviewEvent.data.id,to:application.data.account_id,title:'Application '+plainStatus,body:'Your application ('+application.data.reference_number+') has been updated. Sign in to review the latest status and next steps.',url:'/student/portal#applications',data:{type:'application',reference:application.data.reference_number}});
    }
   }
  }catch(mailError){console.error('Application status notification email failed:',mailError);}
