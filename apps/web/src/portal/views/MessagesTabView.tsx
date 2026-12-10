@@ -8,7 +8,6 @@ import {
   Search,
   User,
   ShieldCheck,
-  RefreshCw,
   MoreVertical,
   HelpCircle,
 } from 'lucide-react';
