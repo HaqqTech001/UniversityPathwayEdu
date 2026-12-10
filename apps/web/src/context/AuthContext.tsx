@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { upecAuthApi } from '../lib/upecAuthApi';
+import {linkBrowserPushIdentity} from '../lib/onesignal';
 const TOKEN_KEY='upec_student_token';
 export const getStudentToken=()=>sessionStorage.getItem(TOKEN_KEY);
 
@@ -110,6 +111,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const refresh=async()=>{const token=getStudentToken();if(!token){setCurrentUser(null);return;}try{setCurrentUser(fromDashboard(await upecAuthApi.dashboard(token)));}catch{sessionStorage.removeItem(TOKEN_KEY);localStorage.removeItem(TOKEN_KEY);setCurrentUser(null);}};
   useEffect(()=>{void refresh().finally(()=>setReady(true));},[]);
+  useEffect(()=>{if(ready&&currentUser?.id)void linkBrowserPushIdentity(currentUser.id).catch(error=>console.warn('Browser push identity link unavailable:',error));},[ready,currentUser?.id]);
   const login=async(identifier:string,pass:string)=>{
     try{
       // Purge prior user session and storage to prevent any cross-account data lingering
