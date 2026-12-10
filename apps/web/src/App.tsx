@@ -17,6 +17,7 @@ import StudentCodeOfConduct from './components/StudentCodeOfConduct';
 import ApplyPage from './pages/ApplyPage';
 import StudentPortalPage from './pages/StudentPortalPage';
 import AuthPage from './pages/AuthPage';
+import GalleryPage from './pages/GalleryPage';
 
 export default function App() {
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -154,6 +155,9 @@ export default function App() {
 
       case '/news':
         return <BlogPage onNavigate={navigate} initialSection="news" />;
+
+      case '/gallery':
+        return <GalleryPage />;
 
       case '/code-of-conduct':
         return <StudentCodeOfConduct />;
