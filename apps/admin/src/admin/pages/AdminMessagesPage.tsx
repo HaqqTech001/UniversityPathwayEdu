@@ -207,7 +207,28 @@ export default function AdminMessagesPage() {
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
               <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
                 <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
-                {message.attachments?.map(file => <button type="button" key={file.id} onClick={() => void openAttachment(file.id)} className={`mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-current/20 p-2 text-left text-[10px] ${message.author_role === 'staff' ? 'text-slate-100' : 'text-[#C62839]'}`}>{file.mime_type.startsWith('image/')&&attachmentPreviews[file.id]?<img src={attachmentPreviews[file.id]} alt={file.file_name} loading="lazy" className="block aspect-video w-full bg-slate-100 object-contain"/>:file.mime_type.startsWith('video/')&&attachmentPreviews[file.id]?<video src={attachmentPreviews[file.id]} controls playsInline preload="metadata" className="block aspect-video w-full bg-[#10182b] object-contain"/>:file.mime_type.startsWith('image/')?<ImageIcon size={15}/>:file.mime_type.startsWith('video/')?<Video size={15}/>:<FileText size={15}/ >}<span className="min-w-0 flex-1 truncate">{file.file_name}</span><span className="shrink-0 opacity-70">Open</span></button>)}
+                {message.attachments?.map(file => (
+                  <div key={file.id} className="mt-3 w-full min-w-0 overflow-hidden rounded-xl border border-current/15">
+                    {file.mime_type.startsWith('image/') && attachmentPreviews[file.id] ? (
+                      <a href={attachmentPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full bg-black/5" aria-label="Open shared image">
+                        <img src={attachmentPreviews[file.id]} alt={file.file_name} loading="lazy" decoding="async" className="block aspect-video w-full object-contain"/>
+                      </a>
+                    ) : file.mime_type.startsWith('video/') && attachmentPreviews[file.id] ? (
+                      <video src={attachmentPreviews[file.id]} controls playsInline preload="auto" className="block aspect-video w-full bg-[#10182b] object-contain"/>
+                    ) : (
+                      <button type="button" onClick={() => void openAttachment(file.id)} className="flex min-h-16 w-full items-center gap-3 p-3 text-left">
+                        {file.mime_type.startsWith('image/') ? <ImageIcon size={20}/> : file.mime_type.startsWith('video/') ? <Video size={20}/> : <FileText size={20}/>}
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold">{file.file_name}</span>
+                        <span className="shrink-0 text-[10px] opacity-70">Open file ↗</span>
+                      </button>
+                    )}
+                    <div className="flex items-center justify-between gap-2 border-t border-current/10 px-3 py-2 text-[10px]">
+                      <span className="min-w-0 truncate">{file.file_name}</span>
+                      <button type="button" onClick={() => void openAttachment(file.id)} className="shrink-0 font-semibold underline underline-offset-2">Open</button>
+                    </div>
+                  </div>
+                ))}
+
                 <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
               </div>
             </div>)}
