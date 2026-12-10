@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import EmojiPicker from 'emoji-picker-react';
+import EmojiPicker, { type EmojiClickData } from 'emoji-picker-react';
 import { MessageSquare, Search, Send, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon, Smile, X, Video } from 'lucide-react';
 
 type Conversation = {
@@ -162,7 +162,7 @@ export default function AdminMessagesPage() {
       });
       setMessages(current => [...current, data.message]);
       setDraft('');setSelectedFiles([]);if(fileInput.current)fileInput.current.value='';
-      await loadConversations(true);
+      await loadConversations();
       notify('Message sent to the student.');
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Unable to send message.';
@@ -242,7 +242,7 @@ export default function AdminMessagesPage() {
               <textarea ref={draftRef} value={draft} onChange={e=>{setDraft(e.target.value);e.currentTarget.style.height='24px';e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,120)+'px';}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} rows={1} maxLength={3000} placeholder="Write a reply to this student…" className="max-h-[120px] min-h-[40px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 text-sm leading-5 outline-none focus:ring-0"/>
               <div ref={emojiRef} className="relative shrink-0">
                 <button type="button" aria-label="Add emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(value=>!value)} title="Add emoji" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43]"><Smile size={18}/></button>
-                {emojiOpen&&<div className="absolute bottom-full right-0 z-50 mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"><EmojiPicker width="min(320px, calc(100vw - 2rem))" height={360} lazyLoadEmojis onEmojiClick={emoji=>{insertEmoji(emoji.emoji);setEmojiOpen(false);}}/></div>}
+                {emojiOpen&&<div className="absolute bottom-full right-0 z-50 mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"><EmojiPicker width="min(320px, calc(100vw - 2rem))" height={360} lazyLoadEmojis onEmojiClick={(emoji: EmojiClickData)=>{insertEmoji(emoji.emoji);setEmojiOpen(false);}}/></div>}
               </div>
               <button type="submit" disabled={(!draft.trim()&&!selectedFiles.length)||sending||threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-3 sm:px-4 text-xs font-bold text-white disabled:opacity-50"><Send size={15}/>{uploading?'Uploading…':sending?'Sending…':'Send'}</button>
             </div>
