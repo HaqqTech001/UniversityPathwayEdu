@@ -8,6 +8,7 @@ type OneSignalPush = {
 declare global { interface Window { OneSignal?:OneSignalPush; OneSignalDeferred?:Array<(sdk:OneSignalPush)=>void>; } }
 let initialization:Promise<OneSignalPush>|null=null;
 let initializedAppId='';
+let initializingAppId='';
 
 function configuredAppId(){return String(import.meta.env.VITE_ONESIGNAL_APP_ID||'').trim();}
 export function isBrowserPushConfigured(){return Boolean(configuredAppId());}
@@ -15,7 +16,8 @@ export function isBrowserPushConfigured(){return Boolean(configuredAppId());}
 async function loadOneSignal():Promise<OneSignalPush>{
  const appId=configuredAppId();
  if(!appId)throw new Error('Browser notifications are not configured yet.');
- if(initialization&&initializedAppId===appId)return initialization;
+ if(initialization&&initializingAppId===appId)return initialization;
+ initializingAppId=appId;
  initialization=(async()=>{
   let sdk=window.OneSignal;
   if(!sdk){
@@ -36,7 +38,7 @@ async function loadOneSignal():Promise<OneSignalPush>{
   await sdk.init({appId,serviceWorkerPath:'/OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'}});
   initializedAppId=appId;
   return sdk;
- })().catch(error=>{initialization=null;initializedAppId='';throw error;});
+ })().catch(error=>{initialization=null;initializedAppId='';initializingAppId='';throw error;});
  return initialization;
 }
 
