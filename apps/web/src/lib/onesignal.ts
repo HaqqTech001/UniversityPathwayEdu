@@ -7,6 +7,7 @@ type OneSignalPush = {
 };
 declare global { interface Window { OneSignal?:OneSignalPush; OneSignalDeferred?:Array<(sdk:OneSignalPush)=>void>; } }
 let initialization:Promise<OneSignalPush>|null=null;
+let initializedAppId='';
 
 function configuredAppId(){return String(import.meta.env.VITE_ONESIGNAL_APP_ID||'').trim();}
 export function isBrowserPushConfigured(){return Boolean(configuredAppId());}
@@ -14,28 +15,29 @@ export function isBrowserPushConfigured(){return Boolean(configuredAppId());}
 async function loadOneSignal():Promise<OneSignalPush>{
  const appId=configuredAppId();
  if(!appId)throw new Error('Browser notifications are not configured yet.');
- if(window.OneSignal&&initialization)return initialization;
- if(!initialization){
-  initialization=new Promise<OneSignalPush>((resolve,reject)=>{
-   const existing=window.OneSignal;
-   if(existing){resolve(existing);return;}
-   window.OneSignalDeferred=window.OneSignalDeferred||[];
-   const timeout=window.setTimeout(()=>reject(new Error('OneSignal SDK could not be loaded.')),15000);
-   window.OneSignalDeferred.push(async sdk=>{
-    try{
-     await sdk.init({appId,serviceWorkerPath:'/OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'}});
-     window.clearTimeout(timeout);resolve(sdk);
-    }catch(error){window.clearTimeout(timeout);reject(error);}
+ if(initialization&&initializedAppId===appId)return initialization;
+ initialization=(async()=>{
+  let sdk=window.OneSignal;
+  if(!sdk){
+   await new Promise<void>((resolve,reject)=>{
+    window.OneSignalDeferred=window.OneSignalDeferred||[];
+    const timeout=window.setTimeout(()=>reject(new Error('OneSignal SDK could not be loaded.')),15000);
+    window.OneSignalDeferred.push(()=>{window.clearTimeout(timeout);resolve();});
+    if(!document.querySelector('script[data-onesignal-sdk]')){
+     const script=document.createElement('script');
+     script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+     script.async=true;script.dataset.onesignalSdk='true';
+     script.onerror=()=>{window.clearTimeout(timeout);reject(new Error('Unable to download OneSignal SDK.'));};
+     document.head.appendChild(script);
+    }
    });
-   if(!document.querySelector('script[data-onesignal-sdk]')){
-    const script=document.createElement('script');
-    script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
-    script.async=true;script.dataset.onesignalSdk='true';
-    script.onerror=()=>{window.clearTimeout(timeout);reject(new Error('Unable to download OneSignal SDK.'));};
-    document.head.appendChild(script);
-   }
-  }).catch(error=>{initialization=null;throw error;});
- }
+   sdk=window.OneSignal;
+  }
+  if(!sdk)throw new Error('OneSignal SDK did not initialize.');
+  await sdk.init({appId,serviceWorkerPath:'/OneSignalSDKWorker.js',serviceWorkerParam:{scope:'/'}});
+  initializedAppId=appId;
+  return sdk;
+ })().catch(error=>{initialization=null;initializedAppId='';throw error;});
  return initialization;
 }
 
