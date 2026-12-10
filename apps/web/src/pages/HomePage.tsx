@@ -41,149 +41,36 @@ export default function HomePage({ onNavigate }: HomePageProps) {
       {/* =========================================================================
           SECTION C: HERO SECTION
           ========================================================================= */}
-      <section className="relative isolate min-h-[620px] lg:min-h-[670px] bg-[#08163b] text-white overflow-hidden">
-        {/* Background Student Photo on right with gradient overlay */}
-        <div className="absolute inset-0 z-0">
-          <img
-            src="/images/african_students_hero.jpg"
-            alt="University Pathway Students"
-            className="w-full h-full object-cover object-[70%_25%] lg:object-[80%_center] opacity-45 lg:opacity-75"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/images/hero_students.jpg';
-            }}
-          />
-          {/* Deep Navy overlay tailored so text is crystal clear */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#08163b] via-[#08163b]/95 to-[#08163b]/25 lg:via-[#08163b]/85" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#08163b] via-transparent to-transparent lg:hidden" />
-        </div>
-
-        <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pt-10 pb-28 lg:pt-14 lg:pb-32 flex flex-col justify-between min-h-[620px] lg:min-h-[670px]">
-          {/* Upper Hero Grid */}
-          <div className="grid lg:grid-cols-12 gap-8 items-center">
-            {/* Left Content Column */}
-            <div className="lg:col-span-7 xl:col-span-7">
-              {/* Crimson Welcome Badge */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#c62839] text-white text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider mb-5 shadow-sm">
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                WELCOME TO UNIVERSITY PATHWAY
+      <section className="upec-hero relative isolate min-h-[760px] overflow-hidden bg-[#08163b] text-white lg:min-h-[760px]">
+        <div className="upec-hero-pattern" aria-hidden="true"><span/><span/><span/><span/></div>
+        <div className="upec-hero-glow upec-hero-glow--one" aria-hidden="true"/><div className="upec-hero-glow upec-hero-glow--two" aria-hidden="true"/>
+        <div className="relative z-10 mx-auto flex min-h-[760px] max-w-7xl flex-col justify-center px-5 pb-16 pt-14 sm:px-8 lg:py-16">
+          <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-7">
+            <div className="lg:col-span-6 xl:col-span-6">
+              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#f0bb5b]/35 bg-white/[0.07] px-4 py-2 text-[10px] font-extrabold uppercase tracking-[.2em] text-[#f6c66e] backdrop-blur"><span className="h-2 w-2 animate-pulse rounded-full bg-[#f0bb5b]"/>Welcome to University Pathway</div>
+              <h1 className="max-w-2xl font-serif text-[clamp(2.65rem,5.3vw,4.8rem)] font-extrabold leading-[1.04] tracking-tight text-white">Your Ambition.<br/>Our Guidance.<br/><span className="bg-gradient-to-r from-[#f8d991] via-[#f0bb5b] to-[#d5a75b] bg-clip-text text-transparent">Your Future.</span></h1>
+              <p className="mt-6 max-w-xl text-sm leading-8 text-slate-200 sm:text-base">From examination preparation to university admission pathways, we help learners move forward with expert teaching, personalised guidance and opportunities that reach beyond the classroom.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <button type="button" onClick={()=>handleNav('/apply')} className="inline-flex items-center gap-3 rounded-full bg-[#c62839] px-7 py-4 text-sm font-extrabold text-white shadow-xl shadow-[#c62839]/25 transition hover:-translate-y-1 hover:bg-[#b01f30]">Apply / Register Now <ArrowRight size={17}/></button>
+                <button type="button" onClick={()=>handleNav('/programmes')} className="inline-flex items-center gap-3 rounded-full border border-white/25 bg-white/[0.08] px-7 py-4 text-sm font-bold text-white backdrop-blur transition hover:-translate-y-1 hover:bg-white/15">Explore Programmes <ArrowRight size={17}/></button>
               </div>
-
-              {/* Main Serif Headline */}
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[56px] font-extrabold leading-[1.08] tracking-tight text-white mb-5">
-                Your Ambition.<br />
-                Our Guidance.<br />
-                <span className="text-[#f0bb5b]">Your Future.</span>
-              </h1>
-
-              {/* Subtitle */}
-              <p className="text-slate-200 text-sm sm:text-[15px] leading-relaxed max-w-xl mb-8">
-                From examination preparation to university admission pathways, University Pathway helps
-                learners achieve their academic goals with expert guidance, quality teaching, and a proven
-                track record in Nigeria and abroad.
-              </p>
-
-              {/* CTA Buttons */}
-              <div className="flex flex-wrap items-center gap-4 mb-10">
-                <button
-                  type="button"
-                  onClick={() => handleNav('/apply')}
-                  className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-[#c62839] hover:bg-[#b01f30] text-white text-sm font-bold shadow-lg shadow-[#c62839]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                >
-                  Apply / Register Now <ArrowRight size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNav('/programmes')}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-white hover:bg-slate-100 text-[#0b1a42] text-sm font-bold shadow-md transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                >
-                  Explore Programmes <ArrowRight size={16} />
-                </button>
-              </div>
+              <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3 border-t border-white/15 pt-6 text-xs font-semibold text-slate-200"><span className="inline-flex items-center gap-2"><GraduationCap size={16} className="text-[#f0bb5b]"/>Expert tutors</span><span className="inline-flex items-center gap-2"><Award size={16} className="text-[#f0bb5b]"/>Focused preparation</span><span className="inline-flex items-center gap-2"><ShieldCheck size={16} className="text-[#f0bb5b]"/>Student-first support</span></div>
             </div>
-
-            {/* Right Visual Accents (Top script + Floating badge) */}
-            <div className="lg:col-span-5 xl:col-span-5 relative hidden lg:flex flex-col justify-between h-[420px]">
-              {/* Handwritten script at upper right */}
-              <div className="self-end text-right pr-4">
-                <p className="font-script text-3xl xl:text-4xl text-[#f0bb5b] tracking-wide rotate-[-3deg] drop-shadow-md">
-                  The Fastest Route<br />
-                  <span className="text-white text-2xl xl:text-3xl">to University</span>
-                </p>
-                <svg className="w-32 h-3 ml-auto mt-1 text-[#f0bb5b]" viewBox="0 0 120 12" fill="none">
-                  <path d="M2 9 C40 2, 80 12, 118 4" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                </svg>
-              </div>
-
-              {/* Floating "Students First Always" Badge */}
-              <div className="self-end mr-6 mb-4 bg-white/95 backdrop-blur rounded-2xl p-3.5 shadow-2xl border border-white/40 flex items-center gap-3 max-w-[210px]">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-[#d5a75b] shrink-0 shadow-sm">
-                  <Award size={22} className="text-[#d5a75b]" />
-                </div>
-                <div>
-                  <p className="text-[12px] font-black text-[#0b1a42] leading-tight">Students First</p>
-                  <p className="text-[10px] font-bold text-[#c62839] uppercase tracking-wider">Always</p>
+            <div className="relative mx-auto w-full max-w-[570px] lg:col-span-6 lg:max-w-none">
+              <div className="upec-hero-frame">
+                <div className="upec-hero-frame__inner">
+                  <div className="upec-hero-slides" aria-label="University Pathway learning experiences">
+                    <figure className="upec-hero-slide is-active"><img src="/images/african_students_hero.jpg" alt="Students learning together" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
+                    <figure className="upec-hero-slide"><img src="/images/classroom.jpg" alt="Students participating in a classroom" loading="lazy"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
+                    <figure className="upec-hero-slide"><img src="/images/student_writing_banner.jpg" alt="Learner focused on academic work" loading="lazy"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
+                    <figure className="upec-hero-slide"><img src="/images/campus_atmosphere.jpg" alt="A welcoming academic environment" loading="lazy"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
+                  </div>
+                  <div className="upec-hero-frame__ornament" aria-hidden="true"/>
                 </div>
               </div>
+              <div className="pointer-events-none absolute -bottom-7 -left-2 hidden rounded-2xl border border-white/15 bg-[#111f4b]/80 px-4 py-3 shadow-2xl backdrop-blur-xl sm:block"><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-[#f0bb5b]">Your next step starts here</p><p className="mt-1 text-xs font-bold text-white">Learn · Prepare · Progress</p></div>
+              <div className="pointer-events-none absolute -right-3 top-8 hidden h-20 w-20 rounded-full border border-[#f0bb5b]/35 bg-[#d5a75b]/10 backdrop-blur md:block"><div className="absolute inset-3 rounded-full border border-dashed border-[#f0bb5b]/60"/></div>
             </div>
-          </div>
-
-          {/* 4 Lower Hero Features in horizontal row */}
-          <div className="border-t border-white/15 pt-6 mt-6 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs sm:text-[13px]">
-            <button
-              type="button"
-              onClick={() => handleNav('/about')}
-              className="flex items-center gap-3 text-slate-200 text-left hover:text-white transition-colors cursor-pointer group"
-            >
-              <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white shrink-0 group-hover:bg-[#c62839] transition-colors">
-                <GraduationCap size={18} />
-              </div>
-              <div>
-                <p className="font-bold text-white group-hover:text-[#f0bb5b] transition-colors">Expert Tutors</p>
-                <p className="text-[11px] text-slate-300">&amp; Academic Support</p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleNav('/about')}
-              className="flex items-center gap-3 text-slate-200 text-left hover:text-white transition-colors cursor-pointer group"
-            >
-              <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white shrink-0 group-hover:bg-[#c62839] transition-colors">
-                <TrendingUp size={18} />
-              </div>
-              <div>
-                <p className="font-bold text-white group-hover:text-[#f0bb5b] transition-colors">Proven Results</p>
-                <p className="text-[11px] text-slate-300">&amp; Success Stories</p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleNav('/admissions')}
-              className="flex items-center gap-3 text-slate-200 text-left hover:text-white transition-colors cursor-pointer group"
-            >
-              <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white shrink-0 group-hover:bg-[#c62839] transition-colors">
-                <Users size={18} />
-              </div>
-              <div>
-                <p className="font-bold text-white group-hover:text-[#f0bb5b] transition-colors">Personalised</p>
-                <p className="text-[11px] text-slate-300">Guidance &amp; Counselling</p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleNav('/about')}
-              className="flex items-center gap-3 text-slate-200 text-left hover:text-white transition-colors cursor-pointer group"
-            >
-              <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white shrink-0 group-hover:bg-[#c62839] transition-colors">
-                <ShieldCheck size={18} />
-              </div>
-              <div>
-                <p className="font-bold text-white group-hover:text-[#f0bb5b] transition-colors">Safe, Conducive</p>
-                <p className="text-[11px] text-slate-300">Learning Environment</p>
-              </div>
-            </button>
           </div>
         </div>
       </section>
