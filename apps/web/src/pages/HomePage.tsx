@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   GraduationCap,
@@ -28,6 +28,12 @@ interface HomePageProps {
 
 export default function HomePage({ onNavigate }: HomePageProps) {
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setActiveHeroSlide((current) => (current + 1) % 4), 5200);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const handleNav = (path: string) => {
     if (onNavigate) {
@@ -61,15 +67,16 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               <div className="upec-hero-frame">
                 <div className="upec-hero-frame__inner">
                   <div className="upec-hero-slides" aria-label="University Pathway learning experiences">
-                    <figure className="upec-hero-slide is-active"><img src="/images/african_students_hero.jpg" alt="Students learning together" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
-                    <figure className="upec-hero-slide"><img src="/images/classroom.jpg" alt="Students participating in a classroom" loading="lazy"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
-                    <figure className="upec-hero-slide"><img src="/images/student_writing_banner.jpg" alt="Learner focused on academic work" loading="lazy"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
-                    <figure className="upec-hero-slide"><img src="/images/campus_atmosphere.jpg" alt="A welcoming academic environment" loading="lazy"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 0 ? "is-active" : ""}`}><img src="/images/african_students_hero.jpg" alt="Students learning together" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="/images/classroom.jpg" alt="Students participating in a classroom" loading="lazy"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 2 ? "is-active" : ""}`}><img src="/images/student_writing_banner.jpg" alt="Learner focused on academic work" loading="lazy"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 3 ? "is-active" : ""}`}><img src="/images/campus_atmosphere.jpg" alt="A welcoming academic environment" loading="lazy"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
                   </div>
                   <div className="upec-hero-frame__ornament" aria-hidden="true"/>
+                  <div className="upec-hero-controls" role="group" aria-label="Choose hero image">{[0,1,2,3].map(index => <button key={index} type="button" aria-label={`Show hero image ${index + 1}`} aria-pressed={activeHeroSlide === index} onClick={() => setActiveHeroSlide(index)} className={activeHeroSlide === index ? "is-active" : ""}/>)}</div>
                 </div>
               </div>
-              <div className="pointer-events-none absolute -bottom-7 -left-2 hidden rounded-2xl border border-white/15 bg-[#111f4b]/80 px-4 py-3 shadow-2xl backdrop-blur-xl sm:block"><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-[#f0bb5b]">Your next step starts here</p><p className="mt-1 text-xs font-bold text-white">Learn · Prepare · Progress</p></div>
+              
               <div className="pointer-events-none absolute -right-3 top-8 hidden h-20 w-20 rounded-full border border-[#f0bb5b]/35 bg-[#d5a75b]/10 backdrop-blur md:block"><div className="absolute inset-3 rounded-full border border-dashed border-[#f0bb5b]/60"/></div>
             </div>
           </div>
