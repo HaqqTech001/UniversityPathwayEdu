@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Search, ChevronDown, FileText, CheckCircle2, Clock3, AlertCircle } from 'lucide-react';
+import { Activity, Search, ChevronDown, FileText, CheckCircle2, Clock3, AlertCircle, Bell, Mail, Radio, RefreshCw, ShieldCheck } from 'lucide-react';
 
 type ActivityItem = { id: string; title: string; body: string; created_at: string; status?: string; reference_number?: string };
+type DeliveryHealth = {configured:{email:boolean;browserPush:boolean};storageAvailable:boolean;email:{pending:number;sent:number;failed:number}|null;browserPush:{pending:number;sent:number;failed:number}|null};
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+async function loadDeliveryHealth():Promise<DeliveryHealth>{
+ const token=sessionStorage.getItem('upec_admin_session');
+ if(!token)throw new Error('Your Admin session has expired. Please sign in again.');
+ const response=await fetch(API_BASE+'/api/staff/notifications/delivery',{headers:{Authorization:'Bearer '+token}});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'Unable to load notification delivery health.');
+ return data as DeliveryHealth;
+}
 async function loadActivity(offset: number) {
   const token = sessionStorage.getItem('upec_admin_session');
   if (!token) throw new Error('Your Admin session has expired. Please sign in again.');
@@ -24,15 +33,25 @@ export default function AdminNotificationsPage() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [error, setError] = useState('');
+  const [delivery,setDelivery]=useState<DeliveryHealth|null>(null);
+  const [deliveryError,setDeliveryError]=useState('');
+  const [deliveryLoading,setDeliveryLoading]=useState(true);
+  const loadHealth=useCallback(async()=>{
+    setDeliveryLoading(true);setDeliveryError('');
+    try{setDelivery(await loadDeliveryHealth());}
+    catch(e){setDeliveryError(e instanceof Error?e.message:'Delivery health unavailable.');}
+    finally{setDeliveryLoading(false);}
+  },[]);
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const data = await loadActivity(0);
       setItems(data.activities || []); setTotal(data.total || 0); setHasMore(Boolean(data.hasMore));
+      void loadHealth();
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load activity.'); }
     finally { setLoading(false); }
-  }, []);
+  }, [loadHealth]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { const refresh=()=>{void load();};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
   const loadMore = async () => {
@@ -53,9 +72,17 @@ export default function AdminNotificationsPage() {
   }), [items, query, status]);
   const statusIcon = (value?: string) => value === 'approved' ? <CheckCircle2 size={16}/> : value === 'rejected' || value === 'action_required' ? <AlertCircle size={16}/> : <Clock3 size={16}/>;
   return <div className="min-w-0 space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Activity &amp; Notifications</h1><p className="mt-1 text-xs text-slate-500">Live application status activity. This feed does not represent email or push-notification delivery.</p></div>
+    <header className="relative isolate overflow-hidden rounded-2xl bg-[#111A43] px-5 py-6 text-white shadow-sm sm:px-7">
+      <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full border border-white/10"/><div className="pointer-events-none absolute -bottom-24 right-1/4 h-48 w-48 rounded-full bg-[#C62839]/25 blur-3xl"/>
+      <div className="relative flex flex-wrap items-end justify-between gap-4"><div><div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-bold tracking-wider text-white/80"><ShieldCheck size={13}/> COMMUNICATIONS OVERVIEW</div><h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">Notifications &amp; Delivery</h1><p className="mt-1 max-w-xl text-xs leading-5 text-white/70">Monitor application activity and check the health of email and browser push delivery separately.</p></div><button type="button" onClick={()=>{void load();void loadHealth();}} className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/15"><RefreshCw size={14}/>Refresh overview</button></div>
     </header>
+    <section className="grid gap-3 sm:grid-cols-2">
+      <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-bold text-[#111A43]"><Mail size={17}/>Email delivery</div><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold '+(delivery?.configured.email?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700')}>{deliveryLoading?'Checking…':delivery?.configured.email?'Configured':'Not configured'}</span></div><div className="mt-4 grid grid-cols-3 gap-2">{[['Pending',delivery?.email?.pending],['Sent',delivery?.email?.sent],['Failed',delivery?.email?.failed]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-3"><p className="text-xl font-extrabold tabular-nums text-[#111A43]">{deliveryLoading?'—':value??'—'}</p><p className="mt-1 text-[10px] font-semibold text-slate-500">{label}</p></div>)}</div></article>
+      <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"><div className="flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-bold text-[#111A43]"><Radio size={17}/>Browser push</div><span className={'rounded-full px-2.5 py-1 text-[10px] font-bold '+(delivery?.configured.browserPush?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700')}>{deliveryLoading?'Checking…':delivery?.configured.browserPush?'Configured':'Not configured'}</span></div><div className="mt-4 grid grid-cols-3 gap-2">{[['Pending',delivery?.browserPush?.pending],['Sent',delivery?.browserPush?.sent],['Failed',delivery?.browserPush?.failed]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-3"><p className="text-xl font-extrabold tabular-nums text-[#111A43]">{deliveryLoading?'—':value??'—'}</p><p className="mt-1 text-[10px] font-semibold text-slate-500">{label}</p></div>)}</div></article>
+    </section>
+    {deliveryError&&<p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{deliveryError}</p>}
+    {delivery&&!delivery.storageAvailable&&<p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Delivery queue tables are unavailable. Apply the notification database migrations before using delivery monitoring.</p>}
+    <p className="text-[11px] text-slate-500">Delivery counts are queue records, not proof that a recipient opened an email or saw a browser alert. Browser push requires OneSignal configuration and recipient opt-in.</p>
     <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-2xl font-black text-[#111A43]">{loading ? '—' : total.toLocaleString('en-NG')}</p><p className="mt-1 text-xs font-semibold text-slate-600">Total applications</p></div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-2xl font-black text-[#111A43]">{loading ? '—' : items.length.toLocaleString('en-NG')}</p><p className="mt-1 text-xs font-semibold text-slate-600">Activity records loaded</p></div>
