@@ -19,19 +19,7 @@ export default function AdminDashboardPage({onNavigateTab=()=>{}}:Props) {
     return()=>window.clearInterval(timer);
   },[sliderPaused]);
   const [notifications,setNotifications]=useState<{id:string;title:string;body:string;created_at:string}[]>([]);
-  const [notificationsReady,setNotificationsReady]=useState(false);
-  useEffect(()=>{
-    const token=sessionStorage.getItem('upec_admin_session');
-    if(!token){setNotificationsReady(true);return;}
-    const controller=new AbortController();
-    setNotificationsReady(false);
-    fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/activity',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
-      .then(async response=>{if(!response.ok)throw Error('Notifications unavailable');return response.json();})
-      .then(data=>{if(!controller.signal.aborted){const items=Array.isArray(data.activities)?data.activities:[];setNotifications(items.map((item:Record<string,unknown>)=>({id:String(item.id||''),title:String(item.title||'Notification'),body:String(item.message||item.body||''),created_at:String(item.created_at||item.sent_at||'')})).sort((a:{created_at:string},b:{created_at:string})=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,5));}})
-      .catch(()=>{if(!controller.signal.aborted)setNotifications([]);})
-      .finally(()=>{if(!controller.signal.aborted)setNotificationsReady(true);});
-    return()=>controller.abort();
-  },[]);
+  const [notificationsReady,setNotificationsReady]=useState(false);  useEffect(()=>{const controller=new AbortController();const token=sessionStorage.getItem('upec_admin_session');if(!token){setNotificationsReady(true);return()=>controller.abort();}setNotificationsReady(false);fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/activity',{headers:{Authorization:'Bearer '+token},signal:controller.signal}).then(async response=>{if(!response.ok)throw Error('Notifications unavailable');return response.json();}).then(data=>{if(!controller.signal.aborted){const items=Array.isArray(data.activities)?data.activities:[];setNotifications(items.map((item:Record<string,unknown>)=>({id:String(item.id||''),title:String(item.title||'Notification'),body:String(item.message||item.body||''),created_at:String(item.created_at||item.sent_at||'')})).sort((a:{created_at:string},b:{created_at:string})=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,5));}}).catch(()=>{if(!controller.signal.aborted)setNotifications([]);}).finally(()=>{if(!controller.signal.aborted)setNotificationsReady(true);});return()=>controller.abort();},[retry]);
   useEffect(()=>{
     const controller=new AbortController();
     const token=sessionStorage.getItem('upec_admin_session');
