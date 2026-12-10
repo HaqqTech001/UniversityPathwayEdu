@@ -19,6 +19,7 @@ import {
 import ExamLogosStrip from '../components/ExamLogosStrip';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import ScrollReveal from '../components/ScrollReveal';
+import AboutTourVideo from '../components/AboutTourVideo';
 
 interface HomePageProps {
   onNavigate?: (path: string) => void;
@@ -319,10 +320,11 @@ export default function HomePage({ onNavigate }: HomePageProps) {
           <div className="lg:col-span-6 relative">
             <ScrollReveal from="left">
               <div className="relative rounded-2xl overflow-hidden shadow-xl border border-slate-200 aspect-[4/3] bg-slate-100 group">
+                <AboutTourVideo posterUrl="/images/centre_building.svg" className="h-full w-full rounded-none border-0 shadow-none aspect-auto" />
                 <img
                   src="/images/centre_building.svg"
                   alt="University Pathway Educational Consult building facade"
-                  className="w-full h-full object-cover object-center"
+                  className="hidden"
                 />
                 {/* Play Overlay Button */}
                 <button
