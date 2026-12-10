@@ -19,23 +19,22 @@ export default function AdminNotificationsPage() {
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [error, setError] = useState('');
-  const load = useCallback(async (quiet = false) => {
-    if (quiet) setRefreshing(true); else setLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     setError('');
     try {
       const data = await loadActivity(0);
       setItems(data.activities || []); setTotal(data.total || 0); setHasMore(Boolean(data.hasMore));
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load activity.'); }
-    finally { setLoading(false); setRefreshing(false); }
+    finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { const refresh=()=>{void load(true);};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
+  useEffect(() => { const refresh=()=>{void load();};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true); setError('');
