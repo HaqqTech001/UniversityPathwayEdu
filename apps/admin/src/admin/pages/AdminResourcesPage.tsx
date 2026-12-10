@@ -85,7 +85,6 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [programmes, setProgrammes] = useState<Programme[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -110,9 +109,8 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  const load = useCallback(async (quiet = false) => {
-    if (quiet) setRefreshing(true);
-    else setLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     setError('');
     try {
       const [resourceData, catalogue] = await Promise.all([
@@ -131,12 +129,11 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       setError(err instanceof Error ? err.message : 'Unable to load learning resources.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { const refresh=()=>{void load(true);};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
+  useEffect(() => { const refresh=()=>{void load();};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
 
   const loadMoreResources = async () => {
     if (loadingMoreResources || !hasMoreResources) return;
