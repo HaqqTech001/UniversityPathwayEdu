@@ -5,7 +5,7 @@ type Notice={id:string;title:string;body:string;published_at:string};
 export default function StudentNotices(){
  const [notices,setNotices]=useState<Notice[]>([]);
  const [query,setQuery]=useState('');
- const [loading,setLoading]=useState(true),[error,setError]=useState(''),
+ const [loading,setLoading]=useState(true),[error,setError]=useState('');
  const load=async()=>{
   const token=getStudentToken();
   if(!token){setError('Please sign in again.');setLoading(false);return;}
