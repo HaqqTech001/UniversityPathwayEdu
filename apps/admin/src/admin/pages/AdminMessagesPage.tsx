@@ -51,12 +51,11 @@ export default function AdminMessagesPage() {
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [sending, setSending] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const threadEnd = useRef<HTMLDivElement>(null);
 
-  const loadConversations = useCallback(async (quiet = false) => {
-    if (quiet) setRefreshing(true); else setLoading(true);
+  const loadConversations = useCallback(async () => {
+    setLoading(true);
     setError('');
     try {
       const data = await api<{ conversations?: Conversation[] }>('/support/conversations');
@@ -66,7 +65,7 @@ export default function AdminMessagesPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to load support conversations.');
     } finally {
-      setLoading(false); setRefreshing(false);
+      setLoading(false);
     }
   }, []);
 
@@ -83,7 +82,7 @@ export default function AdminMessagesPage() {
   }, []);
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
-  useEffect(() => { const refresh=()=>{void loadConversations(true);if(selectedId)void loadThread(selectedId);};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[loadConversations,loadThread,selectedId]);
+  useEffect(() => { const refresh=()=>{void loadConversations();if(selectedId)void loadThread(selectedId);};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[loadConversations,loadThread,selectedId]);
   useEffect(() => { void loadThread(selectedId); }, [selectedId, loadThread]);
   useEffect(() => { if(stickToBottom) threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages,stickToBottom]);
   useEffect(() => {
