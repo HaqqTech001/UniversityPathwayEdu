@@ -32,6 +32,7 @@ export default function AdminNoticeBoardPage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const refresh=()=>{void load();};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
 
   const filtered = useMemo(() => notices.filter(n => (n.title + ' ' + n.body).toLowerCase().includes(query.toLowerCase())), [notices, query]);
   const save = async (publish: boolean) => {
