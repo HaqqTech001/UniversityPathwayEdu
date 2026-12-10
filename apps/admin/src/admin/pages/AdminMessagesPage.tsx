@@ -175,7 +175,7 @@ export default function AdminMessagesPage() {
       <div><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Student Support Inbox</h1><p className="mt-1 text-xs text-slate-500">Real conversations from the authenticated student support service.</p></div>
     </header>
     {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={16} className="shrink-0"/><span>{error}</span></div>}
-    <div className="grid h-[min(76dvh,780px)] min-h-[560px] min-w-0 grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
+    <div className="grid h-[min(84dvh,900px)] min-h-[500px] min-w-0 grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
       <aside className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-4 ${selectedId ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}`}>
         <div className="border-b border-slate-100 p-3">
           <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search students or messages" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs outline-none focus:border-[#111A43]"/></div>
@@ -201,7 +201,7 @@ export default function AdminMessagesPage() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111A43] text-white"><UserRound size={18}/></span>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#111A43]">{selected?.student?.full_name || selected?.student?.email || 'Student'}</h2><p className="truncate text-[11px] text-slate-500">{selected?.student?.email || selectedId}{selected?.student?.phone ? ' · '+selected.student.phone : ''}</p></div>
           </div>
-          <div onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-5">
+          <div onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-4">
             {threadLoading && <p className="text-center text-xs text-slate-500">Loading messages…</p>}
             {!threadLoading && messages.length === 0 && <div className="py-12 text-center text-xs text-slate-500">No messages in this conversation yet.</div>}
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
@@ -234,9 +234,9 @@ export default function AdminMessagesPage() {
             </div>)}
             <div ref={threadEnd}/>
           </div>
-          <form onSubmit={sendMessage} className="shrink-0 space-y-2 border-t border-slate-100 bg-white p-3 sm:p-4">
+          <form onSubmit={sendMessage} className="shrink-0 space-y-1.5 border-t border-slate-100 bg-white p-2 sm:p-3">
             {selectedFiles.length>0&&<div className="flex min-w-0 flex-wrap gap-2">{selectedFiles.map(file=><span key={file.name+'|'+file.size} className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-[#F7F8FC] p-2 text-[10px]"><Paperclip size={14}/><span className="min-w-0 max-w-[180px] truncate">{file.name}</span><button type="button" onClick={()=>setSelectedFiles(v=>v.filter(x=>x!==file))} className="shrink-0 text-rose-600">×</button></span>)}</div>}
-            <div className="flex min-w-0 items-end gap-1.5 rounded-2xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm focus-within:border-slate-400 focus-within:ring-2 focus-within:ring-[#111A43]/5">
+            <div className="flex min-w-0 items-end gap-1.5 rounded-2xl border border-slate-200 bg-white px-1.5 py-1 shadow-sm focus-within:border-slate-400 focus-within:ring-2 focus-within:ring-[#111A43]/5">
               <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4" className="hidden" onChange={event=>{const incoming=Array.from(event.target.files||[]);setSelectedFiles(current=>[...current,...incoming.filter(file=>['image/jpeg','image/png','image/webp','application/pdf','video/mp4'].includes(file.type)&&file.size>0&&file.size<=20*1024*1024&&!current.some(x=>x.name===file.name&&x.size===file.size))].slice(0,10));event.target.value='';}}/>
               <button type="button" onClick={()=>fileInput.current?.click()} disabled={sending||selectedFiles.length>=10} aria-label="Attach files" title="Attach files" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43]"><Paperclip size={18}/></button>
               <textarea ref={draftRef} value={draft} onChange={e=>{setDraft(e.target.value);e.currentTarget.style.height='24px';e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,120)+'px';}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} rows={1} maxLength={3000} placeholder="Write a reply to this student…" className="max-h-[120px] min-h-[40px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 text-sm leading-5 outline-none focus:ring-0"/>
@@ -244,7 +244,7 @@ export default function AdminMessagesPage() {
                 <button type="button" aria-label="Add emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(value=>!value)} title="Add emoji" className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43]"><Smile size={18}/></button>
                 {emojiOpen&&<div className="absolute bottom-full right-0 z-50 mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"><EmojiPicker width="min(320px, calc(100vw - 2rem))" height={360} lazyLoadEmojis onEmojiClick={(emoji: EmojiClickData)=>{insertEmoji(emoji.emoji);setEmojiOpen(false);}}/></div>}
               </div>
-              <button type="submit" disabled={(!draft.trim()&&!selectedFiles.length)||sending||threadLoading} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#C62839] px-3 sm:px-4 text-xs font-bold text-white disabled:opacity-50"><Send size={15}/>{uploading?'Uploading…':sending?'Sending…':'Send'}</button>
+              <button type="submit" disabled={(!draft.trim()&&!selectedFiles.length)||sending||threadLoading} aria-label={uploading?'Uploading attachments':sending?'Sending message':'Send message'} title={uploading?'Uploading attachments':sending?'Sending message':'Send message'} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#C62839] p-0 text-white shadow-sm transition hover:bg-[#ad2030] disabled:cursor-not-allowed disabled:opacity-50"><Send size={17}/></button>
             </div>
           </form>
         </>}
