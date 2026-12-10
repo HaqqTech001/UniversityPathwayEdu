@@ -69,7 +69,7 @@ router.get('/members',permit('staff.manage'),wrap(async(req,res)=>{
  const accounts=ids.length?await db.from('local_accounts').select('id,email,full_name,verified_at,created_at').in('id',ids):{data:[],error:null};
  if(accounts.error)throw accounts.error;
  const byId=new Map((accounts.data||[]).map(account=>[account.id,account]));
- res.json({members:members.map(member=>({...member,email:byId.get(member.account_id)?.email||null,full_name:byId.get(member.account_id)?.full_name||null,verified:!!byId.get(member.account_id)?.verified_at,account_created_at:byId.get(member.account_id)?.created_at||null})),total:count??0,limit,offset,hasMore:offset+members.length<(count??0),roles:staffRoles,permissionKeys:staffPermissionKeys});
+ res.json({members:members.map(member=>({...member,email:byId.get(member.account_id)?.email||null,full_name:byId.get(member.account_id)?.full_name||null,verified:!!byId.get(member.account_id)?.verified_at,account_created_at:byId.get(member.account_id)?.created_at||null})),total:count??0,limit,offset,hasMore:offset+members.length<(count??0),actorRole:req.staff.role,roles:staffRoles,permissionKeys:staffPermissionKeys});
 }));
 router.post('/members',permit('staff.manage'),wrap(async(req,res)=>{
  const email=normalize(req.body?.email),role=String(req.body?.role||'teacher');
