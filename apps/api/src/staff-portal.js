@@ -50,7 +50,86 @@ router.use('/academic',academicRoutes);
 router.use('/assessments',guardianCbtRoutes);
 router.get('/me',(req,res)=>res.json({role:req.staff.role,permissions:req.staff.permissions}));
 const permit=permission=>(req,res,next)=>req.staff.permissions.includes(permission)?next():res.status(403).json({error:'Insufficient staff permissions.'});
-router.get('/members',permit('staff.manage'),wrap(async(req,res)=>{const limit=Math.min(200,Math.max(1,Number.parseInt(String(req.query.limit||'50'),10)||50));const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);const {data,error,count}=await db.from('local_staff_members').select('account_id,role,permissions,active',{count:'exact'}).order('account_id').range(offset,offset+limit-1);if(error)throw error;const members=data||[];const ids=members.map(member=>member.account_id);const accounts=ids.length?await db.from('local_accounts').select('id,email,full_name').in('id',ids):{data:[],error:null};if(accounts.error)throw accounts.error;const byId=new Map((accounts.data||[]).map(account=>[account.id,account]));res.json({members:members.map(member=>({...member,email:byId.get(member.account_id)?.email||null,full_name:byId.get(member.account_id)?.full_name||null})),total:count??0,limit,offset,hasMore:offset+members.length<(count??0)});}));
+const staffRoles=['super_admin','admin','admissions_officer','teacher','cbt_manager','content_editor'];
+const staffPermissionKeys=['applications.read','applications.review','staff.manage','content.manage','cbt.manage','finance.manage','students.manage'];
+const canManageTarget=(actor,target)=>{
+ if(actor.role==='super_admin')return true;
+ return target.role!=='super_admin';
+};
+const writeStaffAudit=async(actorId,targetId,action,details={})=>{
+ const {error}=await db.from('local_staff_audit_logs').insert({actor_account_id:actorId,target_account_id:targetId,action,details});
+ if(error)throw error;
+};
+router.get('/members',permit('staff.manage'),wrap(async(req,res)=>{
+ const limit=Math.min(200,Math.max(1,Number.parseInt(String(req.query.limit||'50'),10)||50));
+ const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
+ const {data,error,count}=await db.from('local_staff_members').select('account_id,role,permissions,active,created_at,updated_at',{count:'exact'}).order('created_at',{ascending:false}).range(offset,offset+limit-1);
+ if(error)throw error;
+ const members=data||[],ids=members.map(member=>member.account_id);
+ const accounts=ids.length?await db.from('local_accounts').select('id,email,full_name,verified_at,created_at').in('id',ids):{data:[],error:null};
+ if(accounts.error)throw accounts.error;
+ const byId=new Map((accounts.data||[]).map(account=>[account.id,account]));
+ res.json({members:members.map(member=>({...member,email:byId.get(member.account_id)?.email||null,full_name:byId.get(member.account_id)?.full_name||null,verified:!!byId.get(member.account_id)?.verified_at,account_created_at:byId.get(member.account_id)?.created_at||null})),total:count??0,limit,offset,hasMore:offset+members.length<(count??0),roles:staffRoles,permissionKeys:staffPermissionKeys});
+}));
+router.post('/members',permit('staff.manage'),wrap(async(req,res)=>{
+ const email=normalize(req.body?.email),role=String(req.body?.role||'teacher');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!staffRoles.includes(role))return res.status(400).json({error:'Enter a valid existing account email and staff role.'});
+ if(role==='super_admin'&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can appoint another Super Admin.'});
+ const {data:account,error:accountError}=await db.from('local_accounts').select('id,email,full_name,verified_at').eq('email',email).maybeSingle();
+ if(accountError)throw accountError;
+ if(!account)return res.status(404).json({error:'No registered account exists for this email. The person must create an account first.'});
+ if(!account.verified_at)return res.status(409).json({error:'This account must verify its email before staff access can be enabled.'});
+ const {data:existing,error:lookupError}=await db.from('local_staff_members').select('account_id,role,active').eq('account_id',account.id).maybeSingle();
+ if(lookupError)throw lookupError;
+ if(existing?.active)return res.status(409).json({error:'This account is already an active staff member.'});
+ if(existing&&!canManageTarget(req.staff,existing))return res.status(403).json({error:'You cannot modify this staff member.'});
+ const {data,error}=await db.from('local_staff_members').upsert({account_id:account.id,role,permissions:[],active:true,updated_at:new Date().toISOString()},{onConflict:'account_id'}).select('account_id,role,permissions,active,created_at,updated_at').single();
+ if(error)throw error;
+ await writeStaffAudit(req.actor.sub,account.id,'staff_added',{role,reactivated:!!existing});
+ res.status(201).json({member:{...data,email:account.email,full_name:account.full_name}});
+}));
+router.patch('/members/:id',permit('staff.manage'),wrap(async(req,res)=>{
+ const id=req.params.id;
+ if(!uuid(id))return res.status(400).json({error:'Invalid staff account ID.'});
+ const {data:target,error:targetError}=await db.from('local_staff_members').select('account_id,role,permissions,active').eq('account_id',id).maybeSingle();
+ if(targetError)throw targetError;
+ if(!target)return res.status(404).json({error:'Staff member not found.'});
+ if(!canManageTarget(req.staff,target))return res.status(403).json({error:'You cannot modify a Super Admin.'});
+ const body=req.body||{},updates={},actions=[];
+ if(Object.hasOwn(body,'role')){
+  if(!staffRoles.includes(body.role))return res.status(400).json({error:'Select a valid staff role.'});
+  if(body.role==='super_admin'&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can appoint another Super Admin.'});
+  if(target.role==='super_admin'&&body.role!=='super_admin')return res.status(403).json({error:'A Super Admin role can only be changed by another Super Admin.'});
+  if(body.role!==target.role){updates.role=body.role;actions.push(['role_changed',{from:target.role,to:body.role}]);}
+ }
+ if(Object.hasOwn(body,'permissions')){
+  if(!Array.isArray(body.permissions)||body.permissions.some(value=>!staffPermissionKeys.includes(value))||new Set(body.permissions).size!==body.permissions.length)return res.status(400).json({error:'Permissions contain an unsupported or duplicate value.'});
+  if(req.staff.role!=='super_admin'&&body.permissions.includes('staff.manage'))return res.status(403).json({error:'Only a Super Admin can grant staff-management permission.'});
+  if(JSON.stringify([...body.permissions].sort())!==JSON.stringify([...(target.permissions||[])].sort())){updates.permissions=body.permissions;actions.push(['permissions_changed',{permissions:body.permissions}]);}
+ }
+ if(Object.hasOwn(body,'active')){
+  if(typeof body.active!=='boolean')return res.status(400).json({error:'Active status must be true or false.'});
+  if(id===req.actor.sub&&!body.active)return res.status(409).json({error:'You cannot deactivate your own staff account.'});
+  if(target.role==='super_admin'&&!body.active&&req.staff.role!=='super_admin')return res.status(403).json({error:'Only a Super Admin can deactivate another Super Admin.'});
+  if(body.active!==target.active){updates.active=body.active;actions.push([body.active?'staff_activated':'staff_deactivated',{}]);}
+ }
+ if(!Object.keys(updates).length)return res.json({member:target,unchanged:true});
+ updates.updated_at=new Date().toISOString();
+ const {data,error}=await db.from('local_staff_members').update(updates).eq('account_id',id).select('account_id,role,permissions,active,created_at,updated_at').single();
+ if(error)throw error;
+ for(const [action,details] of actions)await writeStaffAudit(req.actor.sub,id,action,details);
+ res.json({member:data});
+}));
+router.get('/members/audit',permit('staff.manage'),wrap(async(req,res)=>{
+ const limit=Math.min(100,Math.max(1,Number.parseInt(String(req.query.limit||'50'),10)||50));
+ const {data,error}=await db.from('local_staff_audit_logs').select('id,actor_account_id,target_account_id,action,details,created_at').order('created_at',{ascending:false}).limit(limit);
+ if(error)throw error;
+ const ids=[...new Set((data||[]).flatMap(row=>[row.actor_account_id,row.target_account_id]).filter(Boolean))];
+ const accounts=ids.length?await db.from('local_accounts').select('id,email,full_name').in('id',ids):{data:[],error:null};
+ if(accounts.error)throw accounts.error;
+ const byId=new Map((accounts.data||[]).map(account=>[account.id,account]));
+ res.json({events:(data||[]).map(row=>({...row,actor:byId.get(row.actor_account_id)||null,target:byId.get(row.target_account_id)||null}))});
+}));
 // Accurate dashboard counts are calculated across the full database, not the
 // first 100 application records returned to the admissions review table.
 router.get('/applications/metrics',permit('applications.read'),wrap(async(req,res)=>{
