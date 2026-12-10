@@ -260,7 +260,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       }
       resetUpload();
       if (!editingResource) notify('Learning resource saved as a draft. Review it before publishing.');
-      await load(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save this resource.');
     } finally {
@@ -302,7 +302,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
         body: JSON.stringify({ status: nextStatus }),
       });
       notify(nextStatus === 'published' ? 'Resource published for eligible students.' : 'Resource moved back to draft.');
-      await load(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update resource status.');
     } finally {
@@ -343,7 +343,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       notify(result.storageCleanupPending
         ? 'Draft deleted, but its stored file needs administrator cleanup.'
         : 'Draft resource deleted.', result.storageCleanupPending ? 'error' : 'success');
-      await load(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete this resource.');
     } finally {
