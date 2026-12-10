@@ -36,6 +36,7 @@ export default function InvoiceManager(){
   const [paymentInvoice,setPaymentInvoice]=useState('');
   const [paymentAmount,setPaymentAmount]=useState('');
   const [reference,setReference]=useState('');
+  useEffect(()=>{const refresh=()=>setReload(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);setError('');
