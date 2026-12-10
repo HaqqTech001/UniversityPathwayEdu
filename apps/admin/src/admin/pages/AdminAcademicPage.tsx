@@ -937,9 +937,9 @@ export default function AdminAcademicPage() {
           )}
 
           {/* Records Table and Detail Drawer */}
-          <div className="flex min-w-0 flex-col items-stretch gap-3 lg:flex-row lg:items-start lg:gap-4">
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-              <div className="hidden overflow-x-auto md:block">
+          <div className="flex min-w-0 min-h-0 flex-col items-stretch gap-3 lg:h-[min(68dvh,760px)] lg:min-h-[420px] lg:flex-row lg:items-stretch lg:gap-4">
+            <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+              <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain md:block">
                 <table className="w-full min-w-[650px] text-xs">
                   <thead>
                     <tr className="bg-[#F7F8FC] border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
@@ -1015,7 +1015,7 @@ export default function AdminAcademicPage() {
                 </table>
               </div>
 
-              <div className="divide-y divide-slate-100 md:hidden">
+              <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain md:hidden">
                 {loading && Array.from({length:5},(_,i)=><div key={i} className="flex animate-pulse items-center gap-3 px-3 py-4"><div className="h-10 w-10 rounded-xl bg-slate-200"/><div className="flex-1 space-y-2"><div className="h-3 w-2/3 rounded bg-slate-200"/><div className="h-2 w-1/2 rounded bg-slate-100"/></div></div>)}
                 {visible.map((item,index)=>(
                   <button key={item.id} type="button" onClick={()=>setSelected(item)} className={`flex w-full min-w-0 items-center gap-3 border-l-4 px-3 py-3 text-left transition-colors ${selected?.id===item.id?'border-[#C62839] bg-rose-50':'border-transparent bg-white hover:bg-slate-50'}`}>
