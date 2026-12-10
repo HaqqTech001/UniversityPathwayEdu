@@ -92,6 +92,7 @@ export default function Footer({ onNavigate }: FooterProps) {
                 { label: 'Programmes', path: '/programmes' },
                 { label: 'Admissions', path: '/admissions' },
                 { label: 'Resources', path: '/resources' },
+                { label: 'Gallery', path: '/gallery' },
                 { label: 'Blog & News', path: '/blog' },
                 { label: 'Contact', path: '/contact' },
               ].map((link) => (
