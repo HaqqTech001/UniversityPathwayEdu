@@ -5,6 +5,8 @@ export default function AppInteractionShell({ children }: { children: React.Reac
   const startX = useRef<number | null>(null);
   const scrollTarget = useRef<HTMLElement | null>(null);
   const pullRef = useRef(0);
+  const pointerStart = useRef<{x:number;y:number}|null>(null);
+  const pointerTarget = useRef<HTMLElement|null>(null);
   const refreshTimeout = useRef<number | undefined>(undefined);
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -41,6 +43,48 @@ export default function AppInteractionShell({ children }: { children: React.Reac
     return () => window.clearTimeout(timer);
   }, [networkBusy]);
 
+
+  const findScrollTarget = (origin: HTMLElement, boundary: HTMLElement) => {
+    let parent: HTMLElement | null = origin;
+    while (parent && parent !== boundary) {
+      const overflowY = window.getComputedStyle(parent).overflowY;
+      if (/(auto|scroll|overlay)/.test(overflowY) && parent.scrollHeight > parent.clientHeight + 2) return parent;
+      parent = parent.parentElement;
+    }
+    return document.scrollingElement as HTMLElement | null;
+  };
+
+  const beginRefresh = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    window.dispatchEvent(new CustomEvent('upec-app-pull-refresh'));
+    if (refreshTimeout.current !== undefined) window.clearTimeout(refreshTimeout.current);
+    refreshTimeout.current = window.setTimeout(() => {
+      setRefreshing(false);
+      refreshTimeout.current = undefined;
+    }, 3500);
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    const origin = event.target as HTMLElement;
+    if (origin.closest('video,audio,button,a,input,textarea,select,[role="slider"],[role="dialog"],[aria-modal="true"],dialog,[data-no-pull-refresh],[contenteditable="true"]')) return;
+    const target = findScrollTarget(origin, event.currentTarget);
+    if (!target || target.scrollTop > 2 || refreshing) return;
+    pointerStart.current = { x: event.clientX, y: event.clientY };
+    pointerTarget.current = target;
+  };
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStart.current;
+    const target = pointerTarget.current;
+    pointerStart.current = null;
+    pointerTarget.current = null;
+    if (!start || !target || refreshing) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (dy >= 90 && Math.abs(dx) < dy * 0.65 && target.scrollTop <= 2) beginRefresh();
+  };
+
   const resetGesture = () => {
     startY.current = null;
     startX.current = null;
@@ -55,17 +99,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
       resetGesture();
       return;
     }
-    let target: HTMLElement | null = null;
-    let parent: HTMLElement | null = origin;
-    while (parent && parent !== event.currentTarget) {
-      const overflowY = window.getComputedStyle(parent).overflowY;
-      if (/(auto|scroll|overlay)/.test(overflowY) && parent.scrollHeight > parent.clientHeight + 2) {
-        target = parent;
-        break;
-      }
-      parent = parent.parentElement;
-    }
-    target = target || (document.scrollingElement as HTMLElement | null);
+    const target = findScrollTarget(origin, event.currentTarget);
     if (!target || target.scrollTop > 2 || refreshing) { resetGesture(); return; }
     scrollTarget.current = target;
     startY.current = event.touches[0]?.clientY ?? null;
@@ -89,19 +123,13 @@ export default function AppInteractionShell({ children }: { children: React.Reac
     const shouldRefresh = pullRef.current >= 66 && !refreshing;
     resetGesture();
     if (!shouldRefresh) return;
-    setRefreshing(true);
-    window.dispatchEvent(new CustomEvent('upec-app-pull-refresh'));
-    if (refreshTimeout.current !== undefined) window.clearTimeout(refreshTimeout.current);
-    refreshTimeout.current = window.setTimeout(() => {
-      setRefreshing(false);
-      refreshTimeout.current = undefined;
-    }, 1800);
+    beginRefresh();
   };
 
   const indicatorVisible = pull > 0 || refreshing;
   const indicatorY = refreshing ? 16 : Math.max(-48, -48 + pull * 1.05);
   return (
-    <div className="app-interaction-shell min-h-screen" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={resetGesture}>
+    <div className="app-interaction-shell min-h-screen" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={resetGesture} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={()=>{pointerStart.current=null;pointerTarget.current=null;}}>
       {showProgress && <div className="app-network-progress" role="progressbar" aria-label="Loading page data"><span /></div>}
       <div className={'app-pull-indicator' + (indicatorVisible ? ' is-visible' : '') + (refreshing ? ' is-refreshing' : '')} role="status" aria-live="polite" style={{ transform: `translate(-50%, ${indicatorY}px)` }}>
         <span className={'app-pull-icon' + (refreshing || pull >= 66 ? ' is-spinning' : '')}><span /></span>
