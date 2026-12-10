@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { upecAuthApi } from '../lib/upecAuthApi';
-import {linkBrowserPushIdentity} from '../lib/onesignal';
+import {linkBrowserPushIdentity,unlinkBrowserPushIdentity} from '../lib/onesignal';
 const TOKEN_KEY='upec_student_token';
 export const getStudentToken=()=>sessionStorage.getItem(TOKEN_KEY);
 
@@ -114,6 +114,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(()=>{if(ready&&currentUser?.id)void linkBrowserPushIdentity(currentUser.id).catch(error=>console.warn('Browser push identity link unavailable:',error));},[ready,currentUser?.id]);
   const login=async(identifier:string,pass:string)=>{
     try{
+      void unlinkBrowserPushIdentity().catch(()=>{});
       // Purge prior user session and storage to prevent any cross-account data lingering
       sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(TOKEN_KEY);
@@ -148,6 +149,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     catch(error){return {success:false,error:error instanceof Error?error.message:'Password reset failed'};}
   };
   const logout=()=>{
+    void unlinkBrowserPushIdentity().catch(()=>{});
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem('upec_selected_programme');
