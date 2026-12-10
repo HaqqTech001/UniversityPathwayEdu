@@ -47,6 +47,11 @@ export async function linkBrowserPushIdentity(accountId:string){
  const sdk=await loadOneSignal();
  await sdk.login(accountId);
 }
+export async function unlinkBrowserPushIdentity(){
+ if(!isBrowserPushConfigured())return;
+ const sdk=await loadOneSignal();
+ await sdk.logout();
+}
 export async function enableBrowserPush(accountId:string){
  if(!accountId)throw new Error('Sign in before enabling browser notifications.');
  const sdk=await loadOneSignal();
