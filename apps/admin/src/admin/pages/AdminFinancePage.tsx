@@ -332,8 +332,7 @@ export default function AdminFinancePage() {
         <div className="flex min-w-0 min-h-[360px] max-h-[min(68dvh,760px)] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="hidden min-h-0 flex-1 w-full max-w-full overflow-auto overscroll-contain sm:block">
             <table className="w-full min-w-[780px] text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_#e2e8f0]"><tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                   <th className="py-3 px-3 w-8 text-center">#</th>
                   <th className="py-3 px-3">Student account</th>
                   <th className="py-3 px-3">Invoice ID</th>
