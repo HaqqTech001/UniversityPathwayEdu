@@ -329,8 +329,8 @@ export default function AdminFinancePage() {
       {/* Mid Section: Transactions Table + Fee Structure Card */}
       <div className="grid min-w-0 grid-cols-1 gap-4 items-start">
         {/* Left Column: Transactions Table */}
-        <div className="min-w-0 w-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="hidden w-full max-w-full overflow-x-auto overscroll-x-contain sm:block">
+        <div className="flex min-w-0 min-h-[360px] max-h-[min(68dvh,760px)] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="hidden min-h-0 flex-1 w-full max-w-full overflow-auto overscroll-contain sm:block">
             <table className="w-full min-w-[780px] text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
@@ -364,7 +364,7 @@ export default function AdminFinancePage() {
               </tbody>
             </table>
           </div>
-          <div className="grid gap-3 p-3 sm:hidden">
+          <div className="min-h-0 flex-1 grid gap-3 overflow-y-auto overscroll-contain p-3 sm:hidden">
             {ledgerLoading&&Array.from({length:4},(_,i)=><div key={`payment-card-skeleton-${i}`} className="h-28 animate-pulse rounded-xl bg-slate-100"/>)}
             {!ledgerLoading&&!ledgerError&&pageRows.length===0&&<div className="rounded-xl border border-slate-200 p-4 text-center"><p className="text-sm font-semibold text-[#111A43]">No recorded payments found</p><p className="mt-1 text-xs text-slate-500">Adjust your search or filters to see other payments.</p><button type="button" onClick={()=>{setSearchFilter('');setSelectedType('All Types');setSelectedProgramme('All Programmes');}} className="mt-2 text-xs font-semibold text-[#C62839]">Clear filters</button></div>}
             {pageRows.map((t,idx)=><article key={t.id} className="rounded-xl border border-slate-200 bg-white p-3">
