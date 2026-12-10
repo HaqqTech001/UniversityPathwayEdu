@@ -373,8 +373,8 @@ export default function AdminFinancePage() {
             </article>)}
           </div>
 
-          {ledgerHasMore&&<div className="flex justify-center border-t border-slate-100 p-3"><button type="button" onClick={()=>void loadMoreLedger()} disabled={ledgerMoreLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{ledgerMoreLoading?'Loading more payments…':'Load more payment records'}</button></div>}
-          <div className="p-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+          {ledgerHasMore&&<div className="shrink-0 flex justify-center border-t border-slate-100 p-3"><button type="button" onClick={()=>void loadMoreLedger()} disabled={ledgerMoreLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{ledgerMoreLoading?'Loading more payments…':'Load more payment records'}</button></div>}
+          <div className="shrink-0 p-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
             <span>Showing {filtered.length===0?0:(safePage-1)*pageSize+1}–{Math.min(safePage*pageSize,filtered.length)} of {filtered.length} recorded payments loaded from the payment ledger</span>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" disabled={safePage===1} onClick={()=>setPage(p=>Math.max(1,p-1))} className="rounded-lg border px-2 py-1 disabled:opacity-40" aria-label="Previous page">Previous</button>
