@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express, {Router} from 'express';
 import {inflateRawSync} from 'node:zlib';
 import {supabaseAdmin as db} from './db.js';
+import {queuePush} from './notification-worker.js';
 import {jambCombinationPayload,validateJambCombination,validateJambVerification,validateJambProgrammeVerification,validateJambEntryRequirements,validateJambProgrammeDiscovery} from './jamb-catalogue.js';
 
 const router=Router();
@@ -818,8 +819,26 @@ router.post('/notices',grant('super_admin','admin','content_editor'),wrap(async(
 router.patch('/notices/:id/status',grant('super_admin','admin'),wrap(async(req,res)=>{
  if(!uuid(req.params.id)||!['draft','published'].includes(req.body?.status))return res.status(400).json({error:'Invalid notice status.'});
  const status=req.body.status;
- const {data,error}=await db.from('upec_notices').update({status,published_at:status==='published'?new Date().toISOString():null}).eq('id',req.params.id).select('id,status').maybeSingle();
- if(error)throw error;if(!data)return res.status(404).json({error:'Notice not found.'});res.json({notice:data});
+ const {data,error}=await db.from('upec_notices').update({status,published_at:status==='published'?new Date().toISOString():null}).eq('id',req.params.id).select('id,title,body,audience,status').maybeSingle();
+ if(error)throw error;if(!data)return res.status(404).json({error:'Notice not found.'});
+ let pushQueued=0,pushWarning=null;
+ if(status==='published'){
+  try{
+   const accounts=await db.from('local_accounts').select('id').not('verified_at','is',null).limit(1000);
+   if(accounts.error)throw accounts.error;
+   let recipients=accounts.data||[];
+   if(data.audience==='students'){
+    const staff=await db.from('local_staff_members').select('account_id').limit(1000);
+    if(staff.error)throw staff.error;
+    const staffIds=new Set((staff.data||[]).map(row=>row.account_id));
+    recipients=recipients.filter(account=>!staffIds.has(account.id));
+   }
+   for(const account of recipients){
+    if(await queuePush({key:'notice:'+data.id+':'+account.id,to:account.id,title:data.title,body:data.body,url:'/student/portal#notices',data:{type:'notice',noticeId:data.id}}))pushQueued++;
+   }
+  }catch(pushError){pushWarning='The notice was published, but some browser push alerts could not be queued.';console.error('Notice push queue failed:',pushError);}
+ }
+ res.json({notice:data,pushQueued,pushWarning});
 }));
 router.get('/blog/posts',grant('super_admin','admin','content_editor'),wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_blog_posts').select('id,slug,title,category,excerpt,sections,minutes,status,published_at').order('created_at',{ascending:false}).limit(100);
