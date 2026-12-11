@@ -87,7 +87,8 @@ export default function AdminApp() {
 
   useEffect(() => {
     if (getStaffToken()) {
-      void verifyStaffSession();
+      window.dispatchEvent(new CustomEvent('upec-processing-start', { detail: { message: 'Restoring your secure Admin Desk session…' } }));
+      void verifyStaffSession().finally(() => window.dispatchEvent(new Event('upec-processing-end')));
     } else {
       setChecking(false);
     }
