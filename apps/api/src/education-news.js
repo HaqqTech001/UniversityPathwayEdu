@@ -2,10 +2,12 @@ import {Router} from 'express';
 
 const router = Router();
 
-const educationTopics = /\b(jamb|utme|waec|neco|nabteb|post[ -]?utme|admission|scholarship|grant|bursary|fellowship|education|university|polytechnic|college|school|student|examination|academic|curriculum|ministry of education|tertiary|higher education)\b/i;
+const educationTopics = /\b(jamb|utme|waec|neco|nabteb|post[ -]?utme|admission|scholarship|grant|bursary|fellowship|education|university|polytechnic|college|school|student|examination|exam|academic|curriculum|ministry of education|tertiary|higher education|teacher|teaching|learning|school fees|school calendar|school resumption|exam timetable|exam results|cut[ -]?off mark|accreditation|asuu|nuc|nbte|ncce|tetfund|federal ministry of education|state ministry of education|primary school|secondary school|basic education|ssce|wassce|postgraduate|matriculation|graduation)\b/i;
+const priorityTopics = /\b(jamb|utme|waec|neco|nabteb|post[ -]?utme|wassce|ssce|exam timetable|exam results|cut[ -]?off mark|asuu|nuc|nbte|ncce|tetfund)\b/i;
 const excludedTopics = /\b(entertainment|celebrity|football|premier league|betting|gossip)\b/i;
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const EMPTY_CACHE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 9000;
 let cache = { until: 0, items: [], provider: null };
 
@@ -45,16 +47,29 @@ function normalizeCurrents(article) {
   };
 }
 
+function relevanceScore(item) {
+  const text = item.title + ' ' + item.summary;
+  if (priorityTopics.test(text)) return 5;
+  if (/\\b(admission|scholarship|grant|bursary|fellowship|school|teacher|university|polytechnic|college|curriculum|education policy)\\b/i.test(text)) return 3;
+  return 1;
+}
+
+function publishedTime(item) {
+  const value = Date.parse(item.publishedAt || '');
+  return Number.isFinite(value) ? value : 0;
+}
+
 function filterAndDedupe(items) {
   const seen = new Set();
   return items
-    .filter(item => item && item.title && educationTopics.test(item.title + ' ' + item.summary) && !excludedTopics.test(item.title))
+    .filter(item => item && item.title && educationTopics.test(item.title + ' ' + item.summary) && !excludedTopics.test(item.title + ' ' + item.summary))
     .filter(item => {
       const key = item.url.toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     })
+    .sort((a, b) => relevanceScore(b) - relevanceScore(a) || publishedTime(b) - publishedTime(a))
     .slice(0, 18);
 }
 
@@ -63,7 +78,7 @@ async function fetchNewsData(apiKey) {
   endpoint.searchParams.set('country', 'ng');
   endpoint.searchParams.set('category', 'education');
   endpoint.searchParams.set('language', 'en');
-  endpoint.searchParams.set('timeframe', '72');
+  endpoint.searchParams.set('timeframe', '168');
   endpoint.searchParams.set('size', '10');
 
   const controller = new AbortController();
@@ -85,6 +100,7 @@ async function fetchNewsData(apiKey) {
 async function fetchCurrents(apiKey) {
   const endpoint = new URL('https://api.currentsapi.services/v1/latest-news');
   endpoint.searchParams.set('language', 'en');
+  endpoint.searchParams.set('country', 'NG');
   endpoint.searchParams.set('category', 'education');
   endpoint.searchParams.set('page_size', '20');
 
@@ -117,7 +133,7 @@ router.get('/education', async (_req, res) => {
   }
 
   if (cache.until > Date.now()) {
-    return res.json({ articles: cache.items, configured: true, provider: cache.provider, cached: true });
+    return res.json({ articles: cache.items, configured: true, provider: cache.provider, cached: true, region: 'NG' });
   }
 
   const providers = [
@@ -126,36 +142,62 @@ router.get('/education', async (_req, res) => {
   ].filter(Boolean);
 
   const failures = [];
+  const successfulProviders = [];
+  const collected = [];
+
+  // Query both configured providers. An empty result from the primary provider
+  // must not prevent the Nigerian feed from being populated by the fallback.
   for (const provider of providers) {
     try {
       const articles = await provider.fetch();
-      cache = {
-        until: Date.now() + CACHE_TTL_MS,
-        items: articles,
-        provider: provider.name,
-      };
-      return res.json({ articles, configured: true, provider: provider.name, cached: false });
+      successfulProviders.push(provider.name);
+      collected.push(...articles);
     } catch (error) {
       failures.push(provider.name + ': ' + String(error?.message || 'request failed'));
       console.error('Education news provider unavailable:', failures[failures.length - 1]);
     }
   }
 
-  // If every provider is temporarily unavailable, retain the last good feed briefly
-  // rather than making the public newsroom appear empty.
+  const articles = filterAndDedupe(collected);
+  if (articles.length) {
+    cache = {
+      until: Date.now() + CACHE_TTL_MS,
+      items: articles,
+      provider: successfulProviders.join(' + '),
+    };
+    return res.json({ articles, configured: true, provider: cache.provider, cached: false, region: 'NG' });
+  }
+
+  // Retain the last successful Nigerian feed if providers are temporarily unavailable.
   if (cache.items.length) {
     return res.json({
       articles: cache.items,
       configured: true,
       provider: cache.provider,
       stale: true,
+      region: 'NG',
+    });
+  }
+
+  if (successfulProviders.length) {
+    cache = {
+      until: Date.now() + EMPTY_CACHE_TTL_MS,
+      items: [],
+      provider: successfulProviders.join(' + '),
+    };
+    return res.json({
+      articles: [],
+      configured: true,
+      provider: cache.provider,
+      region: 'NG',
+      notice: 'No recent Nigerian education headlines were returned. Please check again shortly.',
     });
   }
 
   return res.status(503).json({
     articles: [],
     configured: true,
-    error: 'Educational news is temporarily unavailable. Please try again shortly.',
+    error: 'Nigerian education news is temporarily unavailable. Please try again shortly.',
   });
 });
 
