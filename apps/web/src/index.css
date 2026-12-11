@@ -448,3 +448,41 @@ h1, h2, h3, h4, p {
   .upec-hero-slide img{transform:none!important}
   .upec-hero-slide.is-active figcaption{opacity:1;transform:none}
 }
+
+
+/* Hero slide arrival: a brief cinematic light sweep and soft lens glow. */
+.upec-hero-slide::before{
+  content:"";
+  position:absolute;
+  z-index:2;
+  top:-18%;
+  bottom:-18%;
+  left:-58%;
+  width:34%;
+  pointer-events:none;
+  opacity:0;
+  transform:skewX(-18deg);
+  background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.035) 20%,rgba(255,255,255,.28) 48%,rgba(255,255,255,.08) 72%,transparent 100%);
+  filter:blur(3px);
+}
+.upec-hero-slide.is-active::before{
+  animation:upec-hero-light-sweep 1450ms cubic-bezier(.18,.72,.25,1) 180ms both;
+}
+.upec-hero-slide.is-active img{
+  animation:upec-hero-arrival-glow 1700ms ease-out 120ms both;
+}
+@keyframes upec-hero-light-sweep{
+  0%{left:-58%;opacity:0}
+  12%{opacity:.9}
+  72%{opacity:.62}
+  100%{left:125%;opacity:0}
+}
+@keyframes upec-hero-arrival-glow{
+  0%{filter:brightness(1.24) saturate(1.12)}
+  38%{filter:brightness(1.08) saturate(1.06)}
+  100%{filter:brightness(1) saturate(1)}
+}
+@media(prefers-reduced-motion:reduce){
+  .upec-hero-slide.is-active::before{animation:none}
+  .upec-hero-slide.is-active img{animation:none}
+}
