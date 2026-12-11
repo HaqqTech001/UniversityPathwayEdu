@@ -25,7 +25,7 @@ const galleryItems: GalleryItem[] = [
   {src:'/images/programme_international.jpg',title:'International Exams',category:'Programmes',caption:'Guidance for learners pursuing global study and examination goals.',tag:'Think beyond borders',icon:Globe2,tone:'gold'},
   {src:'/images/resource_centre.jpg',title:'Learning Resources',category:'Learning spaces',caption:'Resources that support independent study and classroom learning.',tag:'Knowledge within reach',icon:BookOpen,tone:'blue'},
 ];
-const categories=['All','Student life','Learning spaces','Academic preparation','Facilities','Programmes'];
+const categories=['All','Student life','Learning spaces','Academic preparation','Facilities','Programmes','Gallery'];
 
 function GalleryMedia({item, className = ''}:{item:GalleryItem;className?:string}) {
   if (item.videoSrc) return <video className={className} src={item.videoSrc} poster={item.src} muted playsInline loop autoPlay preload="metadata" />;
@@ -37,12 +37,24 @@ export default function GalleryPage(){
  const [selected,setSelected]=useState<number|null>(null);
  const [activeSlide,setActiveSlide]=useState(0);
  const [isPaused,setIsPaused]=useState(false);
+ const [publishedItems,setPublishedItems]=useState<GalleryItem[]>([]);
  const carouselRef=useRef<HTMLElement|null>(null);
- const visible=useMemo(()=>galleryItems.map((item,index)=>({...item,index})).filter(item=>category==='All'||item.category===category),[category]);
- const current=selected===null?null:galleryItems[selected];
- const move=(direction:number)=>setSelected(index=>index===null?0:(index+direction+galleryItems.length)%galleryItems.length);
- const nextSlide=useCallback(()=>setActiveSlide(index=>(index+1)%galleryItems.length),[]);
- const selectSlide=(index:number)=>setActiveSlide((index+galleryItems.length)%galleryItems.length);
+ const allItems=useMemo(()=>[...publishedItems,...galleryItems],[publishedItems]);
+ const visible=useMemo(()=>allItems.map((item,index)=>({...item,index})).filter(item=>category==='All'||item.category===category),[category,allItems]);
+ const current=selected===null?null:allItems[selected];
+ const move=(direction:number)=>setSelected(index=>index===null?0:(index+direction+allItems.length)%allItems.length);
+ const nextSlide=useCallback(()=>setActiveSlide(index=>(index+1)%allItems.length),[allItems.length]);
+ const selectSlide=(index:number)=>setActiveSlide((index+allItems.length)%allItems.length);
+ useEffect(()=>{
+  const controller=new AbortController();
+  fetch((import.meta.env.VITE_API_URL||'').replace(/\\/$/,'')+'/api/site-content/gallery',{signal:controller.signal})
+   .then(response=>response.ok?response.json():Promise.reject(new Error('Gallery feed unavailable')))
+   .then(data=>{
+    if(!Array.isArray(data.items))return;
+    setPublishedItems(data.items.map((item:any)=>({src:item.url,title:item.title,category:item.category||'Gallery',caption:item.caption||'',tag:item.category||'Gallery',icon:Camera,tone:'blue'})));
+   }).catch(()=>{});
+  return()=>controller.abort();
+ },[]);
 
  useEffect(()=>{
    const root=carouselRef.current;
@@ -90,7 +102,7 @@ export default function GalleryPage(){
    return ()=>{document.body.style.overflow=previousOverflow;window.removeEventListener('keydown',onKey);};
  },[selected]);
 
- const featured=galleryItems[activeSlide];
+ const featured=allItems[activeSlide]||allItems[0];
  const FeaturedIcon=featured.icon;
  return <main className="min-h-screen overflow-x-clip bg-[#f7f8fc]">
   <section className="relative isolate overflow-hidden bg-[#08163b] py-16 text-white sm:py-20 lg:py-24">
@@ -101,7 +113,7 @@ export default function GalleryPage(){
 
   <section ref={carouselRef} aria-label="Featured gallery highlights" className="mx-auto -mt-7 max-w-7xl px-4 sm:-mt-10 sm:px-8">
    <div className="relative isolate min-h-[420px] overflow-hidden rounded-[26px] bg-[#091633] shadow-[0_24px_70px_rgba(8,22,59,.2)] sm:min-h-[480px] lg:min-h-[540px]">
-    {galleryItems.map((item,index)=><div key={item.src} aria-hidden={activeSlide!==index} className={'absolute inset-0 transition-opacity duration-1000 ' +(activeSlide===index?'opacity-100':'pointer-events-none opacity-0')}>
+    {allItems.map((item,index)=><div key={item.src} aria-hidden={activeSlide!==index} className={'absolute inset-0 transition-opacity duration-1000 ' +(activeSlide===index?'opacity-100':'pointer-events-none opacity-0')}>
       <GalleryMedia item={item} className="h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-r from-[#06132f]/90 via-[#06132f]/55 to-[#06132f]/5"/>
       <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#06132f]/60 to-transparent"/>
@@ -114,9 +126,9 @@ export default function GalleryPage(){
        <button type="button" onClick={()=>setSelected(activeSlide)} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#111A43] transition hover:bg-[#f0bb5b] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"><Maximize2 size={15}/> View highlight</button>
       </div>
       <div className="mt-7 flex w-full min-w-0 items-center justify-between gap-3 sm:mt-8 sm:gap-4">
-       <div className="hidden min-w-0 flex-1 items-center gap-2 sm:flex" aria-label={'Slide '+(activeSlide+1)+' of '+galleryItems.length}>{galleryItems.map((item,index)=><button key={item.src} type="button" onClick={()=>selectSlide(index)} aria-label={'Show '+item.title} aria-current={activeSlide===index?'true':undefined} className={'h-1.5 rounded-full transition-all '+(activeSlide===index?'w-9 bg-[#f0bb5b]':'w-3 bg-white/50 hover:bg-white')}/>)}</div>
+       <div className="hidden min-w-0 flex-1 items-center gap-2 sm:flex" aria-label={'Slide '+(activeSlide+1)+' of '+allItems.length}>{allItems.map((item,index)=><button key={item.src} type="button" onClick={()=>selectSlide(index)} aria-label={'Show '+item.title} aria-current={activeSlide===index?'true':undefined} className={'h-1.5 rounded-full transition-all '+(activeSlide===index?'w-9 bg-[#f0bb5b]':'w-3 bg-white/50 hover:bg-white')}/>)}</div>
        <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:flex-none sm:justify-end">
-        <span className="text-xs font-bold tabular-nums text-white/75 sm:hidden">{String(activeSlide+1).padStart(2,'0')} <span className="text-white/40">/</span> {String(galleryItems.length).padStart(2,'0')}</span>
+        <span className="text-xs font-bold tabular-nums text-white/75 sm:hidden">{String(activeSlide+1).padStart(2,'0')} <span className="text-white/40">/</span> {String(allItems.length).padStart(2,'0')}</span>
         <div className="ml-auto flex shrink-0 items-center gap-2">
          <button type="button" onClick={()=>setIsPaused(value=>!value)} aria-label={isPaused?'Play slideshow':'Pause slideshow'} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><span className="sr-only">{isPaused?'Play':'Pause'}</span>{isPaused?<Play size={16}/>:<Pause size={16}/>}</button>
          <button type="button" onClick={()=>selectSlide(activeSlide-1)} aria-label="Previous highlight" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><ArrowLeft size={17}/></button>
