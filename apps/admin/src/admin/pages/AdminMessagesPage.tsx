@@ -174,7 +174,6 @@ export default function AdminMessagesPage() {
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Student Support Inbox</h1><p className="mt-1 text-xs text-slate-500">Real conversations from the authenticated student support service.</p></div>
     </header>
-    {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={16} className="shrink-0"/><span>{error}</span></div>}
     <div className="grid h-[min(84dvh,900px)] min-h-[500px] min-w-0 grid-cols-1 gap-3 overflow-hidden rounded-2xl lg:grid-cols-12">
       <aside className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-4 ${selectedId ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}`}>
         <div className="border-b border-slate-100 p-3">
