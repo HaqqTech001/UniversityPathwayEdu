@@ -26,12 +26,23 @@ function Modal({title,description,onClose,children,wide=false}:{title:string;des
 }
 
 function Metric({label,value,detail,icon:Icon,tone,progress}:{label:string;value:number|string;detail:string;icon:React.ElementType;tone:'navy'|'crimson'|'gold'|'green';progress:number}){
- const tones={navy:{bg:'from-[#111A43] to-[#25366f]',soft:'bg-white/10',icon:'text-white',bar:'bg-[#D5A75B'},label:'text-blue-100',detail:'text-blue-100/75'},crimson:{bg:'from-[#9f1d31] to-[#d04453]',soft:'bg-white/10',icon:'text-white',bar:'bg-white/80',label:'text-rose-100',detail:'text-rose-100/80'},gold:{bg:'from-[#9b6c20] to-[#d2a34b]',soft:'bg-white/15',icon:'text-white',bar:'bg-white/85',label:'text-amber-50',detail:'text-amber-50/85'},green:{bg:'from-[#087a60] to-[#16a17c]',soft:'bg-white/10',icon:'text-white',bar:'bg-emerald-100',label:'text-emerald-50',detail:'text-emerald-50/85'}};
- const t=tones[tone];
- return <article className={'relative isolate overflow-hidden rounded-[22px] bg-gradient-to-br p-4 text-white shadow-[0_12px_28px_rgba(17,26,67,.12)] sm:p-5 '+t.bg}>
-  <div className="absolute -right-8 -top-10 -z-10 h-32 w-32 rounded-full border-[22px] border-white/[.07]"/><div className="flex items-start justify-between gap-2"><div><p className={'text-[11px] font-bold '+t.label}>{label}</p><p className="mt-2 text-3xl font-black tracking-tight tabular-nums sm:text-[34px]">{value}</p></div><span className={'grid h-10 w-10 place-items-center rounded-2xl '+t.soft}><Icon size={19} className={t.icon}/></span></div>
-  <div className="mt-4"><div className="h-1.5 overflow-hidden rounded-full bg-black/15"><div className={'h-full rounded-full '+t.bar} style={{width:Math.max(4,Math.min(100,progress))+'%'}}/></div><p className={'mt-2 text-[10px] font-semibold '+t.detail}>{detail}</p></div>
- </article>;
+ const palette={
+  navy:{card:'from-[#111A43] to-[#25366f]',iconBg:'bg-white/10',bar:'bg-[#D5A75B]',label:'text-blue-100',detail:'text-blue-100/75'},
+  crimson:{card:'from-[#9f1d31] to-[#d04453]',iconBg:'bg-white/10',bar:'bg-white/80',label:'text-rose-100',detail:'text-rose-100/80'},
+  gold:{card:'from-[#9b6c20] to-[#d2a34b]',iconBg:'bg-white/15',bar:'bg-white/85',label:'text-amber-50',detail:'text-amber-50/85'},
+  green:{card:'from-[#087a60] to-[#16a17c]',iconBg:'bg-white/10',bar:'bg-emerald-100',label:'text-emerald-50',detail:'text-emerald-50/85'}
+ };
+ const t=palette[tone];
+ return (
+  <article className={`relative isolate overflow-hidden rounded-[22px] bg-gradient-to-br p-4 text-white shadow-[0_12px_28px_rgba(17,26,67,.12)] sm:p-5 ${t.card}`}>
+   <div className="absolute -right-8 -top-10 -z-10 h-32 w-32 rounded-full border-[22px] border-white/[.07]"/>
+   <div className="flex items-start justify-between gap-2">
+    <div><p className={`text-[11px] font-bold ${t.label}`}>{label}</p><p className="mt-2 text-3xl font-black tracking-tight tabular-nums sm:text-[34px]">{value}</p></div>
+    <span className={`grid h-10 w-10 place-items-center rounded-2xl ${t.iconBg}`}><Icon size={19} className="text-white"/></span>
+   </div>
+   <div className="mt-4"><div className="h-1.5 overflow-hidden rounded-full bg-black/15"><div className={`h-full rounded-full ${t.bar}`} style={{width:`${Math.max(4,Math.min(100,progress))}%`}}/></div><p className={`mt-2 text-[10px] font-semibold ${t.detail}`}>{detail}</p></div>
+  </article>
+ );
 }
 
 const field="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-[#111A43] outline-none transition placeholder:text-slate-400 focus:border-[#C62839] focus:ring-4 focus:ring-[#C62839]/10";
