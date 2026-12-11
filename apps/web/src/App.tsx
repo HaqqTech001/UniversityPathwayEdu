@@ -18,6 +18,7 @@ import ApplyPage from './pages/ApplyPage';
 import StudentPortalPage from './pages/StudentPortalPage';
 import AuthPage from './pages/AuthPage';
 import GalleryPage from './pages/GalleryPage';
+import PrivacyTermsPage from './pages/PrivacyTermsPage';
 
 export default function App() {
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -158,6 +159,12 @@ export default function App() {
 
       case '/gallery':
         return <GalleryPage />;
+
+      case '/privacy':
+        return <PrivacyTermsPage kind="privacy" onNavigate={navigate} />;
+
+      case '/terms':
+        return <PrivacyTermsPage kind="terms" onNavigate={navigate} />;
 
       case '/code-of-conduct':
         return <StudentCodeOfConduct />;
