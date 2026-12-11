@@ -46,21 +46,39 @@ export default function GalleryPage(){
 
  useEffect(()=>{
    const root=carouselRef.current;
-   if(!root)return;
+   if(!root||isPaused)return;
    let reducedMotion=false;
    try { reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
-   if(reducedMotion||isPaused)return;
+   if(reducedMotion)return;
    let timer:number|undefined;
-   const start=()=>{window.clearInterval(timer);timer=window.setInterval(nextSlide,5600);};
-   const stop=()=>window.clearInterval(timer);
+   let hovered=false;
+   let focused=false;
+   const stop=()=>{if(timer!==undefined){window.clearInterval(timer);timer=undefined;}};
+   const start=()=>{
+     stop();
+     if(!document.hidden&&!hovered&&!focused)timer=window.setInterval(nextSlide,5200);
+   };
+   const onMouseEnter=()=>{hovered=true;stop();};
+   const onMouseLeave=()=>{hovered=false;start();};
+   const onFocusIn=()=>{focused=true;stop();};
+   const onFocusOut=(event:FocusEvent)=>{
+     if(!root.contains(event.relatedTarget as Node|null)){focused=false;start();}
+   };
    const onVisibility=()=>document.hidden?stop():start();
-   root.addEventListener('mouseenter',stop);
-   root.addEventListener('mouseleave',start);
-   root.addEventListener('focusin',stop);
-   root.addEventListener('focusout',event=>{if(!root.contains(event.relatedTarget as Node|null))start();});
+   root.addEventListener('mouseenter',onMouseEnter);
+   root.addEventListener('mouseleave',onMouseLeave);
+   root.addEventListener('focusin',onFocusIn);
+   root.addEventListener('focusout',onFocusOut);
    document.addEventListener('visibilitychange',onVisibility);
    start();
-   return ()=>{stop();root.removeEventListener('mouseenter',stop);root.removeEventListener('mouseleave',start);root.removeEventListener('focusin',stop);document.removeEventListener('visibilitychange',onVisibility);};
+   return ()=>{
+     stop();
+     root.removeEventListener('mouseenter',onMouseEnter);
+     root.removeEventListener('mouseleave',onMouseLeave);
+     root.removeEventListener('focusin',onFocusIn);
+     root.removeEventListener('focusout',onFocusOut);
+     document.removeEventListener('visibilitychange',onVisibility);
+   };
  },[isPaused,nextSlide]);
 
  useEffect(()=>{
@@ -95,12 +113,15 @@ export default function GalleryPage(){
        <p className="mt-3 max-w-lg text-sm leading-7 text-slate-200 sm:text-base">{featured.caption}</p>
        <button type="button" onClick={()=>setSelected(activeSlide)} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#111A43] transition hover:bg-[#f0bb5b] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"><Maximize2 size={15}/> View highlight</button>
       </div>
-      <div className="mt-8 flex items-center justify-between gap-4">
-       <div className="flex items-center gap-2" aria-label={'Slide '+(activeSlide+1)+' of '+galleryItems.length}>{galleryItems.map((item,index)=><button key={item.src} type="button" onClick={()=>selectSlide(index)} aria-label={'Show '+item.title} aria-current={activeSlide===index?'true':undefined} className={'h-1.5 rounded-full transition-all '+(activeSlide===index?'w-9 bg-[#f0bb5b]':'w-3 bg-white/50 hover:bg-white')}/>)}</div>
-       <div className="flex items-center gap-2">
-        <button type="button" onClick={()=>setIsPaused(value=>!value)} aria-label={isPaused?'Play slideshow':'Pause slideshow'} className="rounded-full border border-white/30 bg-white/10 p-2.5 text-white backdrop-blur hover:bg-white/20"><span className="sr-only">{isPaused?'Play':'Pause'}</span>{isPaused?<Play size={16}/>:<Pause size={16}/>}</button>
-        <button type="button" onClick={()=>selectSlide(activeSlide-1)} aria-label="Previous highlight" className="rounded-full border border-white/30 bg-white/10 p-2.5 text-white backdrop-blur hover:bg-white/20"><ArrowLeft size={17}/></button>
-        <button type="button" onClick={()=>selectSlide(activeSlide+1)} aria-label="Next highlight" className="rounded-full border border-white/30 bg-white/10 p-2.5 text-white backdrop-blur hover:bg-white/20"><ArrowRight size={17}/></button>
+      <div className="mt-7 flex w-full min-w-0 items-center justify-between gap-3 sm:mt-8 sm:gap-4">
+       <div className="hidden min-w-0 flex-1 items-center gap-2 sm:flex" aria-label={'Slide '+(activeSlide+1)+' of '+galleryItems.length}>{galleryItems.map((item,index)=><button key={item.src} type="button" onClick={()=>selectSlide(index)} aria-label={'Show '+item.title} aria-current={activeSlide===index?'true':undefined} className={'h-1.5 rounded-full transition-all '+(activeSlide===index?'w-9 bg-[#f0bb5b]':'w-3 bg-white/50 hover:bg-white')}/>)}</div>
+       <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:flex-none sm:justify-end">
+        <span className="text-xs font-bold tabular-nums text-white/75 sm:hidden">{String(activeSlide+1).padStart(2,'0')} <span className="text-white/40">/</span> {String(galleryItems.length).padStart(2,'0')}</span>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+         <button type="button" onClick={()=>setIsPaused(value=>!value)} aria-label={isPaused?'Play slideshow':'Pause slideshow'} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><span className="sr-only">{isPaused?'Play':'Pause'}</span>{isPaused?<Play size={16}/>:<Pause size={16}/>}</button>
+         <button type="button" onClick={()=>selectSlide(activeSlide-1)} aria-label="Previous highlight" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><ArrowLeft size={17}/></button>
+         <button type="button" onClick={()=>selectSlide(activeSlide+1)} aria-label="Next highlight" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><ArrowRight size={17}/></button>
+        </div>
        </div>
       </div>
     </div>
