@@ -9,6 +9,7 @@ export default function NewsPage({onNavigate,embedded=false}:Props){
  const [stories,setStories]=useState<Article[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[configured,setConfigured]=useState(true);
  const [reloadKey,setReloadKey]=useState(0);
  const [selected,setSelected]=useState<Article|null>(null);
+
  const [embedState,setEmbedState]=useState<'checking'|'embedded'|'fallback'>('fallback');
  useEffect(()=>{
   if(!selected){setEmbedState('fallback');return;}
