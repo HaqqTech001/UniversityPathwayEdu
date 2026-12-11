@@ -30,6 +30,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   GraduationCap,
+  Globe,
 } from 'lucide-react';
 import { AdminTabId, ADMIN_NAV_ITEMS } from './types';
 
@@ -133,6 +134,8 @@ export default function AdminLayout({
         return <Bell size={size} />;
       case 'Users':
         return <Users size={size} />;
+      case 'Globe':
+        return <Globe size={size} />;
       default:
         return <Home size={size} />;
     }

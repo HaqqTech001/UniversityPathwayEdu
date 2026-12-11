@@ -12,6 +12,7 @@ import AdminNoticeBoardPage from './pages/AdminNoticeBoardPage';
 import AdminMessagesPage from './pages/AdminMessagesPage';
 import AdminNotificationsPage from './pages/AdminNotificationsPage';
 import AdminStaffPage from './pages/AdminStaffPage';
+import AdminWebsiteContentPage from './pages/AdminWebsiteContentPage';
 
 interface AdminPortalAppProps {
   onNavigate?: (path: string) => void;
@@ -37,6 +38,7 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
         'messages',
         'notifications',
         'staff',
+        'website-content',
       ];
       if (validTabs.includes(hash as AdminTabId) && (hash !== 'finance' || canManageFinance)) {
         return hash as AdminTabId;
@@ -132,6 +134,8 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
         return <AdminNotificationsPage />;
       case 'staff':
         return <AdminStaffPage />;
+      case 'website-content':
+        return <AdminWebsiteContentPage role={role} />;
       default:
         return <AdminDashboardPage onNavigateTab={handleTabChange} />;
     }

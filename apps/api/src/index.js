@@ -3,6 +3,7 @@ import {queueMonthlyPaymentReminders} from './payment-reminders.js';
 import educationNews from './education-news.js';
 import {queueExamReminders,processEmailOutbox,processPushOutbox} from './notification-worker.js';
 import publicBlog from './public-blog.js';
+import {siteContentPublic} from './site-content.js';
 import 'dotenv/config';
 import express from 'express';
 import localAuth from './local-auth.js';
@@ -38,6 +39,7 @@ app.use((req,res,next)=>{
  next();
 });
 app.use('/api/blog',publicBlog);
+app.use('/api/site-content',siteContentPublic);
 app.use('/api/news',educationNews);
 app.use('/api/auth',localAuth);
 app.use('/api/student',studentPortal);

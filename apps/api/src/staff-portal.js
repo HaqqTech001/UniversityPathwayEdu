@@ -2,6 +2,7 @@ import {staffBachsPayments} from './bachs-payments.js';
 import {studentLessonFeeChangeEmail,lessonFeeChangeEmail} from './fee-email-templates.js';
 import {queueEmail,queuePush} from './notification-worker.js';
 import academicRoutes from './academic-routes.js';
+import {siteContentStaff} from './site-content.js';
 import guardianCbtRoutes from './guardian-cbt-routes.js';
 import {Router} from 'express';
 import crypto from 'node:crypto';
@@ -47,6 +48,7 @@ router.use(wrap(async(req,res,next)=>{
 }));
 router.use('/finance/bachs-payments',staffBachsPayments);
 router.use('/academic',academicRoutes);
+router.use('/website-content',siteContentStaff);
 router.use('/assessments',guardianCbtRoutes);
 router.get('/me',(req,res)=>res.json({role:req.staff.role,permissions:req.staff.permissions}));
 const permit=permission=>(req,res,next)=>req.staff.permissions.includes(permission)?next():res.status(403).json({error:'Insufficient staff permissions.'});
