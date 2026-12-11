@@ -161,7 +161,7 @@ export default function GalleryPage(){
     <div className="overflow-hidden rounded-2xl bg-black shadow-2xl sm:rounded-3xl">
      {current.videoSrc?<video src={current.videoSrc} poster={current.src} controls autoPlay playsInline className="max-h-[72vh] w-full bg-black object-contain"/>:<img src={current.src} alt={current.title} className="max-h-[72vh] w-full object-contain"/>}
     </div>
-    <div className="mt-4 px-2 text-center text-white"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#f0bb5b]">{current.category} · {selected!+1} / {galleryItems.length}</p><h2 className="mt-1 font-serif text-xl font-extrabold sm:text-2xl">{current.title}</h2><p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-slate-300">{current.caption}</p></div>
+    <div className="mt-4 px-2 text-center text-white"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#f0bb5b]">{current.category} · {selected!+1} / {allItems.length}</p><h2 className="mt-1 font-serif text-xl font-extrabold sm:text-2xl">{current.title}</h2><p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-slate-300">{current.caption}</p></div>
    </div>
    <button type="button" onClick={event=>{event.stopPropagation();move(1);}} aria-label="Next item" className="fixed right-2 top-1/2 z-20 -translate-y-1/2 rounded-full border border-white/20 bg-white/10 p-3 text-white backdrop-blur hover:bg-white/20 sm:right-7"><ArrowRight size={19}/></button>
   </div>}
