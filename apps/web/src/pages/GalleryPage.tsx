@@ -47,7 +47,7 @@ export default function GalleryPage(){
  const selectSlide=(index:number)=>setActiveSlide((index+allItems.length)%allItems.length);
  useEffect(()=>{
   const controller=new AbortController();
-  fetch((import.meta.env.VITE_API_URL||'').replace(/\\/$/,'')+'/api/site-content/gallery',{signal:controller.signal})
+   fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/site-content/gallery',{signal:controller.signal})
    .then(response=>response.ok?response.json():Promise.reject(new Error('Gallery feed unavailable')))
    .then(data=>{
     if(!Array.isArray(data.items))return;
