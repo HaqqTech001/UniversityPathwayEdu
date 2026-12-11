@@ -64,11 +64,11 @@ async function inspectPublisherEmbed(urlValue, parentOrigin) {
     let current = target;
     for (let redirects = 0; redirects <= 4; redirects += 1) {
       response = await fetch(current, {
-        method: 'HEAD',
+        method: 'GET',
         redirect: 'manual',
+        headers: { 'User-Agent': 'UPEC-Education-News/1.0', Accept: 'text/html', Range: 'bytes=0-0' },
         signal: controller.signal,
-        headers: { 'User-Agent': 'UPEC-Education-News/1.0', Accept: 'text/html' },
-      });
+        });
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       const location = response.headers.get('location');
       if (!location || redirects === 4) return { embeddable: false, reason: 'redirect_unavailable' };
@@ -79,7 +79,8 @@ async function inspectPublisherEmbed(urlValue, parentOrigin) {
       current = next;
     }
 
-    if (!response?.ok) return { embeddable: false, reason: 'publisher_unavailable' };
+    if (!response?.ok && response?.status !== 206) return { embeddable: false, reason: 'publisher_unavailable' };
+    try { await response.body?.cancel(); } catch {}
     if (!/^text\/html(?:;|$)/i.test(response.headers.get('content-type') || '')) {
       return { embeddable: false, reason: 'not_html' };
     }
