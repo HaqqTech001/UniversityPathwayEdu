@@ -8,6 +8,7 @@ const api=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,
 export default function NewsPage({onNavigate,embedded=false}:Props){
  const [stories,setStories]=useState<Article[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[configured,setConfigured]=useState(true);
  const [reloadKey,setReloadKey]=useState(0);
+ const [selected,setSelected]=useState<Article|null>(null);
  const [embedState,setEmbedState]=useState<'checking'|'embedded'|'fallback'>('fallback');
  useEffect(()=>{
   if(!selected){setEmbedState('fallback');return;}
@@ -19,7 +20,7 @@ export default function NewsPage({onNavigate,embedded=false}:Props){
    .catch(error=>{if(error.name!=='AbortError')setEmbedState('fallback');});
   return()=>controller.abort();
  },[selected?.url]);
- const [category,setCategory]=useState<string>('All updates'),[query,setQuery]=useState(''),[selected,setSelected]=useState<Article|null>(null);
+ const [category,setCategory]=useState<string>('All updates'),[query,setQuery]=useState('');
  useEffect(()=>{const controller=new AbortController();fetch(api+'/api/news/education',{signal:controller.signal}).then(async r=>{const value=await r.json();if(!r.ok)throw Error(value.error||'News unavailable');setStories(Array.isArray(value.articles)?value.articles:[]);setConfigured(value.configured!==false);}).catch(e=>{if(e.name!=='AbortError')setError('News cannot be loaded right now. Please check again later.');}).finally(()=>setLoading(false));return()=>controller.abort();},[reloadKey]);
  const visible=useMemo(()=>stories.filter(s=>(category==='All updates'||topicFor(s)===category)&&[s.title,s.summary,s.source].join(' ').toLowerCase().includes(query.toLowerCase())),[stories,category,query]);
  const featured=visible[0];
