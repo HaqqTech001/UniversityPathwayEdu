@@ -6,7 +6,87 @@ const educationTopics = /\b(jamb|utme|waec|neco|nabteb|post[ -]?utme|admission|s
 const priorityTopics = /\b(jamb|utme|waec|neco|nabteb|post[ -]?utme|wassce|ssce|exam timetable|exam results|cut[ -]?off mark|asuu|nuc|nbte|ncce|tetfund)\b/i;
 const excludedTopics = /\b(entertainment|celebrity|football|premier league|betting|gossip)\b/i;
 
-const CACHE_TTL_MS = 30 * 60 * 1000;
+
+const EMBEDDABLE_PUBLISHER_HOSTS = [
+  'punchng.com',
+  'thegazette.ng',
+  'schoolngr.com',
+  'fellowpress.com',
+  'premiumtimesng.com',
+  'guardian.ng',
+];
+
+function isSupportedPublisherHost(hostname) {
+  const host = hostname.toLowerCase();
+  return EMBEDDABLE_PUBLISHER_HOSTS.some(domain => host === domain || host.endsWith('.' + domain));
+}
+
+function framePolicyAllowsEmbedding(headers, parentOrigin) {
+  // A publisher's explicit frame restrictions always win; UPEC never proxies
+  // or rewrites a publisher page to bypass them.
+  if (headers.get('x-frame-options')) return false;
+  const policies = headers.get('content-security-policy');
+  if (!policies) return true;
+
+  const directives = policies.split(',').map(policy => {
+    const directive = policy.split(';').map(part => part.trim()).find(part => /^frame-ancestors\\s/i.test(part));
+    return directive ? directive.replace(/^frame-ancestors\\s+/i, '').split(/\\s+/) : null;
+  }).filter(Boolean);
+
+  if (!directives.length) return true;
+  return directives.every(allowed => {
+    if (allowed.includes("'none'") || allowed.includes("'self'")) return false;
+    if (allowed.includes('*') || allowed.includes('https:')) return true;
+    return Boolean(parentOrigin && allowed.some(value => value.replace(/\\/$/, '') === parentOrigin));
+  });
+}
+
+async function inspectPublisherEmbed(urlValue, parentOrigin) {
+  let target;
+  try {
+    target = new URL(String(urlValue || ''));
+  } catch {
+    return { embeddable: false, reason: 'invalid_url' };
+  }
+  if (target.protocol !== 'https:' || target.username || target.password || !isSupportedPublisherHost(target.hostname)) {
+    return { embeddable: false, reason: 'publisher_not_supported' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    let response;
+    let current = target;
+    for (let redirects = 0; redirects <= 4; redirects += 1) {
+      response = await fetch(current, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: { 'User-Agent': 'UPEC-Education-News/1.0', Accept: 'text/html' },
+      });
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get('location');
+      if (!location || redirects === 4) return { embeddable: false, reason: 'redirect_unavailable' };
+      const next = new URL(location, current);
+      if (next.protocol !== 'https:' || !isSupportedPublisherHost(next.hostname)) {
+        return { embeddable: false, reason: 'publisher_redirect_not_supported' };
+      }
+      current = next;
+    }
+
+    if (!response?.ok) return { embeddable: false, reason: 'publisher_unavailable' };
+    if (!/^text\\/html(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+      return { embeddable: false, reason: 'not_html' };
+    }
+    const embeddable = framePolicyAllowsEmbedding(response.headers, parentOrigin);
+    return { embeddable, reason: embeddable ? 'publisher_headers_allow_embedding' : 'publisher_restricts_embedding' };
+  } catch {
+    return { embeddable: false, reason: 'publisher_check_unavailable' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+\nconst CACHE_TTL_MS = 30 * 60 * 1000;
 const EMPTY_CACHE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 9000;
 let cache = { until: 0, items: [], provider: null };
@@ -146,6 +226,12 @@ async function fetchCurrents(apiKey) {
   }
   return filterAndDedupe(articles);
 }
+
+router.get('/education/embed-check', async (req, res) => {
+  const result = await inspectPublisherEmbed(req.query.url, req.get('origin'));
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(result);
+});
 
 router.get('/education', async (_req, res) => {
   const newsDataKey = process.env.NEWSDATA_API_KEY?.trim();
