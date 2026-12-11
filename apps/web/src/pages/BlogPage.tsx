@@ -71,7 +71,31 @@ export default function BlogPage({ onNavigate }: PageProps) {
   if(slug&&!selected) return <main className="mx-auto max-w-4xl px-5 py-28 text-center"><h1 className="text-4xl font-extrabold text-[#111A43]">Article not found</h1><p className="mt-4 text-slate-600">This guide is unavailable or its address is incorrect.</p><button type="button" onClick={()=>navigate('/blog')} className="mt-7 font-bold text-[#C62839] underline">Back to academic insights</button></main>;
   if(selected) {
     const related=available.filter(a=>a.slug!==selected.slug&&a.category===selected.category).slice(0,2);
-    return <main className="bg-[#F7F8FC]">
+    return <main className="min-h-screen bg-[#F7F8FC]">
+      <section className="bg-[#111A43] px-5 py-14 text-white sm:px-8 sm:py-20">
+        <div className="mx-auto max-w-4xl">
+          <button type="button" onClick={()=>navigate('/blog')} className="mb-9 inline-flex items-center gap-2 text-sm font-bold text-white/80 transition hover:text-[#D5A75B]"><ArrowLeft size={17}/> Back to newsroom</button>
+          <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#D5A75B]">{selected.category} <span className="mx-2 text-white/40">/</span> {selected.minutes} min read</p>
+          <h1 className="mt-5 font-serif text-4xl font-extrabold leading-tight sm:text-6xl">{selected.title}</h1>
+          <p className="mt-6 max-w-3xl text-base leading-8 text-white/75 sm:text-lg">{selected.excerpt}</p>
+        </div>
+      </section>
+      <div className="mx-auto grid max-w-7xl gap-12 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <article className="min-w-0">
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
+            <div className="mb-8 flex items-center gap-3 border-b border-slate-100 pb-6 text-sm text-slate-500"><BookOpen size={18} className="text-[#C62839]"/> Academic guidance from University Pathway</div>
+            <div className="space-y-10">{selected.sections.map((section,index)=><section key={section.heading}><h2 className="font-serif text-2xl font-extrabold text-[#111A43] sm:text-3xl">{index+1}. {section.heading}</h2><p className="mt-4 whitespace-pre-line text-base leading-8 text-slate-700">{section.body}</p></section>)}</div>
+            <div className="mt-12 border-t border-slate-100 pt-6"><button type="button" onClick={()=>navigate('/blog')} className="inline-flex items-center gap-2 rounded-full bg-[#111A43] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#C62839]"><ArrowLeft size={16}/> Back to all stories</button></div>
+          </div>
+        </article>
+        <aside className="space-y-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6"><p className="text-xs font-extrabold uppercase tracking-widest text-[#C62839]">Keep exploring</p><h2 className="mt-3 font-serif text-xl font-extrabold text-[#111A43]">Related insights</h2>{related.length?<div className="mt-5 space-y-5">{related.map(article=><button key={article.slug} type="button" onClick={()=>navigate('/blog/'+article.slug)} className="block w-full border-t border-slate-100 pt-4 text-left group"><span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{article.category}</span><span className="mt-2 block font-bold leading-snug text-[#111A43] group-hover:text-[#C62839]">{article.title}</span><span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#C62839]">Read guide <ArrowRight size={13}/></span></button>)}</div>:<p className="mt-3 text-sm leading-6 text-slate-600">More articles in this category will appear here as they are published.</p>}</div>
+          <div className="rounded-2xl bg-[#111A43] p-6 text-white"><h3 className="font-serif text-xl font-extrabold">Need more guidance?</h3><p className="mt-3 text-sm leading-6 text-white/75">Our team can help you understand your next academic step.</p><button type="button" onClick={()=>navigate('/contact')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#D5A75B]">Contact our team <ArrowRight size={16}/></button></div>
+        </aside>
+      </div>
+    </main>;
+  }
+  return <main className="bg-[#F7F8FC]">
     <section className="relative overflow-hidden bg-[#111A43] px-5 py-16 text-white sm:px-8 sm:py-24">
       <div className="pointer-events-none absolute -right-28 -top-36 h-[30rem] w-[30rem] rounded-full border-[5rem] border-white/5"/>
       <div className="relative mx-auto max-w-7xl">
