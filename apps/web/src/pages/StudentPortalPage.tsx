@@ -82,6 +82,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'documents',
     'cbt',
     'resources',
+    'notifications',
     'notices',
     'messages',
     'payments',
@@ -444,6 +445,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
             onNavigateTab={selectPortalTab}
           />
         )}
+
+        {dashboardTab === 'notifications' && <StudentNotifications />}
 
         {/* =========================================================================
             TAB 7: NOTICE BOARD (Category Pills, Pinned Cards, Feed & Important Dates)
