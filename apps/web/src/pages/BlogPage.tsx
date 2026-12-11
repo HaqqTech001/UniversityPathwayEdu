@@ -125,4 +125,4 @@ export default function BlogPage({ onNavigate }: PageProps) {
       </section>
       <section className="mt-16 rounded-3xl bg-[#111A43] px-8 py-10 text-white sm:px-12"><h2 className="font-serif text-2xl font-extrabold sm:text-3xl">Have a question about your next academic step?</h2><p className="mt-4 max-w-2xl text-sm leading-7 text-white/75">Speak with our team or explore the programmes and resources available to support your journey.</p><div className="mt-7 flex flex-wrap gap-3"><button type="button" onClick={()=>navigate('/contact')} className="rounded-full bg-[#C62839] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">Contact our team</button><button type="button" onClick={()=>navigate('/programmes')} className="rounded-full border border-white/40 px-6 py-3 text-sm font-bold text-white hover:bg-white/10">Explore programmes</button></div></section>
     </div>
-  </main>;
+  </main>;}
