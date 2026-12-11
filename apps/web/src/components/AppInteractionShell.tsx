@@ -14,6 +14,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [networkBusy, setNetworkBusy] = useState(false);
+  const [processingMessage, setProcessingMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const originalFetch = window.fetch;
@@ -38,6 +39,20 @@ export default function AppInteractionShell({ children }: { children: React.Reac
       if (showTimer !== undefined) window.clearTimeout(showTimer);
       if (window.fetch === trackedFetch) window.fetch = originalFetch;
       if (refreshTimeout.current !== undefined) window.clearTimeout(refreshTimeout.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const start = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      setProcessingMessage(detail?.message?.trim() || 'Preparing your experience…');
+    };
+    const end = () => setProcessingMessage(null);
+    window.addEventListener('upec-processing-start', start);
+    window.addEventListener('upec-processing-end', end);
+    return () => {
+      window.removeEventListener('upec-processing-start', start);
+      window.removeEventListener('upec-processing-end', end);
     };
   }, []);
 
@@ -119,6 +134,22 @@ export default function AppInteractionShell({ children }: { children: React.Reac
         <span className={'app-pull-icon' + (refreshing || pull >= 66 ? ' is-spinning' : '')}><span /></span>
       </div>
       <div className="app-page-transition">{children}</div>
+      {processingMessage && (
+        <div className="upec-processing-overlay" role="status" aria-live="polite" aria-label={processingMessage}>
+          <div className="upec-processing-panel">
+            <div className="upec-processing-orbit" aria-hidden="true">
+              <span className="upec-processing-orbit__ring upec-processing-orbit__ring--outer" />
+              <span className="upec-processing-orbit__ring upec-processing-orbit__ring--middle" />
+              <span className="upec-processing-orbit__ring upec-processing-orbit__ring--inner" />
+              <span className="upec-processing-orbit__core"><i /><i /><i /></span>
+            </div>
+            <p className="upec-processing-eyebrow">UNIVERSITY PATHWAY</p>
+            <p className="upec-processing-message">{processingMessage}</p>
+            <div className="upec-processing-track" aria-hidden="true"><span /></div>
+            <p className="upec-processing-note">Please wait while we get everything ready</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
