@@ -31,7 +31,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
   const [activeHeroSlide, setActiveHeroSlide] = useState(0);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setActiveHeroSlide((current) => (current + 1) % 4), 5200);
+    const timer = window.setInterval(() => setActiveHeroSlide((current) => (current + 1) % 4), 8200);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -68,7 +68,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 <div className="upec-hero-frame__inner">
                   <div className="upec-hero-slides" aria-label="University Pathway learning experiences">
                     <figure className={`upec-hero-slide ${activeHeroSlide === 0 ? "is-active" : ""}`}><img src="/images/african_students_hero.jpg" alt="Students learning together" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="/images/classroom.jpg" alt="Students participating in a classroom" loading="lazy"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="/images/classroom.jpg" alt="Students participating in a classroom" loading="eager"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
                     <figure className={`upec-hero-slide ${activeHeroSlide === 2 ? "is-active" : ""}`}><img src="/images/student_writing_banner.jpg" alt="Learner focused on academic work" loading="lazy"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
                     <figure className={`upec-hero-slide ${activeHeroSlide === 3 ? "is-active" : ""}`}><img src="/images/campus_atmosphere.jpg" alt="A welcoming academic environment" loading="lazy"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
                   </div>
