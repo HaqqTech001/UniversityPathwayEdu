@@ -92,7 +92,8 @@ async function inspectPublisherEmbed(urlValue, parentOrigin) {
     clearTimeout(timer);
   }
 }
-\nconst CACHE_TTL_MS = 30 * 60 * 1000;
+
+const CACHE_TTL_MS = 30 * 60 * 1000;
 const EMPTY_CACHE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 9000;
 let cache = { until: 0, items: [], provider: null };
