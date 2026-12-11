@@ -8,8 +8,9 @@ export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-he
  const [error,setError]=useState('');
  const submit=async(event)=>{
   event.preventDefault();if(busy)return;setBusy(true);setError('');
-  try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false)setError('Your staff session could not be verified. Please try again.');}
-  catch(err){setError(err instanceof Error?err.message:'Unable to sign in');}
+  window.dispatchEvent(new CustomEvent('upec-processing-start',{detail:{message:'Verifying your staff access and preparing the Admin Desk…'}}));
+  try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false)setError('Your staff session could not be verified. Please try again.');else window.setTimeout(()=>window.dispatchEvent(new Event('upec-processing-end')),650);}
+  catch(err){setError(err instanceof Error?err.message:'Unable to sign in');window.dispatchEvent(new Event('upec-processing-end'));}
   finally{setBusy(false);}
  };
  return <main className="ops-login-screen">
