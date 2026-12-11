@@ -486,3 +486,24 @@ h1, h2, h3, h4, p {
   .upec-hero-slide.is-active::before{animation:none}
   .upec-hero-slide.is-active img{animation:none}
 }
+
+
+/* UPEC central processing experience — distinct from compact inline loading. */
+.upec-processing-overlay{position:fixed;inset:0;z-index:11050;display:grid;place-items:center;padding:24px;background:rgba(8,22,59,.79);-webkit-backdrop-filter:blur(5px) saturate(118%);backdrop-filter:blur(5px) saturate(118%);animation:upec-processing-fade-in .24s ease-out both}
+.upec-processing-panel{display:flex;width:min(100%,390px);flex-direction:column;align-items:center;text-align:center;color:#fff;animation:upec-processing-rise .38s cubic-bezier(.2,.8,.2,1) both}
+.upec-processing-orbit{position:relative;width:142px;height:142px;margin-bottom:25px;filter:drop-shadow(0 0 24px rgba(213,167,91,.2))}
+.upec-processing-orbit__ring{position:absolute;inset:0;border-radius:50%;border:2px solid transparent}
+.upec-processing-orbit__ring--outer{border-top-color:#f0bb5b;border-right-color:rgba(240,187,91,.78);border-bottom-color:rgba(198,40,57,.28);border-left-color:rgba(255,255,255,.16);box-shadow:0 0 18px rgba(213,167,91,.2),inset 0 0 15px rgba(213,167,91,.08);animation:upec-processing-spin 2.8s linear infinite}
+.upec-processing-orbit__ring--middle{inset:13px;border-width:3px;border-top-color:#e84a5c;border-right-color:rgba(198,40,57,.22);border-bottom-color:rgba(213,167,91,.8);border-left-color:rgba(255,255,255,.2);box-shadow:0 0 18px rgba(198,40,57,.2);animation:upec-processing-spin-reverse 1.9s linear infinite}
+.upec-processing-orbit__ring--inner{inset:29px;border-width:1px;border-style:dashed;border-color:rgba(255,255,255,.48);animation:upec-processing-spin 8s linear infinite}
+.upec-processing-orbit__core{position:absolute;inset:47px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:radial-gradient(circle at 36% 28%,rgba(240,187,91,.3),rgba(17,26,67,.55) 68%);box-shadow:0 0 25px rgba(240,187,91,.2),inset 0 0 18px rgba(255,255,255,.1)}
+.upec-processing-orbit__core i{width:6px;height:6px;border-radius:50%;background:#f5cf83;box-shadow:0 0 10px rgba(240,187,91,.95);animation:upec-processing-pulse 1s ease-in-out infinite}
+.upec-processing-orbit__core i:nth-child(2){background:#fff;animation-delay:.16s}.upec-processing-orbit__core i:nth-child(3){background:#e84a5c;box-shadow:0 0 10px rgba(232,74,92,.95);animation-delay:.32s}
+.upec-processing-eyebrow{margin:0;color:#f0c879;font-size:10px;font-weight:850;letter-spacing:.25em;text-transform:uppercase}
+.upec-processing-message{max-width:340px;margin:10px 0 0;color:#fff;font-size:clamp(15px,2.5vw,18px);font-weight:750;line-height:1.5;text-wrap:balance;text-shadow:0 2px 14px rgba(0,0,0,.3)}
+.upec-processing-track{position:relative;width:min(220px,72%);height:4px;margin-top:23px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.2)}
+.upec-processing-track span{position:absolute;top:0;left:-42%;width:42%;height:100%;border-radius:99px;background:linear-gradient(90deg,#c62839,#f0bb5b,#fff0c8);box-shadow:0 0 12px rgba(240,187,91,.8);animation:upec-processing-sweep 1.25s cubic-bezier(.45,0,.55,1) infinite}
+.upec-processing-note{margin:12px 0 0;color:rgba(255,255,255,.72);font-size:11px;font-weight:500;letter-spacing:.025em}
+@keyframes upec-processing-spin{to{transform:rotate(360deg)}}@keyframes upec-processing-spin-reverse{to{transform:rotate(-360deg)}}@keyframes upec-processing-pulse{0%,100%{transform:scale(.72);opacity:.65}50%{transform:scale(1.28);opacity:1}}@keyframes upec-processing-sweep{0%{transform:translateX(0)}100%{transform:translateX(345%)}}@keyframes upec-processing-fade-in{from{opacity:0}to{opacity:1}}@keyframes upec-processing-rise{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:480px){.upec-processing-overlay{padding:18px}.upec-processing-orbit{width:126px;height:126px;margin-bottom:22px}.upec-processing-orbit__core{inset:42px}}
+@media(prefers-reduced-motion:reduce){.upec-processing-overlay,.upec-processing-panel{animation:none}.upec-processing-orbit__ring,.upec-processing-orbit__core i,.upec-processing-track span{animation-duration:3s}}
