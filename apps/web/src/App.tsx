@@ -154,7 +154,7 @@ export default function App() {
         return <BlogPage onNavigate={navigate} />;
 
       case '/news':
-        return <BlogPage onNavigate={navigate} initialSection="news" />;
+        return <BlogPage onNavigate={navigate} />;
 
       case '/gallery':
         return <GalleryPage />;
