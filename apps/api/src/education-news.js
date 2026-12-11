@@ -29,15 +29,20 @@ function framePolicyAllowsEmbedding(headers, parentOrigin) {
   if (!policies) return true;
 
   const directives = policies.split(',').map(policy => {
-    const directive = policy.split(';').map(part => part.trim()).find(part => /^frame-ancestors\\s/i.test(part));
-    return directive ? directive.replace(/^frame-ancestors\\s+/i, '').split(/\\s+/) : null;
+    const directive = policy.split(';').map(part => part.trim()).find(part => /^frame-ancestors\s/i.test(part));
+    return directive ? directive.replace(/^frame-ancestors\s+/i, '').split(/\s+/) : null;
   }).filter(Boolean);
 
   if (!directives.length) return true;
+  let publisherOrigin;
+  try { publisherOrigin = new URL(headers.get('x-upec-publisher-url') || '').origin; } catch { publisherOrigin = ''; }
   return directives.every(allowed => {
-    if (allowed.includes("'none'") || allowed.includes("'self'")) return false;
+    if (allowed.includes("'none'")) return false;
     if (allowed.includes('*') || allowed.includes('https:')) return true;
-    return Boolean(parentOrigin && allowed.some(value => value.replace(/\\/$/, '') === parentOrigin));
+    return Boolean(parentOrigin && allowed.some(value => {
+      if (value === "'self'") return parentOrigin === publisherOrigin;
+      return value.replace(/\/$/, '') === parentOrigin;
+    }));
   });
 }
 
@@ -75,10 +80,10 @@ async function inspectPublisherEmbed(urlValue, parentOrigin) {
     }
 
     if (!response?.ok) return { embeddable: false, reason: 'publisher_unavailable' };
-    if (!/^text\\/html(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+    if (!/^text\/html(?:;|$)/i.test(response.headers.get('content-type') || '')) {
       return { embeddable: false, reason: 'not_html' };
     }
-    const embeddable = framePolicyAllowsEmbedding(response.headers, parentOrigin);
+    const embeddable = framePolicyAllowsEmbedding(new Headers([...response.headers, ['x-upec-publisher-url', current.href]]), parentOrigin);
     return { embeddable, reason: embeddable ? 'publisher_headers_allow_embedding' : 'publisher_restricts_embedding' };
   } catch {
     return { embeddable: false, reason: 'publisher_check_unavailable' };
