@@ -39,6 +39,7 @@ export const STUDENT_PORTAL_NAV_ITEMS: PortalNavItem[] = [
   { id: 'documents', label: 'Documents', icon: FileText },
   { id: 'cbt', label: 'CBT Practice', icon: BookOpenCheck },
   { id: 'resources', label: 'Learning Resources', icon: BookOpen },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'notices', label: 'Notice Board', icon: Bell },
   { id: 'messages', label: 'Messages', icon: Mail },
   { id: 'payments', label: 'Payments', icon: CreditCard },
