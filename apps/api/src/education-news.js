@@ -50,7 +50,7 @@ function normalizeCurrents(article) {
 function relevanceScore(item) {
   const text = item.title + ' ' + item.summary;
   if (priorityTopics.test(text)) return 5;
-  if (/\\b(admission|scholarship|grant|bursary|fellowship|school|teacher|university|polytechnic|college|curriculum|education policy)\\b/i.test(text)) return 3;
+  if (/\b(admission|scholarship|grant|bursary|fellowship|school|teacher|university|polytechnic|college|curriculum|education policy)\b/i.test(text)) return 3;
   return 1;
 }
 
@@ -98,26 +98,53 @@ async function fetchNewsData(apiKey) {
 }
 
 async function fetchCurrents(apiKey) {
-  const endpoint = new URL('https://api.currentsapi.services/v1/latest-news');
-  endpoint.searchParams.set('language', 'en');
-  endpoint.searchParams.set('country', 'NG');
-  endpoint.searchParams.set('category', 'education');
-  endpoint.searchParams.set('page_size', '20');
+  const headers = { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(endpoint, {
-      headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error('Currents API returned HTTP ' + response.status);
-    const body = await response.json();
-    if (!Array.isArray(body.news)) throw new Error('Currents API returned an unexpected response.');
-    return filterAndDedupe(body.news.map(normalizeCurrents));
-  } finally {
-    clearTimeout(timer);
+  async function request(endpoint) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(endpoint, { headers, signal: controller.signal });
+      if (!response.ok) throw new Error('Currents API returned HTTP ' + response.status);
+      const body = await response.json();
+      if (!Array.isArray(body.news)) throw new Error('Currents API returned an unexpected response.');
+      return body.news.map(normalizeCurrents);
+    } finally {
+      clearTimeout(timer);
+    }
   }
+
+  // Latest-news country/category feeds can be sparse. Search directly for
+  // Nigeria's major examination bodies and education institutions as well.
+  const latestEndpoint = new URL('https://api.currentsapi.services/v1/latest-news');
+  latestEndpoint.searchParams.set('language', 'en');
+  latestEndpoint.searchParams.set('country', 'NG');
+  latestEndpoint.searchParams.set('page_size', '20');
+
+  const searchEndpoint = new URL('https://api.currentsapi.services/v1/search');
+  searchEndpoint.searchParams.set(
+    'query',
+    '(JAMB OR UTME OR WAEC OR NECO OR NABTEB OR "post UTME" OR WASSCE OR SSCE OR ASUU OR "Nigerian university" OR "school admission" OR "education Nigeria")'
+  );
+  searchEndpoint.searchParams.set('language', 'en');
+  searchEndpoint.searchParams.set('country', 'NG');
+  searchEndpoint.searchParams.set('page_number', '1');
+  searchEndpoint.searchParams.set('page_size', '20');
+
+  const results = await Promise.allSettled([
+    request(latestEndpoint),
+    request(searchEndpoint),
+  ]);
+  const articles = results.flatMap(result => {
+    if (result.status === 'fulfilled') return result.value;
+    console.error('Currents API feed request unavailable:', String(result.reason?.message || 'request failed'));
+    return [];
+  });
+
+  if (results.every(result => result.status === 'rejected')) {
+    throw new Error('Currents API latest-news and keyword-search requests both failed.');
+  }
+  return filterAndDedupe(articles);
 }
 
 router.get('/education', async (_req, res) => {
