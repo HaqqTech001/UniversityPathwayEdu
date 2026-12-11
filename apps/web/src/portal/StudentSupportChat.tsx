@@ -106,7 +106,7 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         aria-label={label}
-        className="absolute inset-0 h-full w-full bg-[#10182b] object-contain"
+        className="absolute inset-0 h-full w-full bg-[#10182b] object-cover"
       />
       {!previewReady && !started && <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)]" />}
       {!started && (
@@ -508,6 +508,7 @@ export default function StudentSupportChat() {
           <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
             {messages.map((message, index) => {
               const isStudent = message.author_role === 'student';
+              const hasMedia = Boolean(message.attachments?.length || message.attachment_path);
               const previous = messages[index - 1];
               const showDay = !previous || formatMessageDay(previous.created_at) !== formatMessageDay(message.created_at);
               return (
@@ -525,13 +526,13 @@ export default function StudentSupportChat() {
                         <MessageCircle size={14} />
                       </div>
                     )}
-                    <div className={'flex min-w-0 max-w-[94%] flex-col ' + ((message.attachments?.length || message.attachment_path) ? 'w-full sm:max-w-[min(78%,760px)]' : 'sm:max-w-[84%]') + ' ' + (isStudent ? 'items-end' : 'items-start')}>
+                    <div className={'flex min-w-0 max-w-[94%] flex-col ' + (hasMedia ? 'w-full sm:max-w-[min(78%,760px)]' : 'sm:max-w-[84%]') + ' ' + (isStudent ? 'items-end' : 'items-start')}>
                       <span className="mb-1.5 px-1 text-[10px] font-semibold text-[#7c879a]">{isStudent ? 'You' : 'Student Support'}</span>
-                      <div className={'min-w-0 overflow-hidden rounded-[18px] px-3.5 py-3 shadow-[0_2px_8px_rgba(22,34,66,0.045)] sm:px-4 ' + (isStudent
+                      <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
                         ? 'rounded-br-[6px] bg-[#111A43] text-white'
                         : 'rounded-bl-[6px] border border-[#e7ebf2] bg-white text-[#26334c]')}>
                         {message.body && (
-                          <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.7] [overflow-wrap:anywhere] sm:text-sm">
+                          <p className={'whitespace-pre-wrap break-words text-[13px] leading-[1.7] [overflow-wrap:anywhere] sm:text-sm ' + (hasMedia ? 'px-3.5 py-3 sm:px-4' : '')}>
                             {message.body.split(/(https?:\/\/\S+)/g).map((part, partIndex) =>
                               part.startsWith('https://') || part.startsWith('http://')
                                 ? <a key={partIndex} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{part}</a>
@@ -540,12 +541,12 @@ export default function StudentSupportChat() {
                           </p>
                         )}
                         {message.attachments && message.attachments.length > 0 && (
-                          <div className="mt-3 flex w-full min-w-0 flex-col items-stretch gap-3">
+                          <div className={(message.body ? 'mt-3 ' : '') + 'flex w-full min-w-0 flex-col items-stretch gap-3'}>
                             {message.attachments.map(file => (
-                              <div key={file.id} className="w-full max-w-[min(100%,560px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
+                              <div key={file.id} className="w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]">
                                 {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
                                   <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
-                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full bg-[#edf1f7] object-contain" />
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full bg-[#edf1f7] object-cover" />
                                   </a>
                                 ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
                                   <ChatVideoPreview src={groupPreviews[file.id]} label="Shared video" />
@@ -559,7 +560,7 @@ export default function StudentSupportChat() {
                           </div>
                         )}
                         {message.attachment_path && (
-                          <div className="mt-3 w-full max-w-[min(100%,680px)] min-w-0 overflow-hidden rounded-xl border border-current/10 bg-black/[0.025]">
+                          <div className={(message.body || message.attachments?.length ? 'mt-3 ' : '') + 'w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]'}>
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
                               <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
                                 <img src={previews[message.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full object-cover" />
