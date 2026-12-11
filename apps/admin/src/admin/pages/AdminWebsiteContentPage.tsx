@@ -1,11 +1,10 @@
 import React,{useCallback,useEffect,useMemo,useState,type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {Image as ImageIcon,Images,Newspaper,Plus,Upload,Search,RefreshCw,ExternalLink,Trash2,CheckCircle2,AlertCircle,Loader2,Eye,FileImage,Globe2,PenLine,X,ArrowUpRight,CalendarDays,HardDrive,ImagePlus} from 'lucide-react';
+import {Image as ImageIcon,Images,Newspaper,Plus,Upload,Search,RefreshCw,Trash2,CheckCircle2,Loader2,Eye,FileImage,Globe2,PenLine,X,HardDrive,ImagePlus} from 'lucide-react';
 import {notifyPortal} from '../../components/PortalToasts';
 
 type Media={id:string;title:string;alt_text:string;caption:string;category:string;file_size:number;is_gallery:boolean;status:'draft'|'published';upload_complete:boolean;created_at:string;url:string};
 type Post={id:string;slug:string;title:string;category:string;excerpt:string;status:'draft'|'published';published_at:string|null};
-type News={title:string;summary:string;url:string;source:string;publishedAt:string|null};
 type Tab='blog'|'gallery'|'media';
 const API=(import.meta.env.VITE_API_URL||'http://localhost:5000').replace(/\/$/,'');
 const MEDIA='/api/staff/website-content/media',BLOG='/api/staff/academic/blog/posts';

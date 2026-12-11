@@ -378,7 +378,7 @@ export default function AdminLayout({
 
             {/* Drawer */}
             <div className="relative w-[min(85vw,320px)] min-w-0 bg-[#08163B] text-white flex flex-col z-50 shadow-2xl h-dvh min-h-0 overflow-hidden site-drawer-enter">
-              <div className="p-4 border-b border-white/10 flex items-center justify-between">
+              <div className="shrink-0 p-4 border-b border-white/10 flex items-center justify-between">
                 <img src="/logo/pathway-footer.png" alt="University Pathway Educational Consult" className="h-14 w-auto max-w-[240px] object-contain" />
                 <button
                   type="button"
