@@ -91,7 +91,7 @@ export default function GalleryPage(){
    return ()=>{document.body.style.overflow=previousOverflow;window.removeEventListener('keydown',onKey);};
  },[selected]);
 
- const featured=allItems[activeSlide]||allItems[0];
+ const featured=allItems[activeSlide]||allItems[0]||{src:'',title:'',category:'',caption:'',tag:'',icon:Camera,tone:'blue' as const};
  const FeaturedIcon=featured?.icon||Camera;
  return <main className="min-h-screen overflow-x-clip bg-[#f7f8fc]">
   <section className="relative isolate overflow-hidden bg-[#08163b] py-16 text-white sm:py-20 lg:py-24">
