@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import {
   BookOpen, FileText, Video, Globe, ClipboardList, Search, Plus, Upload,
   Eye, X, CheckCircle2, AlertCircle, Loader2, Filter, Download, ExternalLink,
@@ -207,6 +208,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
     if (!form.subjectId) { setError('Choose the subject this resource belongs to.'); return; }
     if (!editingResource && uploadMode === 'file' && !file) { setError('Choose a file to upload.'); return; }
     if (uploadMode === 'file' && file && file.size > FILE_LIMIT) { setError('The selected file exceeds the 8 MB upload limit.'); return; }
+    const processing = startUpecProcessing(editingResource ? 'Saving your learning resource changes…' : 'Uploading and saving the learning resource…');
     setSaving(true);
     setError('');
     setNotice('');
@@ -272,6 +274,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
   const changeDownloadPermission = async (resource: Resource) => {
     if (statusBusyId) return;
     const nextValue = !resource.allow_downloads;
+    const processing = startUpecProcessing(nextStatus === 'published' ? 'Publishing the learning resource for students…' : 'Updating learning resource availability…');
     setStatusBusyId(resource.id);
     setError('');
     try {
@@ -287,6 +290,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       setError(err instanceof Error ? err.message : 'Unable to update download permission.');
     } finally {
       setStatusBusyId(null);
+      processing.end();
     }
   };
 
@@ -335,6 +339,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       return;
     }
     if (!window.confirm('Permanently delete "' + resource.title + '" and its stored file, if any? This cannot be undone.')) return;
+    const processing = startUpecProcessing('Deleting the selected learning resource…');
     setDeletingId(resource.id);
     setError('');
     try {
@@ -348,6 +353,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       setError(err instanceof Error ? err.message : 'Unable to delete this resource.');
     } finally {
       setDeletingId(null);
+      processing.end();
     }
   };
 
