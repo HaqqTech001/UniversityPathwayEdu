@@ -233,12 +233,12 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const promo = promoCopy[authMode];
   // Each authentication step has its own photographic treatment.
   const promoImages: Record<AuthMode, { src: string; alt: string; position: string }> = {
-    signin: { src: '/images/auth_student.jpg', alt: 'Student ready to continue studying', position: 'center top' },
-    register: { src: '/images/african_students_hero.jpg', alt: 'Students beginning their academic journey', position: 'center center' },
-    'forgot-password': { src: '/images/student_support.jpg', alt: 'Student receiving academic support', position: 'center center' },
-    'reset-password': { src: '/images/student_writing_banner.jpg', alt: 'Student working at a desk', position: 'center center' },
-    'otp-verify': { src: '/images/classroom.jpg', alt: 'Students learning in a classroom', position: 'center center' },
-    'email-verify': { src: '/images/campus_atmosphere.jpg', alt: 'Academic learning environment', position: 'center center' },
+    signin: { src: 'https://images.pexels.com/photos/36819185/pexels-photo-36819185.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Student ready to continue studying', position: 'center top' },
+    register: { src: 'https://images.pexels.com/photos/35545648/pexels-photo-35545648.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Students beginning their academic journey', position: 'center center' },
+    'forgot-password': { src: 'https://images.pexels.com/photos/5940715/pexels-photo-5940715.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Student receiving academic support', position: 'center center' },
+    'reset-password': { src: 'https://images.pexels.com/photos/7092395/pexels-photo-7092395.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Student working at a desk', position: 'center center' },
+    'otp-verify': { src: 'https://images.pexels.com/photos/5940711/pexels-photo-5940711.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Students learning in a classroom', position: 'center center' },
+    'email-verify': { src: 'https://images.pexels.com/photos/36819185/pexels-photo-36819185.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Academic learning environment', position: 'center center' },
   };
   const promoImage = promoImages[authMode];
   const panelsReversed = authMode === 'register';
@@ -336,7 +336,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
               }}
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).onerror = null;
-                (e.currentTarget as HTMLImageElement).src = '/images/african_students_hero.jpg';
+                (e.currentTarget as HTMLImageElement).src = 'https://images.pexels.com/photos/35545648/pexels-photo-35545648.jpeg?auto=compress&cs=tinysrgb&w=2200';
               }}
             />
           </div>
@@ -351,7 +351,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
               style={{ objectPosition: promoImage.position }}
               onError={(event) => {
                 event.currentTarget.onerror = null;
-                event.currentTarget.src = '/images/african_students_hero.jpg';
+                event.currentTarget.src = 'https://images.pexels.com/photos/35545648/pexels-photo-35545648.jpeg?auto=compress&cs=tinysrgb&w=2200';
               }}
             />
             <div className="absolute inset-0 bg-gradient-to-b from-[#091b46] via-[#091b46]/70 via-[30%] to-[#091b46]/40" />
