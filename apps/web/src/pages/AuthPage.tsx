@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { upecAuthApi } from '../lib/upecAuthApi';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import OtpInput from '../components/auth/OtpInput';
+import { startUpecProcessing } from '../lib/upecProcessing';
 
 export type AuthMode =
   | 'signin'
@@ -115,7 +116,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     let res: {success:boolean;error?:string};
     try { res = await login(loginIdentifier, loginPassword); }
     catch { res = {success:false,error:'Unable to sign in. Please check your connection and try again.'}; }
-    finally { setAuthLoading(false); }
+    finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
@@ -142,6 +143,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       return;
     }
 
+    const processing = startUpecProcessing('Creating your student account and preparing email verification…');
     setAuthLoading(true);
     let res: {success:boolean;studentId?:string;error?:string};
     try { res = await registerAccount(regFullName, regEmail, regPhone, regPassword); }
@@ -173,9 +175,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
 
   // Request a six-digit recovery code from the Express backend.
   const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault(); setAuthError(null); setAuthLoading(true);
-    const result = await resetPassword(recoveryIdentifier.trim());
-    setAuthLoading(false);
+    e.preventDefault(); setAuthError(null); const processing=startUpecProcessing('Requesting your secure password recovery code…'); setAuthLoading(true);
+    let result; try { result = await resetPassword(recoveryIdentifier.trim()); } finally { setAuthLoading(false); processing.end(); }
     if (!result.success) setAuthError(result.error || 'Could not send recovery email.');
     else { setRecoveryRequested(true); setResendSeconds(60); setAuthSuccess('If this email is registered, a recovery code will arrive shortly.'); }
   };
@@ -189,9 +190,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault(); setAuthError(null);
     if(newPassword!==confirmNewPassword || newPassword.length<10 || newPassword.length>128) {setAuthError('Passwords must match and contain at least 10 characters.');return;}
-    setAuthLoading(true);
-    const result = await changePassword(newPassword,recoveryIdentifier.trim(),recoveryCode.trim());
-    setAuthLoading(false);
+    const processing=startUpecProcessing('Updating your password securely…');setAuthLoading(true);
+    let result;try { result = await changePassword(newPassword,recoveryIdentifier.trim(),recoveryCode.trim()); } finally { setAuthLoading(false); processing.end(); }
     if(!result.success) setAuthError(result.error || 'Check your recovery email and code.');
     else {setAuthSuccess('Password updated. Please sign in.');setAuthMode('signin');}
   };
