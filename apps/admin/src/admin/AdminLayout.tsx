@@ -30,6 +30,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   GraduationCap,
+  Globe,
 } from 'lucide-react';
 import { AdminTabId, ADMIN_NAV_ITEMS } from './types';
 
@@ -133,6 +134,8 @@ export default function AdminLayout({
         return <Bell size={size} />;
       case 'Users':
         return <Users size={size} />;
+      case 'Globe':
+        return <Globe size={size} />;
       default:
         return <Home size={size} />;
     }
@@ -292,12 +295,12 @@ export default function AdminLayout({
       <div className="flex min-h-0 min-w-0 flex-1 relative">
         {/* DESKTOP SIDEBAR */}
         <aside
-          className={`hidden lg:flex flex-col bg-[#08163B] text-white border-r border-[#14234C] shrink-0 h-full min-h-0 justify-between overflow-y-auto transition-[width] duration-200 ease-in-out ${desktopSidebarCollapsed ? 'w-[4.5rem]' : 'w-56 xl:w-64'}`}
+          className={`hidden lg:flex flex-col bg-[#08163B] text-white border-r border-[#14234C] shrink-0 h-full min-h-0 overflow-hidden transition-[width] duration-200 ease-in-out ${desktopSidebarCollapsed ? 'w-[4.5rem]' : 'w-56 xl:w-64'}`}
           aria-label="Admin navigation"
           data-sidebar-collapsed={desktopSidebarCollapsed}
         >
-          <div className="py-3">
-            <div className={`mb-3 flex items-center ${desktopSidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+          <div className="flex min-h-0 flex-1 flex-col py-3">
+            <div className={`mb-3 flex shrink-0 items-center ${desktopSidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
               {!desktopSidebarCollapsed && (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#D5A75B]/80">
                   Navigation Menu
@@ -314,7 +317,7 @@ export default function AdminLayout({
                 {desktopSidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               </button>
             </div>
-            <nav className="space-y-1" aria-label="Primary navigation">
+            <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pb-2 [scrollbar-width:thin] [scrollbar-color:rgba(213,167,91,.35)_transparent]" aria-label="Primary navigation">
               {visibleNavItems.map((item) => {
                 const isActive = activeTab === item.id;
                 return (
@@ -352,11 +355,11 @@ export default function AdminLayout({
           </div>
 
           {desktopSidebarCollapsed ? (
-            <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#112552] text-[#D5A75B]" title="University Pathway Educational Consult">
+            <div className="mx-auto mb-4 mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#112552] text-[#D5A75B]" title="University Pathway Educational Consult">
               <GraduationCap size={19} />
             </div>
           ) : (
-            <div className="m-3 rounded-2xl border border-white/10 bg-[#112552] p-4 text-white">
+            <div className="m-3 mt-2 shrink-0 rounded-2xl border border-white/10 bg-[#112552] p-4 text-white">
               <h4 className="text-xs font-bold leading-snug">Your Pathway to Higher Opportunities</h4>
               <p className="mt-2 text-[11px] leading-relaxed text-slate-300">Quality Education · Guidance · Support · Results</p>
               <div className="mt-3 h-0.5 w-10 rounded-full bg-[#C62839]" />
@@ -375,7 +378,7 @@ export default function AdminLayout({
 
             {/* Drawer */}
             <div className="relative w-[min(85vw,320px)] min-w-0 bg-[#08163B] text-white flex flex-col z-50 shadow-2xl h-dvh min-h-0 overflow-hidden site-drawer-enter">
-              <div className="p-4 border-b border-white/10 flex items-center justify-between">
+              <div className="shrink-0 p-4 border-b border-white/10 flex items-center justify-between">
                 <img src="/logo/pathway-footer.png" alt="University Pathway Educational Consult" className="h-14 w-auto max-w-[240px] object-contain" />
                 <button
                   type="button"

@@ -18,7 +18,6 @@ import {
   Layers,
   MoreVertical,
   Plus,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -88,6 +87,7 @@ export default function AdminAcademicPage() {
   const [programmeFilter, setProgrammeFilter] = useState('All');
   const [filterOpen, setFilterOpen] = useState(false);
   const [refreshCount, setRefreshCount] = useState(0);
+  useEffect(()=>{const refresh=()=>setRefreshCount(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
 
   const [catalogue, setCatalogue] = useState<{ programmes: any[]; subjects: any[] }>({
     programmes: [],
@@ -405,9 +405,6 @@ export default function AdminAcademicPage() {
             <h1 className="text-2xl font-black text-[#111A43] tracking-tight">Academic Record</h1>
             <p className="mt-1 text-xs text-slate-500">Manage programmes, subjects, classes, attendance, timetables and coursework.</p>
           </div>
-          <button type="button" onClick={() => setRefreshCount((n) => n + 1)} aria-label="Refresh academic records" title="Refresh" className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 text-[#111A43] shadow-xs hover:bg-slate-50">
-            <RefreshCw size={16} />
-          </button>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-3">
@@ -421,9 +418,6 @@ export default function AdminAcademicPage() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => setRefreshCount((n) => n + 1)} aria-label="Refresh workspace" title="Refresh" className="rounded-xl border border-slate-200 bg-white p-2 text-[#111A43] shadow-xs hover:bg-slate-50">
-              <RefreshCw size={15} />
-            </button>
             <button type="button" onClick={() => {
                 if (currentArea === 'Timetable') {
                   setPlanEditing(null);
@@ -943,12 +937,11 @@ export default function AdminAcademicPage() {
           )}
 
           {/* Records Table and Detail Drawer */}
-          <div className="flex min-w-0 flex-col items-stretch gap-3 lg:flex-row lg:items-start lg:gap-4">
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-              <div className="hidden overflow-x-auto md:block">
+          <div className="flex min-w-0 min-h-[320px] h-[min(68dvh,760px)] flex-col items-stretch gap-3 lg:min-h-[420px] lg:flex-row lg:items-stretch lg:gap-4">
+            <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+              <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain md:block">
                 <table className="w-full min-w-[650px] text-xs">
-                  <thead>
-                    <tr className="bg-[#F7F8FC] border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
+                  <thead className="sticky top-0 z-10 bg-[#F7F8FC] shadow-[0_1px_0_#e2e8f0]"><tr className="bg-[#F7F8FC] border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
                       <th className="p-3.5 text-left w-12">#</th>
                       <th className="p-3.5 text-left">Record Name / Title</th>
                       <th className="p-3.5 text-left">Code / Identifier</th>
@@ -1021,7 +1014,7 @@ export default function AdminAcademicPage() {
                 </table>
               </div>
 
-              <div className="divide-y divide-slate-100 md:hidden">
+              <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain md:hidden">
                 {loading && Array.from({length:5},(_,i)=><div key={i} className="flex animate-pulse items-center gap-3 px-3 py-4"><div className="h-10 w-10 rounded-xl bg-slate-200"/><div className="flex-1 space-y-2"><div className="h-3 w-2/3 rounded bg-slate-200"/><div className="h-2 w-1/2 rounded bg-slate-100"/></div></div>)}
                 {visible.map((item,index)=>(
                   <button key={item.id} type="button" onClick={()=>setSelected(item)} className={`flex w-full min-w-0 items-center gap-3 border-l-4 px-3 py-3 text-left transition-colors ${selected?.id===item.id?'border-[#C62839] bg-rose-50':'border-transparent bg-white hover:bg-slate-50'}`}>

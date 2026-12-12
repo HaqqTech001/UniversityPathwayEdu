@@ -1,144 +1,681 @@
-import {useEffect,useRef,useState} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import EmojiPicker from 'emoji-picker-react';
-import {getStudentToken} from '../context/AuthContext';
+import {
+  AlertCircle, FileText, Image as ImageIcon, LockKeyhole, MessageCircle,
+  Paperclip, Send, ShieldCheck, Smile, Video, X,
+} from 'lucide-react';
+import { getStudentToken } from '../context/AuthContext';
 
-type ChatFile={id:string;file_name:string;mime_type:string;size_bytes:number};
-type Message={attachments?:ChatFile[];id:string;author_role:string;body:string;created_at:string;attachment_path?:string;attachment_name?:string;attachment_mime?:string;attachment_size?:number};
-type Upload={path:string;name:string;mime:string;size:number};
-const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
-export default function StudentSupportChat(){
- const [messages,setMessages]=useState<Message[]>([]);
- const [previews,setPreviews]=useState<Record<string,string>>({});
- const [previewGeneration,setPreviewGeneration]=useState(0);
- const [groupPreviews,setGroupPreviews]=useState<Record<string,string>>({});
- const previewRequests=useRef(new Set<string>());
- const [draft,setDraft]=useState('');
- const [files,setFiles]=useState<File[]>([]);
- const [localPreviews,setLocalPreviews]=useState<Record<string,string>>({});
- const [uploadedFiles,setUploadedFiles]=useState<Map<File,Upload>>(new Map());
- const [dragging,setDragging]=useState(false);
- const fileRef=useRef<HTMLInputElement|null>(null);
- const [emojiOpen,setEmojiOpen]=useState(false);
- const emojiRef=useRef<HTMLDivElement|null>(null);
- const inputRef=useRef<HTMLTextAreaElement|null>(null);
- const [error,setError]=useState('');
- const [sending,setSending]=useState(false);
- const [uploadedCount,setUploadedCount]=useState(0);
- const [failedFile,setFailedFile]=useState('');
- const [uploadProgress,setUploadProgress]=useState<'idle'|'uploading'|'sending'>('idle');
- const [loading,setLoading]=useState(true);
- const [refreshing,setRefreshing]=useState(false);
- const historyRef=useRef<HTMLDivElement|null>(null);
- const mounted=useRef(true);
- useEffect(()=>{if(!emojiOpen)return;const close=(event:PointerEvent)=>{if(emojiRef.current&&!emojiRef.current.contains(event.target as Node))setEmojiOpen(false);};const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')setEmojiOpen(false);};document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape);};},[emojiOpen]);
- const shouldStickToBottom=useRef(true);
- const request=async(payload?:{body:string;attachmentPath?:string;attachmentName?:string;attachmentMime?:string;attachmentSize?:number;attachments?:{path:string;name:string;mime:string;size:number}[]})=>{
-  const token=getStudentToken();
-  if(!token)throw Error('Sign in again to use support chat.');
-  const response=await fetch(base+'/api/student/support/messages',{
-   method:payload===undefined?'GET':'POST',
-   headers:{Authorization:'Bearer '+token,...(payload===undefined?{}:{'Content-Type':'application/json'})},
-   ...(payload===undefined?{}:{body:JSON.stringify(payload)})
-  });
-  const data=await response.json().catch(()=>({error:'Support service returned an invalid response.'}));
-  if(!response.ok)throw Error(data.error||'Chat unavailable.');
-  return data;
- };
- const refresh=async(silent=false)=>{
-  if(!silent)setRefreshing(true);
-  try{
-   const data=await request();
-   if(mounted.current){setMessages(data.messages||[]);setError('');}
-  }catch(e){
-   if(mounted.current)setError(e instanceof Error?e.message:'Unable to load messages.');
-  }finally{
-   if(mounted.current){setLoading(false);if(!silent)setRefreshing(false);}
-  }
- };
- useEffect(()=>{
-  mounted.current=true;
-  void refresh();
-  const timer=window.setInterval(()=>{
-   if(document.visibilityState==='visible')void refresh(true);
-  },10000);
-  return ()=>{mounted.current=false;window.clearInterval(timer);};
- },[]);
- useEffect(()=>{const el=historyRef.current;if(el&&shouldStickToBottom.current)el.scrollTop=el.scrollHeight;},[messages.length]);
- useEffect(()=>{
-  const previews:Record<string,string>={};
-  for(const item of files)if(item.type.startsWith('image/')||item.type.startsWith('video/'))previews[item.name+'|'+item.size+'|'+item.lastModified]=URL.createObjectURL(item);
-  setLocalPreviews(previews);
-  return()=>Object.values(previews).forEach(url=>URL.revokeObjectURL(url));
- },[files]);
- const selectFiles=(selected:File[])=>{
-  if(sending)return;
-  setError('');const next=[...files];for(const f of selected){if(next.length>=10){setError('Maximum 10 files per message.');break;}if(!['image/jpeg','image/png','image/webp','application/pdf','video/mp4'].includes(f.type)||f.size<1||f.size>20971520||f.name.length>180){setError('Files must be JPG, PNG, WebP, PDF or MP4, up to 20 MB each.');continue;}if(!next.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))next.push(f);}setFiles(next);
- };
- const upload=async(selected:File):Promise<Upload>=>{
-  const token=getStudentToken();if(!token)throw Error('Sign in again.');
-  const signed=await fetch(base+'/api/student/support/attachments/upload-url',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({name:selected.name,mimeType:selected.type,sizeBytes:selected.size})});
-  const info=await signed.json().catch(()=>({}));if(!signed.ok)throw Error(info.error||'Unable to prepare attachment.');
-  if(typeof info.uploadUrl!=='string'||!info.uploadUrl.startsWith('https://')||typeof info.path!=='string'||!info.path)throw Error('The server did not provide a valid secure attachment upload destination.');
-  const sent=await fetch(info.uploadUrl,{method:'PUT',headers:{'Content-Type':selected.type,'x-upsert':'false'},body:selected});
-  if(!sent.ok)throw Error('Attachment upload failed.');
-  return {path:info.path,name:selected.name,mime:selected.type,size:selected.size};
- };
- const openAttachment=async(id:string,grouped=false)=>{
-  try{const token=getStudentToken();if(!token)throw Error('Sign in again to open attachments.');const response=await fetch(base+'/api/student/support/'+(grouped?'files/':'attachments/')+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token}});const result=await response.json();if(!response.ok)throw Error(result.error||'Unable to open attachment.');if(typeof result.url!=='string'||!result.url.startsWith('https://'))throw Error('A secure attachment link was not returned.');window.open(result.url,'_blank','noopener,noreferrer');}
-  catch(e){setError(e instanceof Error?e.message:'Unable to open attachment.');}
- };
- useEffect(()=>{
-  let active=true;
-  const media=messages.filter(m=>m.attachment_path&&(m.attachment_mime?.startsWith('image/')||m.attachment_mime?.startsWith('video/'))&&!previews[m.id]&&!previewRequests.current.has(m.id));
-  media.forEach(m=>previewRequests.current.add(m.id));
-  Promise.all(media.map(async m=>{try{const token=getStudentToken();const r=await fetch(base+'/api/student/support/attachments/'+encodeURIComponent(m.id),{headers:{Authorization:'Bearer '+token}});if(!r.ok)return null;const data=await r.json();return {id:m.id,url:data.url as string};}catch{return null;}})).then(results=>{if(active)setPreviews(p=>({...p,...Object.fromEntries(results.filter((x):x is {id:string;url:string}=>x!==null).map(x=>[x.id,x.url]))}));});
-  return()=>{active=false;};
- },[messages,previewGeneration]);
- useEffect(()=>{const timer=window.setInterval(()=>{previewRequests.current.clear();setPreviews({});setGroupPreviews({});setPreviewGeneration(n=>n+1);},45000);return()=>window.clearInterval(timer);},[]);
- useEffect(()=>{
-  let active=true;
-  const media=messages.flatMap(m=>(m.attachments||[]).filter(a=>a.mime_type.startsWith('image/')||a.mime_type.startsWith('video/'))).filter(a=>!groupPreviews[a.id]&&!previewRequests.current.has(a.id));
-  media.forEach(a=>previewRequests.current.add(a.id));
-  Promise.all(media.map(async a=>{try{const token=getStudentToken();const r=await fetch(base+'/api/student/support/files/'+encodeURIComponent(a.id),{headers:{Authorization:'Bearer '+token}});if(!r.ok)return null;const data=await r.json();return {id:a.id,url:data.url as string};}catch{return null;}})).then(results=>{if(active)setGroupPreviews(p=>({...p,...Object.fromEntries(results.filter((x):x is {id:string;url:string}=>x!==null).map(x=>[x.id,x.url]))}));});
-  return()=>{active=false;};
- },[messages,previewGeneration]);
- const send=async(e:React.FormEvent)=>{
-  e.preventDefault();
-  const message=draft.trim();
-  if((!message&&!files.length)||sending)return;
-  setSending(true);setError('');setFailedFile('');
-  let failedUploadName='';
-  let messageSubmitted=false;
-  try{
-   if(files.length){setUploadProgress('uploading');setUploadedCount(0);}
-   const attachments:Upload[]=[];
-   for(const item of files){let uploaded=uploadedFiles.get(item);if(!uploaded){failedUploadName=item.name;setFailedFile(item.name);uploaded=await upload(item);setUploadedFiles(previous=>new Map(previous).set(item,uploaded!));uploadedFiles.set(item,uploaded);}attachments.push(uploaded);setUploadedCount(attachments.length);failedUploadName='';setFailedFile('');}
-   setUploadProgress('sending');
-   await request({body:message,attachments:attachments.map(a=>({path:a.path,name:a.name,mime:a.mime,size:a.size}))});
-   messageSubmitted=true;
-   if(mounted.current){setDraft('');setFiles([]);setUploadedFiles(new Map());if(fileRef.current)fileRef.current.value='';}
-   await refresh(true);
-  }catch(e){
-   if(mounted.current)setError(messageSubmitted?'Your message was sent, but the conversation could not be refreshed. Use Refresh messages to see it.':(failedUploadName?'File upload failed ('+failedUploadName+'). ':'')+(e instanceof Error?e.message:'Message not sent. Please retry.')+' You can retry without re-uploading completed files.');
-  }finally{if(mounted.current){setSending(false);setUploadProgress('idle');setUploadedCount(0);}}
- };
- return <section className="grid h-[min(78dvh,820px)] min-h-[560px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0" aria-label="Student support conversation">
-  <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-white px-4 py-4 sm:px-6">
-   <div><h2 className="text-xl font-bold text-[#111A43]">Message Student Support</h2><p className="mt-1 text-sm text-slate-500">Private conversation with the University Pathway support team. Replies update automatically.</p></div>
-   <button type="button" disabled={refreshing} onClick={()=>void refresh()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{refreshing?'Checking…':'Refresh messages'}</button>
-  </div>
-  <div ref={historyRef} onScroll={e=>{const el=e.currentTarget;shouldStickToBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}} className="min-h-0 min-w-0 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#f7f8fc] p-3 sm:p-5" role="log" aria-label="Support messages" aria-live="polite" aria-relevant="additions text">
-   {loading?<p className="text-sm text-slate-500">Loading conversation…</p>:messages.length===0?<p className="text-sm text-slate-500">No messages yet. Send a question to begin.</p>:messages.map(m=><div key={m.id} className={'w-fit min-w-0 max-w-[92%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-xl p-3 text-sm sm:max-w-[80%] '+(m.author_role==='student'?'ml-auto bg-[#111A43] text-white':'mr-auto border border-slate-200 bg-white text-slate-800')}>{m.body&&<p className="whitespace-pre-wrap break-words leading-6">{m.body.split(/(https?:\/\/\S+)/g).map((part,i)=>part.startsWith("https://")||part.startsWith("http://")?<a key={i} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline">{part}</a>:part)}</p>}{m.attachments&&m.attachments.length>0&&<div className="mt-2 grid grid-cols-2 gap-2" aria-label="Shared files">{m.attachments.map(a=><button key={a.id} type="button" onClick={()=>void openAttachment(a.id,true)} className="flex min-w-0 flex-col items-center gap-2 rounded-xl border border-current/20 bg-white/10 p-3 text-center">{a.mime_type.startsWith('image/')&&groupPreviews[a.id]?<img src={groupPreviews[a.id]} alt={a.file_name} loading="lazy" className="h-28 w-full rounded-lg object-cover"/>:a.mime_type.startsWith('video/')&&groupPreviews[a.id]?<span className="relative block w-full"><video src={groupPreviews[a.id]} preload="metadata" muted playsInline className="h-28 w-full rounded-lg object-cover"/><span className="absolute inset-0 flex items-center justify-center text-3xl text-white drop-shadow">▶</span></span>:<span className="text-2xl">{a.mime_type.startsWith('image/')?'🖼️':a.mime_type.startsWith('video/')?'▶️':'📄'}</span>}<span className="w-full truncate text-xs font-semibold" title={a.file_name}>{a.file_name}</span><span className="text-[10px] opacity-75">{(a.size_bytes/1048576).toFixed(1)} MB</span></button>)}</div>}{m.attachment_path&&previews[m.id]&&m.attachment_mime?.startsWith('image/')&&<button type="button" onClick={()=>void openAttachment(m.id)} className="mt-2 block w-full" aria-label="Open image"><img src={previews[m.id]} alt={m.attachment_name||'Shared image'} loading="lazy" className="max-h-72 w-full rounded-lg object-contain"/></button>}{m.attachment_path&&previews[m.id]&&m.attachment_mime?.startsWith('video/')&&<video src={previews[m.id]} controls preload="metadata" playsInline className="mt-2 max-h-72 w-full rounded-lg" aria-label={m.attachment_name||'Shared video'}/>}{m.attachment_path&&<button type="button" onClick={()=>void openAttachment(m.id)} className="mt-2 flex w-full items-center gap-3 rounded-lg border border-current/20 bg-white/10 p-3 text-left hover:ring-2 hover:ring-current/30"><span aria-hidden="true" className="text-2xl">{m.attachment_mime?.startsWith('image/')?'🖼️':m.attachment_mime?.startsWith('video/')?'▶️':'📄'}</span><span className="min-w-0"><span className="block truncate font-semibold">{m.attachment_name||'Attachment'}</span><span className="block text-xs opacity-75">{m.attachment_mime?.split('/')[1]?.toUpperCase()} · {((m.attachment_size||0)/1024/1024).toFixed(1)} MB · Open</span></span></button>}<time className="mt-2 block text-xs opacity-70">{new Date(m.created_at).toLocaleString()}</time></div>)}
-  </div>
+type ChatFile = { id: string; file_name: string; mime_type: string; size_bytes: number };
+type Message = {
+  attachments?: ChatFile[];
+  id: string;
+  author_role: string;
+  body: string;
+  created_at: string;
+  attachment_path?: string;
+  attachment_name?: string;
+  attachment_mime?: string;
+  attachment_size?: number;
+};
+type Upload = { path: string; name: string; mime: string; size: number };
 
-  {files.length>0&&<div className="mt-2 shrink-0 rounded-xl border border-slate-200 bg-[#f7f8fc] p-2"><p className="mb-2 text-xs font-bold text-[#111A43]">{files.length}/10 files selected</p><div className="grid max-h-32 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{files.map((item,i)=><div key={i} className="flex min-w-0 items-center gap-2 rounded-lg bg-white p-2 text-xs">{localPreviews[item.name+'|'+item.size+'|'+item.lastModified]?<span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg">{item.type.startsWith('image/')?<img src={localPreviews[item.name+'|'+item.size+'|'+item.lastModified]} alt="" className="h-full w-full object-cover"/>:<><video src={localPreviews[item.name+'|'+item.size+'|'+item.lastModified]} muted preload="metadata" className="h-full w-full object-cover"/><span className="absolute inset-0 flex items-center justify-center text-white">▶</span></>}</span>:<span aria-hidden="true">📄</span>}<span className="min-w-0 flex-1 truncate" title={item.name}>{item.name}</span><button type="button" aria-label={'Remove '+item.name} className="font-bold text-[#c62839]" disabled={sending} onClick={()=>{setFiles(v=>v.filter(f=>f!==item));setUploadedFiles(v=>{const n=new Map(v);n.delete(item);return n;});}}>×</button></div>)}</div></div>}
-  <div className="min-w-0 border-t border-slate-100 bg-white px-3 pb-3 pt-2 sm:px-5">{error&&<p role="alert" className="mb-2 break-words text-xs text-red-700">{error}</p>}<form onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);selectFiles(Array.from(e.dataTransfer.files));}} className={'shrink-0 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end '+(dragging?'rounded-xl ring-2 ring-[#c62839]':'')} onSubmit={send}>
-   <label className="min-w-0 flex-1 text-xs font-bold text-[#111A43]">Your message
-    <textarea ref={inputRef} maxLength={3000} rows={2} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} className="mt-1 w-full min-w-0 resize-none rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-[#111A43] focus:outline-none focus:ring-2 focus:ring-[#111A43]/20" placeholder="How can we help you?" aria-label="Your support message"/>
-   </label>
-   <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4" className="hidden" multiple onChange={e=>{selectFiles(Array.from(e.target.files||[]));e.target.value='';}}/><button type="button" disabled={sending||files.length>=10} onClick={()=>fileRef.current?.click()} className="min-h-11 self-end rounded-xl border border-slate-300 px-3 text-sm font-bold" aria-label="Attach file">📎 Attach</button>
-   <div ref={emojiRef} className="relative shrink-0 self-end"><button type="button" aria-label="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(v=>!v)} className="min-h-11 rounded-xl border border-slate-300 px-3 text-xl" title="Choose emoji">😀</button>{emojiOpen&&<div className="absolute bottom-full right-0 z-30 mb-2 max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl shadow-xl"><EmojiPicker width="min(320px, calc(100vw - 3rem))" height={360} lazyLoadEmojis onEmojiClick={emoji=>{const el=inputRef.current;const start=el?.selectionStart??draft.length;const end=el?.selectionEnd??start;const next=draft.slice(0,start)+emoji.emoji+draft.slice(end);if(next.length<=3000){setDraft(next);requestAnimationFrame(()=>{el?.focus();el?.setSelectionRange(start+emoji.emoji.length,start+emoji.emoji.length);});}}}/></div>}</div>
-   <button type="submit" disabled={sending||(!draft.trim()&&!files.length)} className="min-h-11 rounded-xl bg-[#c62839] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{uploadProgress==='uploading'?'Uploading '+uploadedCount+'/'+files.length+'…':sending?'Sending…':'Send message'}</button>
-  </form><p className="mt-2 text-[10px] text-slate-500">Enter to send · Shift + Enter for a new line</p></div>
- </section>;
+const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
+const MAX_FILES = 10;
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4'];
+
+function formatMessageTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
+}
+function formatMessageDay(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Earlier';
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(date, today)) return 'Today';
+  if (sameDay(date, yesterday)) return 'Yesterday';
+  return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' }).format(date);
+}
+function formatFileSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Fixed-ratio video card. The browser's decoded first frame is the thumbnail. */
+function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [previewReady, setPreviewReady] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const timeLabel = (seconds: number) => {
+    if (!Number.isFinite(seconds)) return '0:00';
+    const total = Math.floor(seconds);
+    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+  };
+  const togglePlayback = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      setStarted(true);
+      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    } else video.pause();
+  };
+  const toggleMute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !video.muted;
+    setMuted(video.muted);
+  };
+  const toggleFullscreen = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void frame.requestFullscreen?.();
+  };
+
+  return (
+    <div ref={frameRef} className="group relative aspect-video w-full overflow-hidden bg-[#10182b] text-white" data-no-pull-refresh>
+      <video
+        ref={videoRef}
+        src={src}
+        playsInline
+        muted={muted}
+        preload="metadata"
+        onLoadedMetadata={event => {
+          const video = event.currentTarget;
+          if (video.duration > 0) video.currentTime = Math.min(0.1, video.duration / 2);
+          else setPreviewReady(true);
+        }}
+        onLoadedData={() => setPreviewReady(true)}
+        onSeeked={() => setPreviewReady(true)}
+        onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
+        onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
+        onPlay={() => { setStarted(true); setPlaying(true); }}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        aria-label={label}
+        className="absolute inset-0 h-full w-full bg-[#10182b] object-cover"
+      />
+      {!previewReady && !started && <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)]" />}
+      {!started && (
+        <button type="button" onClick={togglePlayback} aria-label="Play video" className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/35 via-transparent to-black/10 transition hover:from-black/50">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/70 bg-white/95 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.3)] transition group-hover:scale-105">
+            <span className="ml-1 block h-0 w-0 border-y-[9px] border-y-transparent border-l-[13px] border-l-[#111A43]" />
+          </span>
+        </button>
+      )}
+      {started && (
+        <>
+          {!playing && (
+            <button type="button" onClick={togglePlayback} aria-label="Resume video" className="absolute inset-0 z-10 flex items-center justify-center bg-black/15">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#111A43] shadow-lg">
+                <span className="ml-1 h-0 w-0 border-y-[8px] border-y-transparent border-l-[12px] border-l-[#111A43]" />
+              </span>
+            </button>
+          )}
+          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3 pb-2.5 pt-8" onClick={event => event.stopPropagation()}>
+            <input type="range" min={0} max={Math.max(duration, 0.1)} step="0.1" value={Math.min(currentTime, duration || 0)} aria-label="Seek video" onChange={event => { if (videoRef.current) videoRef.current.currentTime = Number(event.target.value); }} className="mb-1.5 h-1 w-full cursor-pointer accent-white" />
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={togglePlayback} aria-label={playing ? 'Pause video' : 'Play video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">
+                {playing ? <span className="flex gap-1"><i className="h-3.5 w-1 rounded-sm bg-white" /><i className="h-3.5 w-1 rounded-sm bg-white" /></span> : <span className="ml-0.5 h-0 w-0 border-y-[6px] border-y-transparent border-l-[9px] border-l-white" />}
+              </button>
+              <span className="min-w-[76px] text-[10px] font-medium tabular-nums text-white/90">{timeLabel(currentTime)} / {timeLabel(duration)}</span>
+              <span className="flex-1" />
+              <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute video' : 'Mute video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">{muted ? '♪̸' : '♪'}</button>
+              <button type="button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">⛶</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function StudentSupportChat() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [groupPreviews, setGroupPreviews] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
+  const [uploadedFiles, setUploadedFiles] = useState<Map<File, Upload>>(new Map());
+  const [dragging, setDragging] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [uploadProgress, setUploadProgress] = useState<'idle' | 'uploading' | 'sending'>('idle');
+  const [uploadedCount, setUploadedCount] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const emojiRef = useRef<HTMLDivElement | null>(null);
+  const historyRef = useRef<HTMLDivElement | null>(null);
+  const mounted = useRef(true);
+  const stickToBottom = useRef(true);
+  const previewRequests = useRef(new Set<string>());
+
+  const request = useCallback(async (payload?: {
+    body: string;
+    attachments?: { path: string; name: string; mime: string; size: number }[];
+  }) => {
+    const token = getStudentToken();
+    if (!token) throw new Error('Sign in again to use student support.');
+    const response = await fetch(base + '/api/student/support/messages', {
+      method: payload === undefined ? 'GET' : 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+    });
+    const data = await response.json().catch(() => ({ error: 'Support service returned an invalid response.' }));
+    if (!response.ok) throw new Error(data.error || 'Student support is temporarily unavailable.');
+    return data;
+  }, []);
+
+  const refresh = useCallback(async (silent = false) => {
+    try {
+      const data = await request();
+      if (mounted.current) {
+        setMessages(Array.isArray(data.messages) ? data.messages : []);
+        setError('');
+      }
+    } catch (e) {
+      if (mounted.current) setError(e instanceof Error ? e.message : 'Unable to load messages.');
+    } finally {
+      if (mounted.current) {
+        setLoading(false);
+      }
+    }
+  }, [request]);
+
+  useEffect(() => {
+    mounted.current = true;
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh(true);
+    }, 15000);
+    return () => {
+      mounted.current = false;
+      window.clearInterval(timer);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    const updateHeight = () => setViewportHeight(window.visualViewport?.height ?? window.innerHeight);
+    updateHeight();
+    window.visualViewport?.addEventListener('resize', updateHeight);
+    window.visualViewport?.addEventListener('scroll', updateHeight);
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', updateHeight);
+      window.visualViewport?.removeEventListener('scroll', updateHeight);
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, []);
+
+  useEffect(() => {
+    const element = historyRef.current;
+    if (element && stickToBottom.current) element.scrollTop = element.scrollHeight;
+  }, [messages]);
+
+  useEffect(() => {
+    const urls: Record<string, string> = {};
+    files.forEach(file => {
+      if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
+        urls[file.name + '|' + file.size + '|' + file.lastModified] = URL.createObjectURL(file);
+      }
+    });
+    setLocalPreviews(urls);
+    return () => Object.values(urls).forEach(URL.revokeObjectURL);
+  }, [files]);
+
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const close = (event: PointerEvent) => {
+      if (emojiRef.current && !emojiRef.current.contains(event.target as Node)) setEmojiOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setEmojiOpen(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [emojiOpen]);
+
+  const mediaMessages = useMemo(
+    () => messages.filter(message => message.attachment_path && (message.attachment_mime?.startsWith('image/') || message.attachment_mime?.startsWith('video/') || message.attachment_mime === 'application/pdf')),
+    [messages],
+  );
+  const groupedFiles = useMemo(
+    () => messages.flatMap(message => message.attachments || []),
+    [messages],
+  );
+
+  const fetchPreview = useCallback(async (id: string, grouped: boolean) => {
+    const token = getStudentToken();
+    if (!token) return null;
+    try {
+      const path = grouped ? 'files/' : 'attachments/';
+      const response = await fetch(base + '/api/student/support/' + path + encodeURIComponent(id), {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      if (!response.ok) return null;
+      const data = await response.json().catch(() => ({}));
+      const rawUrl = typeof data.url === 'string' ? data.url : typeof data.signedUrl === 'string' ? data.signedUrl : '';
+      if (!rawUrl) return null;
+      let resolved: URL;
+      try { resolved = new URL(rawUrl, base); } catch { return null; }
+      const isLocalHttp = resolved.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(resolved.hostname);
+      if (resolved.protocol !== 'https:' && !isLocalHttp) return null;
+      return resolved.href;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const pending = mediaMessages.filter(message => !previews[message.id] && !previewRequests.current.has(message.id));
+    pending.forEach(message => previewRequests.current.add(message.id));
+    Promise.all(pending.map(async message => ({ id: message.id, url: await fetchPreview(message.id, false) })))
+      .then(results => {
+        pending.forEach(message => previewRequests.current.delete(message.id));
+        if (active) setPreviews(current => ({ ...current, ...Object.fromEntries(results.filter(item => item.url).map(item => [item.id, item.url!])) }));
+      });
+    return () => { active = false; };
+  }, [mediaMessages, previews, fetchPreview]);
+
+  useEffect(() => {
+    let active = true;
+    const pending = groupedFiles.filter(file => !groupPreviews[file.id] && !previewRequests.current.has(file.id));
+    pending.forEach(file => previewRequests.current.add(file.id));
+    Promise.all(pending.map(async file => ({ id: file.id, url: await fetchPreview(file.id, true) })))
+      .then(results => {
+        pending.forEach(file => previewRequests.current.delete(file.id));
+        if (active) setGroupPreviews(current => ({ ...current, ...Object.fromEntries(results.filter(item => item.url).map(item => [item.id, item.url!])) }));
+      });
+    return () => { active = false; };
+  }, [groupedFiles, groupPreviews, fetchPreview]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      previewRequests.current.clear();
+      setPreviews({});
+      setGroupPreviews({});
+    }, 45000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const openAttachment = (id: string, grouped = false) => {
+    const url = grouped ? groupPreviews[id] : previews[id];
+    if (!url) {
+      setError('This attachment is still loading. Please try again in a moment.');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const selectFiles = (selected: File[]) => {
+    if (sending) return;
+    setError('');
+    const next = [...files];
+    for (const file of selected) {
+      if (next.length >= MAX_FILES) { setError('You can attach up to 10 files per message.'); break; }
+      if (!ACCEPTED_TYPES.includes(file.type) || file.size < 1 || file.size > MAX_FILE_SIZE || file.name.length > 180) {
+        setError('Choose JPG, PNG, WebP, PDF or MP4 files up to 20 MB each.');
+        continue;
+      }
+      if (!next.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) next.push(file);
+    }
+    setFiles(next);
+  };
+
+  const upload = async (file: File): Promise<Upload> => {
+    const token = getStudentToken();
+    if (!token) throw new Error('Sign in again.');
+    const signed = await fetch(base + '/api/student/support/attachments/upload-url', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: file.name, mimeType: file.type, sizeBytes: file.size }),
+    });
+    const info = await signed.json().catch(() => ({}));
+    if (!signed.ok) throw new Error(info.error || 'Unable to prepare attachment.');
+    if (typeof info.uploadUrl !== 'string' || !info.uploadUrl.startsWith('https://') || typeof info.path !== 'string' || !info.path) {
+      throw new Error('The server did not provide a valid secure upload destination.');
+    }
+    const sent = await fetch(info.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type, 'x-upsert': 'false' },
+      body: file,
+    });
+    if (!sent.ok) throw new Error('Attachment upload failed.');
+    return { path: info.path, name: file.name, mime: file.type, size: file.size };
+  };
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    const body = draft.trim();
+    if ((!body && !files.length) || sending) return;
+    setSending(true);
+    setError('');
+    let failedFileName = '';
+    let submitted = false;
+    try {
+      const attachments: Upload[] = [];
+      if (files.length) {
+        setUploadProgress('uploading');
+        setUploadedCount(0);
+      }
+      for (const file of files) {
+        let uploaded = uploadedFiles.get(file);
+        if (!uploaded) {
+          failedFileName = file.name;
+          uploaded = await upload(file);
+          setUploadedFiles(previous => new Map(previous).set(file, uploaded!));
+        }
+        attachments.push(uploaded);
+        setUploadedCount(attachments.length);
+        failedFileName = '';
+      }
+      setUploadProgress('sending');
+      await request({
+        body,
+        attachments: attachments.map(file => ({ path: file.path, name: file.name, mime: file.mime, size: file.size })),
+      });
+      submitted = true;
+      if (mounted.current) {
+        setDraft('');
+        setFiles([]);
+        setUploadedFiles(new Map());
+        if (fileRef.current) fileRef.current.value = '';
+      }
+      await refresh(true);
+    } catch (e) {
+      if (mounted.current) {
+        setError(submitted
+          ? 'Your message was sent, but the conversation could not refresh. Pull down to retry loading messages.'
+          : (failedFileName ? 'Upload failed for ' + failedFileName + '. ' : '') +
+            (e instanceof Error ? e.message : 'Message not sent. Please retry.') +
+            ' Completed uploads are retained so you can retry without uploading them again.');
+      }
+    } finally {
+      if (mounted.current) {
+        setSending(false);
+        setUploadProgress('idle');
+        setUploadedCount(0);
+      }
+    }
+  };
+
+  const removeFile = (file: File) => {
+    setFiles(current => current.filter(item => item !== file));
+    setUploadedFiles(current => {
+      const next = new Map(current);
+      next.delete(file);
+      return next;
+    });
+  };
+
+  const insertEmoji = (emoji: string) => {
+    const element = inputRef.current;
+    const start = element?.selectionStart ?? draft.length;
+    const end = element?.selectionEnd ?? start;
+    const next = draft.slice(0, start) + emoji + draft.slice(end);
+    if (next.length > 3000) return;
+    setDraft(next);
+    requestAnimationFrame(() => {
+      element?.focus();
+      element?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
+
+  return (
+    <section
+      aria-label="Student support conversation"
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-none border-0 bg-white shadow-none sm:rounded-[22px] sm:border sm:border-[#e1e7f0] sm:shadow-[0_12px_40px_rgba(17,26,67,0.07)]"
+    >
+      <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[#edf0f5] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111A43] text-white shadow-sm">
+            <MessageCircle size={20} strokeWidth={1.8} />
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-bold tracking-[-0.02em] text-[#111A43] sm:text-base">Student Support</h1>
+            <p className="mt-0.5 truncate text-[11px] text-slate-500 sm:text-xs">Your private conversation with the support team</p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="hidden items-center gap-1.5 rounded-full border border-[#e6ebf3] bg-[#f8f9fc] px-2.5 py-1.5 text-[10px] font-semibold text-[#59647a] sm:inline-flex">
+            <LockKeyhole size={12} /> Private channel
+          </span>
+
+        </div>
+      </header>
+
+      <div className="flex shrink-0 items-center gap-2 border-b border-[#f0f2f6] bg-[#fbfcfe] px-4 py-2.5 sm:px-6">
+        <ShieldCheck size={15} className="shrink-0 text-[#2b8066]" />
+        <p className="text-[10px] leading-4 text-[#69758b] sm:text-[11px]">
+          Messages and attachments are shared securely with authorised student support staff.
+        </p>
+      </div>
+
+      <div
+        ref={historyRef}
+        role="log"
+        aria-label="Support messages"
+        aria-live="polite"
+        aria-relevant="additions text"
+        onScroll={event => {
+          const element = event.currentTarget;
+          stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+        }}
+        className="app-scroll-refresh min-h-0 min-w-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#f7f8fb] px-3 py-5 touch-pan-y sm:px-6 sm:py-6"
+      >
+        {loading ? (
+          <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 text-center">
+            <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#dce2ed] border-t-[#111A43]" />
+            <p className="text-xs font-medium text-slate-500">Loading your conversation…</p>
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex h-full min-h-56 flex-col items-center justify-center px-5 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-[22px] border border-[#e6eaf1] bg-white text-[#111A43] shadow-sm">
+              <MessageCircle size={27} strokeWidth={1.5} />
+            </div>
+            <h2 className="mt-5 text-base font-bold tracking-tight text-[#111A43]">How can we help?</h2>
+            <p className="mt-2 max-w-sm text-xs leading-6 text-slate-500 sm:text-sm">
+              Send a message to the student support team. You can also attach a document, image or short video to explain your question.
+            </p>
+            <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[10px] font-semibold text-slate-500 ring-1 ring-[#e8ecf2]">
+              <LockKeyhole size={11} /> Your conversation is private
+            </span>
+          </div>
+        ) : (
+          <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
+            {messages.map((message, index) => {
+              const isStudent = message.author_role === 'student';
+              const hasMedia = Boolean(message.attachments?.length || message.attachment_path);
+              const previous = messages[index - 1];
+              const showDay = !previous || formatMessageDay(previous.created_at) !== formatMessageDay(message.created_at);
+              return (
+                <div key={message.id} className="min-w-0">
+                  {showDay && (
+                    <div className="mb-5 flex items-center gap-3">
+                      <span className="h-px flex-1 bg-[#e5e9f0]" />
+                      <span className="rounded-full border border-[#e7ebf2] bg-white px-3 py-1 text-[10px] font-semibold text-[#788398]">{formatMessageDay(message.created_at)}</span>
+                      <span className="h-px flex-1 bg-[#e5e9f0]" />
+                    </div>
+                  )}
+                  <div className={'flex min-w-0 items-end gap-2.5 ' + (isStudent ? 'justify-end' : 'justify-start')}>
+                    {!isStudent && (
+                      <div className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#111A43] text-white">
+                        <MessageCircle size={14} />
+                      </div>
+                    )}
+                    <div className={'flex min-w-0 max-w-[94%] flex-col ' + (hasMedia ? 'w-full sm:max-w-[min(78%,760px)]' : 'sm:max-w-[84%]') + ' ' + (isStudent ? 'items-end' : 'items-start')}>
+                      <span className="mb-1.5 px-1 text-[10px] font-semibold text-[#7c879a]">{isStudent ? 'You' : 'Student Support'}</span>
+                      <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
+                        ? 'rounded-br-[6px] bg-[#111A43] text-white'
+                        : 'rounded-bl-[6px] border border-[#e7ebf2] bg-white text-[#26334c]')}>
+                        {message.body && (
+                          <p className={'whitespace-pre-wrap break-words text-[13px] leading-[1.7] [overflow-wrap:anywhere] sm:text-sm ' + (hasMedia ? 'px-3.5 py-3 sm:px-4' : '')}>
+                            {message.body.split(/(https?:\/\/\S+)/g).map((part, partIndex) =>
+                              part.startsWith('https://') || part.startsWith('http://')
+                                ? <a key={partIndex} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{part}</a>
+                                : part,
+                            )}
+                          </p>
+                        )}
+                        {message.attachments && message.attachments.length > 0 && (
+                          <div className={(message.body ? 'mt-3 ' : '') + 'flex w-full min-w-0 flex-col items-stretch gap-3'}>
+                            {message.attachments.map(file => (
+                              <div key={file.id} className="w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]">
+                                {file.mime_type.startsWith('image/') && groupPreviews[file.id] ? (
+                                  <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
+                                    <img src={groupPreviews[file.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full bg-[#edf1f7] object-cover" />
+                                  </a>
+                                ) : file.mime_type.startsWith('video/') && groupPreviews[file.id] ? (
+                                  <ChatVideoPreview src={groupPreviews[file.id]} label="Shared video" />
+                                ) : file.mime_type === 'application/pdf' && groupPreviews[file.id] ? (
+                                  <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
+                                ) : (
+                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="flex w-[min(100%,320px)] items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> {file.mime_type.startsWith('video/') ? 'Video attachment' : file.mime_type.startsWith('image/') ? 'Image attachment' : 'Document attachment'} <span className="ml-auto text-[10px] opacity-60">Open</span></button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {message.attachment_path && (
+                          <div className={(message.body || message.attachments?.length ? 'mt-3 ' : '') + 'w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]'}>
+                            {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
+                              <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
+                                <img src={previews[message.id]} alt="Shared image" loading="lazy" decoding="async" className="block aspect-video w-full object-cover" />
+                              </a>
+                            ) : message.attachment_mime?.startsWith('video/') && previews[message.id] ? (
+                              <ChatVideoPreview src={previews[message.id]} label="Shared video" />
+                            ) : message.attachment_mime === 'application/pdf' && previews[message.id] ? (
+                              <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
+                            ) : (
+                              <button type="button" onClick={() => void openAttachment(message.id)} className="flex w-[min(100%,320px)] items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> Open attachment <span className="ml-auto text-[10px] opacity-60">View</span></button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <time className="mt-1.5 px-1 text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {files.length > 0 && (
+        <div className="shrink-0 border-t border-[#edf0f5] bg-white px-3 pt-3 sm:px-5">
+          <div className="mx-auto max-w-[900px]">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#7a8599]">Attachments <span className="font-medium tracking-normal">({files.length}/{MAX_FILES})</span></p>
+              <button type="button" disabled={sending} onClick={() => { setFiles([]); setUploadedFiles(new Map()); }} className="text-[10px] font-semibold text-[#a12b3b] disabled:opacity-40">Remove all</button>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-2">
+              {files.map((file, index) => {
+                const key = file.name + '|' + file.size + '|' + file.lastModified;
+                const preview = localPreviews[key];
+                return (
+                  <div key={key + index} className="flex w-[190px] shrink-0 items-center gap-2 rounded-xl border border-[#e8ecf2] bg-[#fafbfc] p-2">
+                    {preview && file.type.startsWith('image/')
+                      ? <img src={preview} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
+                      : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#edf0f6] text-[#59647a]">{file.type.startsWith('video/') ? <Video size={16} /> : file.type.startsWith('image/') ? <ImageIcon size={16} /> : <FileText size={16} />}</span>}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[10px] font-semibold text-[#33405a]" title={file.name}>{file.name}</span>
+                      <span className="mt-0.5 block text-[9px] text-slate-400">{uploadedFiles.has(file) ? 'Uploaded · ' : ''}{formatFileSize(file.size)}</span>
+                    </span>
+                    <button type="button" aria-label={'Remove ' + file.name} disabled={sending} onClick={() => removeFile(file)} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-[#c62839] disabled:opacity-40"><X size={13} /></button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <footer className="relative z-20 shrink-0 border-t border-[#e9edf3] bg-white px-2 pb-[max(5px,env(safe-area-inset-bottom))] pt-2 sm:px-5 sm:py-3">
+        <div className="mx-auto max-w-[1000px]">
+          {error && (
+            <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-[11px] leading-5 text-red-700">
+              <AlertCircle size={15} className="mt-0.5 shrink-0" />
+              <span className="min-w-0 flex-1">{error}</span>
+              <button type="button" onClick={() => setError('')} aria-label="Dismiss message" className="shrink-0"><X size={14} /></button>
+            </div>
+          )}
+          <form
+            onSubmit={send}
+            onDragOver={event => { event.preventDefault(); setDragging(true); }}
+            onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
+            onDrop={event => { event.preventDefault(); setDragging(false); selectFiles(Array.from(event.dataTransfer.files)); }}
+            className={'flex items-end gap-1.5 rounded-[22px] border bg-white px-2 py-1.5 shadow-[0_3px_14px_rgba(17,26,67,0.06)] transition ' + (dragging ? 'border-[#c62839] ring-2 ring-[#c62839]/15' : 'border-[#dfe5ee] focus-within:border-[#9ba9c2] focus-within:ring-2 focus-within:ring-[#111A43]/[0.06]')}
+          >
+            <input ref={fileRef} type="file" accept={ACCEPTED_TYPES.join(',')} multiple className="hidden" onChange={event => { selectFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
+            <button type="button" disabled={sending || files.length >= MAX_FILES} onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach files" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43] disabled:opacity-40"><Paperclip size={18} /></button>
+            <div className="flex min-w-0 flex-1 items-end">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                maxLength={3000}
+                value={draft}
+                onChange={event => {
+                  setDraft(event.target.value);
+                  event.target.style.height = '24px';
+                  event.target.style.height = Math.min(event.target.scrollHeight, 120) + 'px';
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder="Message support…"
+                aria-label="Write a message"
+                className="block max-h-[120px] min-h-[24px] w-full resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1 text-[13px] leading-5 text-[#26334c] outline-none placeholder:text-[#9aa4b4] focus:ring-0 sm:text-sm"
+              />
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <div ref={emojiRef} className="relative">
+                <button type="button" aria-label="Add emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(value => !value)} title="Add emoji" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43]"><Smile size={17} /></button>
+                {emojiOpen && (
+                  <div className="absolute bottom-full left-0 z-50 mb-3 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e5e9f0] bg-white shadow-2xl">
+                    <EmojiPicker width="min(320px, calc(100vw - 2rem))" height={360} lazyLoadEmojis onEmojiClick={emoji => insertEmoji(emoji.emoji)} />
+                  </div>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={sending || (!draft.trim() && !files.length)}
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#c62839] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none sm:px-4 sm:text-sm"
+              >
+                <span>{uploadProgress === 'uploading' ? 'Uploading ' + uploadedCount + '/' + files.length : uploadProgress === 'sending' ? 'Sending…' : sending ? 'Sending…' : 'Send'}</span>
+                <Send size={14} />
+              </button>
+            </div>
+          </form>
+          <p className="mt-1 px-1 text-center text-[9px] text-[#a0a8b6]">Enter to send · Shift + Enter for a new line</p>
+        </div>
+      </footer>
+    </section>
+  );
 }

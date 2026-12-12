@@ -75,7 +75,61 @@ export async function queueExamReminders(){
    if(!account.email)continue;
    const queuedSuccessfully=await queueEmail({key:'exam:'+exam.id+':'+exam.opens_at+':'+account.id,to:account.email,subject:'Examination reminder — '+exam.title+' | University Pathway Educational Consult',text:'Your assigned assessment '+exam.title+' opens on '+new Date(exam.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Sign in to the student portal for details.'});
    if(queuedSuccessfully)queued++;
+   await queuePush({key:'exam-push:'+exam.id+':'+exam.opens_at+':'+account.id,to:account.id,title:'Upcoming assessment: '+exam.title,body:'Your assessment opens '+new Date(exam.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Open your student portal for details.',url:'/student/portal#cbt',data:{type:'examination',assessmentId:exam.id}});
   }
  }
  return {queued};
+}
+
+export async function queuePush({key,to,title,body,url='/student/portal#notifications',data={}}){
+ if(!key||!to||!title||!body)throw Error('Missing push notification fields');
+ const {data:queued,error}=await db.from('upec_push_outbox').upsert({
+  dedupe_key:key,recipient_account_id:to,title,body,url,data
+ },{onConflict:'dedupe_key',ignoreDuplicates:true}).select('id');
+ if(error)throw error;
+ return (queued||[]).length>0;
+}
+
+export async function processPushOutbox(){
+ const appId=process.env.ONESIGNAL_APP_ID?.trim();
+ const apiKey=process.env.ONESIGNAL_REST_API_KEY?.trim();
+ if(!appId||!apiKey)return {configured:false,claimed:0,sent:0,failed:0};
+ const {data,error}=await db.rpc('upec_claim_push_notifications',{p_limit:20});
+ if(error)throw error;
+ const result={configured:true,claimed:(data||[]).length,sent:0,failed:0};
+ for(const item of data||[]){
+  try{
+   const response=await fetch('https://api.onesignal.com/notifications',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Key '+apiKey},
+    body:JSON.stringify({
+     app_id:appId,
+     target_channel:'push',
+     include_aliases:{external_id:[item.recipient_account_id]},
+     headings:{en:item.title},
+     contents:{en:item.body},
+     ...(item.url&&process.env.PUBLIC_WEB_URL?{url:new URL(item.url,process.env.PUBLIC_WEB_URL).toString()}:{}),
+     data:item.data||{}
+    }),
+    signal:AbortSignal.timeout(15000)
+   });
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error('OneSignal '+response.status+': '+String(payload.errors?.[0]||payload.message||'Delivery rejected'));
+   const {error:updateError}=await db.from('upec_push_outbox').update({
+    status:'sent',sent_at:new Date().toISOString(),claimed_until:null,last_error:null,
+    provider_message_id:payload.id||null
+   }).eq('id',item.id).eq('status','sending').eq('attempts',item.attempts);
+   if(updateError)throw updateError;
+   result.sent++;
+  }catch(err){
+   const next=new Date(Date.now()+Math.min(24,2**item.attempts)*60000).toISOString();
+   const {error:updateError}=await db.from('upec_push_outbox').update({
+    status:item.attempts>=5?'failed':'pending',next_attempt_at:next,claimed_until:null,
+    last_error:String(err?.message||err).slice(0,500)
+   }).eq('id',item.id).eq('status','sending').eq('attempts',item.attempts);
+   if(updateError)throw updateError;
+   result.failed++;
+  }
+ }
+ return result;
 }

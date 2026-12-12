@@ -25,7 +25,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  RefreshCw,
 } from 'lucide-react';
 
 interface Transaction {
@@ -59,12 +58,12 @@ const mapLedgerEntry=(entry:LedgerEntry):Transaction=>({
 });
 
 
-type FinanceTab = 'Overview' | 'University Bank Accounts' | 'Transactions' | 'Fee Structure' | 'Invoices & Receipts' | 'Pending Payments' | 'Refunds' | 'Financial Reports';
-const financeTabs: FinanceTab[] = ['Overview','University Bank Accounts','Transactions','Fee Structure','Invoices & Receipts','Pending Payments','Refunds','Financial Reports'];
+type FinanceTab = 'Overview' | 'Bank Accounts' | 'Transactions' | 'Fee Catalogue' | 'Monthly Invoices' | 'Registration Invoices' | 'Receipt Review' | 'Reports';
+const financeTabs: FinanceTab[] = ['Overview','Bank Accounts','Fee Catalogue','Monthly Invoices','Registration Invoices','Receipt Review','Transactions','Reports'];
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
   const [refreshKey,setRefreshKey]=useState(0);
-  const [refreshing,setRefreshing]=useState(false);
+  useEffect(()=>{const refresh=()=>setRefreshKey(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   const [selectedType, setSelectedType] = useState('All Types');
   const [selectedProgramme, setSelectedProgramme] = useState('All Programmes');
   const [searchFilter, setSearchFilter] = useState('');
@@ -107,7 +106,6 @@ export default function AdminFinancePage() {
       .finally(()=>{if(!controller.signal.aborted)setLedgerLoading(false);});
     return()=>controller.abort();
   },[refreshKey]);
-  useEffect(()=>{if(!refreshing)return;const timer=window.setTimeout(()=>setRefreshing(false),8000);return()=>window.clearTimeout(timer);},[refreshKey]);
   const filtered = transactions.filter((t) => {
     if (selectedType !== 'All Types' && t.paymentType !== selectedType) return false;
     if (selectedProgramme !== 'All Programmes' && t.programme !== selectedProgramme) return false;
@@ -195,99 +193,80 @@ export default function AdminFinancePage() {
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-5">
-      {/* Page Header */}
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold leading-tight text-[#111A43] tracking-tight">Finance &amp; Payments</h1>
-          <p className="max-w-full truncate text-[10px] leading-tight text-slate-500 sm:text-xs">Manage all payments, fees, invoices, and financial records.</p>
+      {activeTab==='Overview'?<div className="min-w-0">
+        <h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Finance &amp; Payments</h1>
+        <p className="mt-1 text-xs text-slate-500 sm:text-sm">Manage institutional fees, invoices and verified payments.</p>
+      </div>:<div className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <button type="button" onClick={()=>setActiveTab('Overview')} aria-label="Back to Finance overview" title="Back to Finance overview" className="mt-0.5 shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-[#111A43] hover:bg-slate-50"><ChevronLeft size={18}/></button>
+          <div className="min-w-0"><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">{activeTab}</h1>
+          <p className="mt-1 text-xs text-slate-500">{activeTab==='Bank Accounts'?'Manage verified institutional bank transfer destinations.':activeTab==='Fee Catalogue'?'Configure effective-dated programme fees.':activeTab==='Monthly Invoices'?'Issue and manage monthly lesson invoices and verified payments.':activeTab==='Registration Invoices'?'Create and manage registration invoices for approved applications.':activeTab==='Receipt Review'?'Review submitted payment evidence before independently verifying transfers.':activeTab==='Transactions'?'Review recorded payments and export ledger records.':'Review finance performance and programme fee reports.'}</p></div>
         </div>
-        <button type="button" onClick={()=>{setRefreshing(true);setRefreshKey(value=>value+1);}} disabled={refreshing} aria-label="Refresh finance workspace" title="Refresh finance workspace" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button>
-      </div>
-
-      {summaryError&&<p role="alert" className="text-sm text-rose-700">{summaryError}</p>}
-      <p className="text-xs text-slate-500">Summary separates monthly lesson invoices from registration invoices; payment records below reflect verified bank payments only.</p>
-      {activeTab==='Overview' ? <nav aria-label="Finance sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">{financeTabs.map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} aria-current={activeTab===tab?'page':undefined} className={activeTab===tab?'rounded-lg bg-[#111A43] px-4 py-2 text-xs font-bold text-white':'rounded-lg border bg-white px-4 py-2 text-xs font-semibold text-slate-600'}>{tab}</button>)}</nav> : <div className="flex items-center gap-3 border-b border-slate-200 pb-3"><button type="button" onClick={()=>setActiveTab('Overview')} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#111A43] hover:bg-slate-50" aria-label="Back to finance overview" title="Back to finance overview"><ChevronLeft size={17}/></button><div className="min-w-0"><h2 className="truncate text-sm font-extrabold text-[#111A43]">{activeTab}</h2><p className="text-[11px] text-slate-500">Finance workspace</p></div></div>}
-      {activeTab==='Overview'&&<section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"><h2 className="text-lg font-bold text-[#111A43]">Finance workspace</h2><p className="mt-1 text-sm text-slate-600">Choose a financial task below. Payment records and management tools stay in their dedicated sections.</p><div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{financeTabs.filter(tab=>tab!=='Overview').map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} className="min-w-0 rounded-xl border border-slate-200 bg-[#F7F8FC] px-4 py-4 text-left text-sm font-semibold text-[#111A43] transition hover:border-[#C62839] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C62839]">{tab} <span aria-hidden="true" className="float-right text-[#C62839]">→</span></button>)}</div></section>}
-      {activeTab==='University Bank Accounts'&&<BankAccountManager />}
-      {activeTab==='Fee Structure'&&<FeeRateManager />}
-      {activeTab==='Invoices & Receipts'&&<><InvoiceManager /><RegistrationInvoiceManager /><ReceiptReviewPanel /></>}
-      {activeTab==='Pending Payments'&&<><p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">Pending receipts are not confirmed payments. Review evidence below.</p><ReceiptReviewPanel /></>}
-      {activeTab==='Refunds'&&<section className="rounded-xl border bg-white p-5"><h2 className="font-bold">Refunds</h2><p className="text-sm text-slate-600">Refund processing is not yet implemented. No refund actions are enabled.</p></section>}
-      {activeTab==='Financial Reports'&&<section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      </div>}
+      {(activeTab==='Overview'||activeTab==='Reports')&&summaryError&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{summaryError}</p>}
+      
+      {activeTab==='Bank Accounts'&&<BankAccountManager />}
+      {activeTab==='Fee Catalogue'&&<FeeRateManager />}
+      {activeTab==='Monthly Invoices'&&<InvoiceManager />}
+      {activeTab==='Registration Invoices'&&<RegistrationInvoiceManager />}
+      {activeTab==='Receipt Review'&&<ReceiptReviewPanel />}
+      
+      {activeTab==='Reports'&&<section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div><h2 className="font-bold text-[#111A43]">Financial reports</h2><p className="mt-1 text-xs text-slate-500">Choose a billing month to review monthly lesson invoices and registration invoices separately.</p></div>
         <div className="flex flex-wrap items-end gap-2"><label className="text-xs font-semibold text-slate-700">Reporting month<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value)} className="mt-1 block rounded-lg border border-slate-200 px-3 py-2"/></label><button type="button" onClick={exportFinanceReport} disabled={!summary} className="rounded-lg bg-[#111A43] px-3 py-2.5 text-xs font-bold text-white disabled:opacity-50">Export report CSV</button></div>
       </section>}
-      {(activeTab==='Overview'||activeTab==='Financial Reports')&&<>
+      {(activeTab==='Overview'||activeTab==='Reports')&&<>
       {/* 6 KPI Cards */}
-      <div className="grid grid-cols-1 min-[440px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3.5">
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex items-center gap-3 sm:rounded-2xl sm:p-4">
-          <div className="w-11 h-11 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
-            <CreditCard size={20} />
+      {activeTab==='Overview'&&<div className="grid min-w-0 grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><CreditCard size={17}/></div>
+          <div className="min-w-0 w-full">
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.billedNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Fees Billed</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly invoices</p>
           </div>
-          <div>
-            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.billedNgn):'N/A'}</p>
-            <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Billed</p>
-            <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly invoices</p>
+        </article>
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><Receipt size={17}/></div>
+          <div className="min-w-0 w-full">
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?.registration?money(summary.registration.billedNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Registration Fees Billed</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Registration invoices</p>
           </div>
-        </div>
-
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm flex items-center gap-3 sm:rounded-2xl sm:p-4">
-          <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center text-white shrink-0">
-            <Receipt size={20} />
+        </article>
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white sm:h-9 sm:w-9 sm:rounded-xl"><DollarSign size={17}/></div>
+          <div className="min-w-0 w-full">
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.paidNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Fees Received</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Recorded monthly payments</p>
           </div>
-          <div>
-            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?.registration?money(summary.registration.billedNgn):'N/A'}</p>
-            <p className="text-xs font-bold text-slate-700 mt-1">Registration Fees Billed</p>
-            <p className="text-[10px] font-semibold text-slate-500 mt-0.5">{summary?.registration?summary.registration.invoiceCount+' registration invoices':'N/A'}</p>
+        </article>
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><Calendar size={17}/></div>
+          <div className="min-w-0 w-full">
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?money(summary.outstandingNgn):'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Fees Outstanding</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly invoice balances</p>
           </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-amber-500 flex items-center justify-center text-white shrink-0">
-            <DollarSign size={20} />
+        </article>
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><FileText size={17}/></div>
+          <div className="min-w-0 w-full">
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?summary.unpaid+summary.partial:'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Unpaid / Partial Invoices</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly invoice statuses</p>
           </div>
-          <div>
-            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.paidNgn):'N/A'}</p>
-            <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Received</p>
-            <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Recorded monthly payments</p>
+        </article>
+        <article className="flex min-w-0 flex-col items-start gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white sm:h-9 sm:w-9 sm:rounded-xl"><TrendingUp size={17}/></div>
+          <div className="min-w-0 w-full">
+            <p className="w-full whitespace-normal break-words text-sm font-extrabold leading-snug tabular-nums text-[#111A43] sm:text-base">{summary?summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'N/A':'N/A'}</p>
+            <p className="mt-1 min-h-[2.5em] w-full break-words text-[10px] font-bold leading-snug text-slate-700 sm:text-xs">Monthly Collection Rate</p>
+            <p className="mt-1 hidden w-full break-words text-[10px] font-medium leading-snug text-slate-500 sm:block">Monthly billed vs paid</p>
           </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-purple-600 flex items-center justify-center text-white shrink-0">
-            <Calendar size={20} />
-          </div>
-          <div>
-            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?money(summary.outstandingNgn):'N/A'}</p>
-            <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fees Outstanding</p>
-            <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly invoice balances</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-rose-600 flex items-center justify-center text-white shrink-0">
-            <FileText size={20} />
-          </div>
-          <div>
-            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?summary.unpaid+summary.partial:'N/A'}</p>
-            <p className="text-xs font-bold text-slate-700 mt-1">Unpaid / Partial Invoices</p>
-            <p className="text-[10px] font-semibold text-rose-600 mt-0.5">Monthly invoice statuses</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-teal-600 flex items-center justify-center text-white shrink-0">
-            <TrendingUp size={20} />
-          </div>
-          <div>
-            <p className="text-base font-extrabold tabular-nums text-[#111A43] leading-tight">{summary?summary.billedNgn>0?Math.round(summary.paidNgn/summary.billedNgn*100)+'%':'N/A':'N/A'}</p>
-            <p className="text-xs font-bold text-slate-700 mt-1">Monthly Fee Collection Rate</p>
-            <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">Monthly billed vs paid</p>
-          </div>
-        </div>
-      </div>
-
-      {activeTab==='Financial Reports'&&<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        </article>
+      </div>}      {activeTab==='Reports'&&<div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <section className="rounded-xl border border-slate-200 bg-white p-4">
           <h3 className="font-bold text-[#111A43]">Monthly lesson fees by programme</h3>
           <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-slate-500"><th className="py-2">Programme</th><th className="py-2">Invoices</th><th className="py-2">Billed</th><th className="py-2">Received</th></tr></thead><tbody>
@@ -303,9 +282,11 @@ export default function AdminFinancePage() {
           </tbody></table></div>
         </section>
       </div>}
-      <div className="flex justify-end"><button type="button" onClick={exportLedger} disabled={ledgerLoading||Boolean(ledgerError)||filtered.length===0} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">Export loaded filtered payments (CSV)</button></div>
+      
+      {activeTab==='Overview'&&<section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"><h2 className="text-lg font-bold text-[#111A43]">Finance workspace</h2><p className="mt-1 text-sm text-slate-600">Follow the finance workflow from left to right: configure the university account, set fees, issue invoices, review receipt evidence, verify recorded transfers, then export reports.</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">{financeTabs.filter(tab=>tab!=='Overview').map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} className="min-w-0 rounded-xl border border-slate-200 bg-[#F7F8FC] px-3 py-3 text-left text-xs font-semibold text-[#111A43] transition hover:border-[#C62839] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C62839] sm:px-4 sm:py-4 sm:text-sm">{tab} <span aria-hidden="true" className="float-right text-[#C62839]">→</span></button>)}</div></section>}
       </>}
       {activeTab==='Transactions'&&<>
+      <div className="flex justify-end"><button type="button" onClick={exportLedger} disabled={ledgerLoading||Boolean(ledgerError)||filtered.length===0} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">Export loaded filtered payments (CSV)</button></div>
       {/* Search & Filter Bar */}
       <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1">
@@ -345,15 +326,14 @@ export default function AdminFinancePage() {
         </div>
       </div>
 
-      {ledgerLoading?<div role="status" aria-label="Loading verified payment records" className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"><div className="h-3 w-1/3 animate-pulse rounded bg-slate-200"/><div className="h-3 w-2/3 animate-pulse rounded bg-slate-100"/></div>:<p role={ledgerError?'alert':'status'} className={ledgerError?'rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800':'rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600'}>{ledgerError||'Showing recorded payments only; receipt review and invoicing are managed above.'}</p>}
+      {ledgerLoading?<div role="status" aria-label="Loading verified payment records" className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"><div className="h-3 w-1/3 animate-pulse rounded bg-slate-200"/><div className="h-3 w-2/3 animate-pulse rounded bg-slate-100"/></div>:<p role={ledgerError?'alert':'status'} className={ledgerError?'rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800':'rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600'}>{ledgerError||'Showing independently verified payments only. Receipt evidence is reviewed in its own workspace.'}</p>}
       {/* Mid Section: Transactions Table + Fee Structure Card */}
       <div className="grid min-w-0 grid-cols-1 gap-4 items-start">
         {/* Left Column: Transactions Table */}
-        <div className="min-w-0 w-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="w-full max-w-full overflow-x-auto overscroll-x-contain">
+        <div className="flex min-w-0 min-h-[360px] max-h-[min(68dvh,760px)] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="hidden min-h-0 flex-1 w-full max-w-full overflow-auto overscroll-contain sm:block">
             <table className="w-full min-w-[780px] text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_#e2e8f0]"><tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                   <th className="py-3 px-3 w-8 text-center">#</th>
                   <th className="py-3 px-3">Student account</th>
                   <th className="py-3 px-3">Invoice ID</th>
@@ -384,9 +364,17 @@ export default function AdminFinancePage() {
               </tbody>
             </table>
           </div>
+          <div className="min-h-0 flex-1 grid gap-3 overflow-y-auto overscroll-contain p-3 sm:hidden">
+            {ledgerLoading&&Array.from({length:4},(_,i)=><div key={`payment-card-skeleton-${i}`} className="h-28 animate-pulse rounded-xl bg-slate-100"/>)}
+            {!ledgerLoading&&!ledgerError&&pageRows.length===0&&<div className="rounded-xl border border-slate-200 p-4 text-center"><p className="text-sm font-semibold text-[#111A43]">No recorded payments found</p><p className="mt-1 text-xs text-slate-500">Adjust your search or filters to see other payments.</p><button type="button" onClick={()=>{setSearchFilter('');setSelectedType('All Types');setSelectedProgramme('All Programmes');}} className="mt-2 text-xs font-semibold text-[#C62839]">Clear filters</button></div>}
+            {pageRows.map((t,idx)=><article key={t.id} className="rounded-xl border border-slate-200 bg-white p-3">
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-bold text-[#111A43]">{t.name}</p><p className="mt-1 break-all font-mono text-[10px] text-slate-500">{t.reference}</p></div><p className="shrink-0 text-sm font-extrabold tabular-nums text-[#111A43]">{t.amount}</p></div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px]"><span className="font-semibold text-slate-600">{t.programme} · {t.billingPeriod}</span><span>{getPaymentTypeBadge(t.paymentType)}</span><span className="text-slate-500">{t.date}</span>{getStatusBadge(t.status)}</div>
+            </article>)}
+          </div>
 
-          {ledgerHasMore&&<div className="flex justify-center border-t border-slate-100 p-3"><button type="button" onClick={()=>void loadMoreLedger()} disabled={ledgerMoreLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{ledgerMoreLoading?'Loading more payments…':'Load more payment records'}</button></div>}
-          <div className="p-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+          {ledgerHasMore&&<div className="shrink-0 flex justify-center border-t border-slate-100 p-3"><button type="button" onClick={()=>void loadMoreLedger()} disabled={ledgerMoreLoading} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">{ledgerMoreLoading?'Loading more payments…':'Load more payment records'}</button></div>}
+          <div className="shrink-0 p-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
             <span>Showing {filtered.length===0?0:(safePage-1)*pageSize+1}–{Math.min(safePage*pageSize,filtered.length)} of {filtered.length} recorded payments loaded from the payment ledger</span>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" disabled={safePage===1} onClick={()=>setPage(p=>Math.max(1,p-1))} className="rounded-lg border px-2 py-1 disabled:opacity-40" aria-label="Previous page">Previous</button>
@@ -400,7 +388,7 @@ export default function AdminFinancePage() {
       </div>
 
       </>}
-      {(activeTab==='Transactions'||activeTab==='Financial Reports')&&<>
+      {(activeTab==='Transactions'||activeTab==='Reports')&&<>
       {/* Bottom Row: Revenue Trend + Payment Status + Recent Activities */}
       <div className="grid min-w-0 grid-cols-1 lg:grid-cols-7 gap-4 items-start">
         {/* Payment Status */}
@@ -428,7 +416,7 @@ export default function AdminFinancePage() {
         <div className="min-w-0 lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3.5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#111A43]">Recent Activities</h3>
-            <button type="button" onClick={() => setActiveTab('Transactions')} className="text-xs font-semibold text-[#C62839] hover:underline">View transactions</button>
+            
           </div>
 
           <div className="space-y-2 text-xs">

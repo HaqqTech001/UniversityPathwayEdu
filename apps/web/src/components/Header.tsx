@@ -67,6 +67,7 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
         { label: 'Study Guidelines', path: '/resources#guidelines', desc: 'Curriculum & exam preparation notes', icon: BookOpen },
       ],
     },
+    { label: 'Gallery', path: '/gallery' },
     { label: 'Blog', path: '/blog' },
     { label: 'Contact', path: '/contact' },
   ];

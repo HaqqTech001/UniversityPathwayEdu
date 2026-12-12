@@ -1,20 +1,18 @@
 import React from 'react';
-import { ShieldCheck, Users, UserPlus, ClipboardList, Settings } from 'lucide-react';
+import { ShieldCheck, Users, KeyRound, Activity } from 'lucide-react';
 import LiveStaffDirectory from '../components/LiveStaffDirectory';
 
 export default function AdminStaffPage() {
-  const areas = [
-    { title: 'Staff directory', description: 'View authenticated staff accounts, names, emails, roles and assigned permissions.', icon: Users, available: true },
-    { title: 'Roles & permissions', description: 'Role changes and permission editing are not yet exposed by the staff API.', icon: ShieldCheck, available: false },
-    { title: 'Pending invitations', description: 'Staff invitation creation and acceptance tracking are not yet available.', icon: UserPlus, available: false },
-    { title: 'Access logs', description: 'A staff login and audit-history endpoint is not currently available.', icon: ClipboardList, available: false },
-    { title: 'Security settings', description: 'Session, password and two-factor policies are controlled outside this Admin module.', icon: Settings, available: false },
-  ];
-  return <div className="min-w-0 space-y-5">
-    <header><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Staff &amp; Role Management</h1><p className="mt-1 text-xs text-slate-500">Manage staff visibility and review the capabilities currently supported by the staff backend.</p></header>
-    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {areas.map(({title,description,icon:Icon,available})=><article key={title} className="rounded-2xl border border-slate-200 bg-white p-4"><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F7F8FC] text-[#111A43]"><Icon size={18}/></span><h2 className="text-sm font-bold text-[#111A43]">{title}</h2></div><p className="mt-3 text-xs leading-relaxed text-slate-600">{description}</p><p className={`mt-3 text-[10px] font-bold ${available?'text-emerald-700':'text-amber-700'}`}>{available?'LIVE':'NOT IMPLEMENTED'}</p></article>)}
-    </section>
-    <LiveStaffDirectory/>
-  </div>;
+ return <div className="min-w-0 space-y-4 sm:space-y-5">
+  <header className="flex items-start gap-3">
+   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F0F2FA] text-[#111A43]"><ShieldCheck size={20}/></span>
+   <div className="min-w-0"><h1 className="text-xl font-extrabold tracking-tight text-[#111A43] sm:text-2xl">Staff &amp; Role Management</h1><p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm">Manage staff membership, assign platform roles, control individual permissions and review access changes.</p></div>
+  </header>
+  <div className="grid grid-cols-3 gap-2 sm:gap-3">
+   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3"><Users size={16} className="text-[#111A43]"/><p className="mt-2 text-[10px] font-semibold text-slate-500 sm:text-xs">Staff directory</p><p className="mt-0.5 text-xs font-bold text-slate-800 sm:text-sm">Live accounts</p></div>
+   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3"><KeyRound size={16} className="text-[#111A43]"/><p className="mt-2 text-[10px] font-semibold text-slate-500 sm:text-xs">Access control</p><p className="mt-0.5 text-xs font-bold text-slate-800 sm:text-sm">Roles &amp; permissions</p></div>
+   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3"><Activity size={16} className="text-[#111A43]"/><p className="mt-2 text-[10px] font-semibold text-slate-500 sm:text-xs">Accountability</p><p className="mt-0.5 text-xs font-bold text-slate-800 sm:text-sm">Change history</p></div>
+  </div>
+  <LiveStaffDirectory/>
+ </div>;
 }

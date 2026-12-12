@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { upecAuthApi } from '../lib/upecAuthApi';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import OtpInput from '../components/auth/OtpInput';
+import { startUpecProcessing } from '../lib/upecProcessing';
 
 export type AuthMode =
   | 'signin'
@@ -110,15 +111,18 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     setAuthError(null);
     setAuthSuccess(null);
     setAuthLoading(true);
+    const processing = startUpecProcessing('Verifying your details and preparing your student workspace…');
 
     let res: {success:boolean;error?:string};
     try { res = await login(loginIdentifier, loginPassword); }
     catch { res = {success:false,error:'Unable to sign in. Please check your connection and try again.'}; }
-    finally { setAuthLoading(false); }
+    finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
+      window.setTimeout(() => processing.end(), 650);
     } else {
+      processing.end();
       setAuthError(res.error || 'Invalid credentials. Please verify your details.');
     }
   };
@@ -139,11 +143,12 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       return;
     }
 
+    const processing = startUpecProcessing('Creating your student account and preparing email verification…');
     setAuthLoading(true);
     let res: {success:boolean;studentId?:string;error?:string};
     try { res = await registerAccount(regFullName, regEmail, regPhone, regPassword); }
     catch { res = {success:false,error:'Unable to create your account. Please try again.'}; }
-    finally { setAuthLoading(false); }
+    finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
       setVerificationEmail(regEmail);
@@ -170,9 +175,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
 
   // Request a six-digit recovery code from the Express backend.
   const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault(); setAuthError(null); setAuthLoading(true);
-    const result = await resetPassword(recoveryIdentifier.trim());
-    setAuthLoading(false);
+    e.preventDefault(); setAuthError(null); const processing=startUpecProcessing('Requesting your secure password recovery code…'); setAuthLoading(true);
+    let result; try { result = await resetPassword(recoveryIdentifier.trim()); } finally { setAuthLoading(false); processing.end(); }
     if (!result.success) setAuthError(result.error || 'Could not send recovery email.');
     else { setRecoveryRequested(true); setResendSeconds(60); setAuthSuccess('If this email is registered, a recovery code will arrive shortly.'); }
   };
@@ -186,9 +190,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault(); setAuthError(null);
     if(newPassword!==confirmNewPassword || newPassword.length<10 || newPassword.length>128) {setAuthError('Passwords must match and contain at least 10 characters.');return;}
-    setAuthLoading(true);
-    const result = await changePassword(newPassword,recoveryIdentifier.trim(),recoveryCode.trim());
-    setAuthLoading(false);
+    const processing=startUpecProcessing('Updating your password securely…');setAuthLoading(true);
+    let result;try { result = await changePassword(newPassword,recoveryIdentifier.trim(),recoveryCode.trim()); } finally { setAuthLoading(false); processing.end(); }
     if(!result.success) setAuthError(result.error || 'Check your recovery email and code.');
     else {setAuthSuccess('Password updated. Please sign in.');setAuthMode('signin');}
   };
@@ -295,7 +298,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
           {/* Top Header section inside left panel */}
           <div className="relative z-20 min-w-0 max-w-full xl:max-w-[56%]">
             <div className="mb-4">
-              <UniversityPathwayLogo />
+              <UniversityPathwayLogo variant="footer" />
             </div>
 
             <h1 className="font-serif text-[clamp(1.45rem,2.35vw,2.35rem)] font-black text-white leading-tight tracking-tight mt-2 break-words">

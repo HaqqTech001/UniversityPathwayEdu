@@ -17,8 +17,11 @@ import StudentCodeOfConduct from './components/StudentCodeOfConduct';
 import ApplyPage from './pages/ApplyPage';
 import StudentPortalPage from './pages/StudentPortalPage';
 import AuthPage from './pages/AuthPage';
+import GalleryPage from './pages/GalleryPage';
+import PrivacyTermsPage from './pages/PrivacyTermsPage';
 
 export default function App() {
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [currentPath, setCurrentPath] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const rawPath = window.location.pathname.replace(/\/$/, '') || '/';
@@ -26,6 +29,13 @@ export default function App() {
     }
     return '/';
   });
+
+  useEffect(() => {
+    if (currentPath === '/student' || currentPath === '/student/portal') return;
+    const refreshCurrentPage = () => setRefreshVersion(value => value + 1);
+    window.addEventListener('upec-app-pull-refresh', refreshCurrentPage);
+    return () => window.removeEventListener('upec-app-pull-refresh', refreshCurrentPage);
+  }, [currentPath]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -71,35 +81,35 @@ export default function App() {
   if (legacyAuthRoutes[currentPath]) {
     const destination = legacyAuthRoutes[currentPath];
     window.history.replaceState({}, '', destination + window.location.search + window.location.hash);
-    if (destination === '/student/login') return <AuthPage initialMode="signin" onNavigate={navigate} />;
-    if (destination === '/student/register') return <AuthPage initialMode="register" onNavigate={navigate} />;
-    if (destination === '/student/forgot-password') return <AuthPage initialMode="forgot-password" onNavigate={navigate} />;
-    if (destination === '/student/reset-password') return <AuthPage initialMode="reset-password" onNavigate={navigate} />;
-    return <StudentPortalPage onNavigate={navigate} />;
+    if (destination === '/student/login') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
+    if (destination === '/student/register') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="register" onNavigate={navigate} />;
+    if (destination === '/student/forgot-password') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="forgot-password" onNavigate={navigate} />;
+    if (destination === '/student/reset-password') return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="reset-password" onNavigate={navigate} />;
+    return <StudentPortalPage key={currentPath + '-' + refreshVersion} onNavigate={navigate} />;
   }
 
   // ROUTING WITH THREE COMPLETELY DISTINCT LAYOUT SYSTEMS (Directive 1)
   // System B: AuthLayout / AuthPage for student authentication flows
   if (currentPath === '/student/login') {
-    return <AuthPage key={currentPath} initialMode="signin" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
   }
   if (currentPath === '/student/register') {
-    return <AuthPage key={currentPath} initialMode="register" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="register" onNavigate={navigate} />;
   }
   if (currentPath === '/student/forgot-password') {
-    return <AuthPage key={currentPath} initialMode="forgot-password" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="forgot-password" onNavigate={navigate} />;
   }
   if (currentPath === '/student/reset-password') {
-    return <AuthPage key={currentPath} initialMode="reset-password" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="reset-password" onNavigate={navigate} />;
   }
   if (currentPath === '/student/verify-email') {
-    return <AuthPage key={currentPath} initialMode="email-verify" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="email-verify" onNavigate={navigate} />;
   }
   if (currentPath === '/student/verify-otp') {
-    return <AuthPage key={currentPath} initialMode="otp-verify" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="otp-verify" onNavigate={navigate} />;
   }
   if (currentPath === '/auth') {
-    return <AuthPage initialMode="signin" onNavigate={navigate} />;
+    return <AuthPage key={currentPath + "-" + refreshVersion} initialMode="signin" onNavigate={navigate} />;
   }
 
   // System C: StudentPortalLayout for authenticated student workspace
@@ -145,7 +155,16 @@ export default function App() {
         return <BlogPage onNavigate={navigate} />;
 
       case '/news':
-        return <BlogPage onNavigate={navigate} initialSection="news" />;
+        return <BlogPage onNavigate={navigate} />;
+
+      case '/gallery':
+        return <GalleryPage />;
+
+      case '/privacy':
+        return <PrivacyTermsPage kind="privacy" onNavigate={navigate} />;
+
+      case '/terms':
+        return <PrivacyTermsPage kind="terms" onNavigate={navigate} />;
 
       case '/code-of-conduct':
         return <StudentCodeOfConduct />;
@@ -164,7 +183,7 @@ export default function App() {
   };
 
   return (
-    <PublicWebsiteLayout currentPath={currentPath} onNavigate={navigate}>
+    <PublicWebsiteLayout key={currentPath + "-" + refreshVersion} currentPath={currentPath} onNavigate={navigate}>
       {renderPublicContent()}
     </PublicWebsiteLayout>
   );

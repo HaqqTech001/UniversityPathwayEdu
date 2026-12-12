@@ -188,7 +188,9 @@ export default function CbtExamWizard() {
   ];
   const subjectsWithQuestions = new Set(CBT_QUESTION_BANK.map(question => question.subject));
   const unavailableSubjects = selectedSubjects.filter(subject => !subjectsWithQuestions.has(subject));
-  const canStartExam = selectedSubjects.length === 4 && (questionSource==='aloc'||unavailableSubjects.length===0) && !providerLoading;
+  const isUtme = examType === 'JAMB (UTME)' || examType === 'Post-UTME Drills';
+  const requiredSubjectCount = isUtme ? 4 : 1;
+  const canStartExam = selectedSubjects.length === requiredSubjectCount && (questionSource==='aloc'||unavailableSubjects.length===0) && !providerLoading;
 
   // Filter current subject's questions
   const currentSubjectQuestions = examQuestions.filter(
@@ -210,15 +212,11 @@ export default function CbtExamWizard() {
 
   // Toggle subject selection during setup
   const toggleSubject = (sub: string) => {
-    if (sub === 'Use of English') return; // Compulsory in JAMB
+    if (isUtme && sub === 'Use of English') return;
     if (selectedSubjects.includes(sub)) {
-      if (selectedSubjects.length > 2) {
-        setSelectedSubjects(selectedSubjects.filter((s) => s !== sub));
-      }
-    } else {
-      if (selectedSubjects.length < 4) {
-        setSelectedSubjects([...selectedSubjects, sub]);
-      }
+      if (selectedSubjects.length > (isUtme ? 2 : 1)) setSelectedSubjects(selectedSubjects.filter((s) => s !== sub));
+    } else if (selectedSubjects.length < requiredSubjectCount) {
+      setSelectedSubjects([...selectedSubjects, sub]);
     }
   };
 
@@ -427,7 +425,7 @@ export default function CbtExamWizard() {
 
     const attempt: ExamAttemptRecord = {
       id: `ATT-${Date.now()}`,
-      examType: questionSource==='aloc'?(historicalLength==='full'?'Full-length UTME-style historical mock (':'JAMB historical practice (')+historicalYear+', third-party)':'Original sample practice',
+      examType: questionSource==='aloc'?(historicalLength==='full'?'Full-length UTME-style historical mock (':'JAMB historical practice (')+historicalYear+', third-party)':examType+' · Original practice',
       mode: questionSource==='aloc'&&historicalLength==='full'?'Timed full mock':practiceMode === 'timed' ? 'Timed Exam' : practiceMode === 'speed' ? 'Speed Drill' : 'Topic Practice',
       subjects: selectedSubjects,
       score: scaledScore,
@@ -471,10 +469,10 @@ export default function CbtExamWizard() {
               COMPUTER-BASED TEST (CBT) SIMULATOR
             </span>
             <h1 className="font-serif text-2xl sm:text-3xl font-black text-white leading-tight">
-              JAMB UTME &amp; Post-UTME Practice Examination
+              Examination Practice Centre
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
-              Configure your practice examination session. Test your subject speed, question mastery, and time allocation in a JAMB-inspired practice environment using original sample questions.
+              Choose an examination and practise one subject at a time, or use the four-subject UTME format for JAMB. Questions currently available in this centre are original practice questions; they are not presented as official examination papers.
             </p>
           </div>
           <div className="absolute right-0 top-0 bottom-0 w-80 bg-gradient-to-l from-[#c62839]/20 to-transparent pointer-events-none" />
@@ -493,12 +491,13 @@ export default function CbtExamWizard() {
                   'JAMB (UTME)',
                   'Post-UTME Drills',
                   'WAEC O’Level',
+                  'NECO SSCE',
                   'A’Level / IJMB',
                 ].map((type) => (
                   <button
                     key={type}
                     type="button"
-                    onClick={() => setExamType(type)}
+                    onClick={() => { setExamType(type); setQuestionSource('sample'); setProviderError(''); setSelectedSubjects(type === 'JAMB (UTME)' || type === 'Post-UTME Drills' ? ['Use of English', ...selectedSubjects.filter(s => s !== 'Use of English').slice(0,3)] : [selectedSubjects.find(s => s !== 'Use of English') || 'Mathematics']); }}
                     className={`py-3 px-3 rounded-2xl text-xs font-bold border transition-all text-center cursor-pointer ${
                       examType === type
                         ? 'border-[#0b1a42] bg-[#0b1a42] text-white shadow-sm'
@@ -565,17 +564,17 @@ export default function CbtExamWizard() {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-bold text-[#0b1a42] uppercase tracking-wider">
-                  3. Select 4 Subjects (English is Compulsory)
+                  3. {isUtme ? 'Select 4 Subjects (English is Compulsory)' : 'Select 1 Subject'}
                 </label>
                 <span className="text-[11px] font-semibold text-slate-500">
-                  {selectedSubjects.length} of 4 selected
+                  {selectedSubjects.length} of {requiredSubjectCount} selected
                 </span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {availableSubjectsList.map((subj) => {
                   const isSelected = selectedSubjects.includes(subj);
-                  const isEnglish = subj === 'Use of English';
+                  const isEnglish = isUtme && subj === 'Use of English';
                   const hasQuestions = subjectsWithQuestions.has(subj);
 
                   return (
@@ -600,12 +599,12 @@ export default function CbtExamWizard() {
                   );
                 })}
               </div>
-              <p className="mt-3 text-xs leading-6 text-slate-500">Choose your intended UTME subject combination. Subjects without a question bank are shown for planning but cannot start a practice session yet.</p>
-              {!canStartExam && <p role="status" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">{selectedSubjects.length !== 4 ? 'Select exactly four subjects, including Use of English.' : 'Questions are not yet available for: ' + unavailableSubjects.join(', ') + '. Select available subjects to practise.'}</p>}
+              <p className="mt-3 text-xs leading-6 text-slate-500">{isUtme ? 'Choose your intended UTME combination. Use of English is compulsory.' : 'Choose one subject for focused revision. Only subjects with available original practice questions can be started.'}</p>
+              {!canStartExam && <p role="status" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">{selectedSubjects.length !== requiredSubjectCount ? (isUtme ? 'Select exactly four subjects, including Use of English.' : 'Select one subject to continue.') : 'Questions are not yet available for: ' + unavailableSubjects.join(', ') + '. Select an available subject.'}</p>}
             </div>
 
             {recoverable&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4"><h3 className="font-bold text-[#111A43]">Resume saved sample practice?</h3><p className="mt-2 text-sm">A previous sample practice session was saved on this browser. The original deadline still applies.</p><div className="mt-3 flex gap-3"><button type="button" onClick={resumeSample} className="rounded-lg bg-[#111A43] px-4 py-2 font-bold text-white">Resume practice</button><button type="button" onClick={()=>{clearSampleSession(ownerId);setRecoverable(null);}} className="rounded-lg border border-slate-300 px-4 py-2">Discard</button></div></div>}
-            <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Practice question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original sample questions</option><option value="aloc">ALOC historical JAMB questions (provider required)</option></select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold">Historical question year<input className="mt-2 block w-full rounded-lg border border-slate-300 p-3" type="number" min="1990" max="2030" value={historicalYear} onChange={e=>setHistoricalYear(Number(e.target.value))}/></label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Short historical practice drill</option><option value="full">Full UTME-style mock · 180 questions · 120 minutes</option></select></label><p className="text-xs text-amber-900">{historicalLength==='full'?'Requires 60 unique, valid English questions and 40 for each other subject. No paper starts if the provider has insufficient coverage. Fixed 120-minute timer. This is practice, not an official JAMB exam.':'Short practice drill using historical questions. Counts vary by provider availability; this is not a full UTME paper.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
+            <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Practice question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original sample questions</option>{isUtme && <option value="aloc">Historical JAMB questions (provider required)</option>}</select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold">Historical question year<input className="mt-2 block w-full rounded-lg border border-slate-300 p-3" type="number" min="1990" max="2030" value={historicalYear} onChange={e=>setHistoricalYear(Number(e.target.value))}/></label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Short historical practice drill</option><option value="full">Full UTME-style mock · 180 questions · 120 minutes</option></select></label><p className="text-xs text-amber-900">{historicalLength==='full'?'Requires 60 unique, valid English questions and 40 for each other subject. No paper starts if the provider has insufficient coverage. Fixed 120-minute timer. This is practice, not an official JAMB exam.':'Short practice drill using historical questions. Counts vary by provider availability; this is not a full UTME paper.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
             {/* 4. Duration Setting for Timed Mode */}
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
               <div>

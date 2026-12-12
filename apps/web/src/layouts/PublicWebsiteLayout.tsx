@@ -26,10 +26,8 @@ export default function PublicWebsiteLayout({
     const sections=Array.from(root.querySelectorAll<HTMLElement>('section'));
     const observer=new IntersectionObserver(entries=>{
       for(const entry of entries){
-        if(entry.isIntersecting){
-          (entry.target as HTMLElement).classList.add('pathway-section-visible');
-          observer.unobserve(entry.target);
-        }
+        if(entry.isIntersecting) entry.target.classList.add('pathway-section-visible');
+        else entry.target.classList.remove('pathway-section-visible');
       }
     },{threshold:0.06,rootMargin:'0px 0px -28px 0px'});
     sections.forEach((section,index)=>{

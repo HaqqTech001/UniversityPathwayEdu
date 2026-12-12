@@ -1,3 +1,4 @@
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import React, {useEffect,useState} from 'react';
 
 type FeeType='monthly'|'registration';
@@ -19,6 +20,7 @@ export default function FeeRateManager(){
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [reload,setReload]=useState(0);
+  useEffect(()=>{const refresh=()=>setReload(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   useEffect(()=>{
     const controller=new AbortController();
     setLoading(true);setRates([]);setError('');
@@ -35,14 +37,14 @@ export default function FeeRateManager(){
     const value=Number(amount);
     if(!amount.trim()||!Number.isFinite(value)||value<0||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){setError('Enter a valid fee and effective month.');return;}
     if(!window.confirm('Create '+type+' fee of '+currency(value)+' for '+programme+' effective '+month+'? This may affect student billing.'))return;
-    setSaving(true);setError('');setNotice('');
+    const processing=startUpecProcessing('Saving the programme fee schedule…');setSaving(true);setError('');setNotice('');
     try{
       const data=await parse(await fetch(path(type),{method:'POST',headers:{...auth(),'Content-Type':'application/json'},
         body:JSON.stringify({programmeCode:programme,effectiveMonth:month+'-01',...(type==='monthly'?{monthlyAmountNgn:value}:{amountNgn:value})})}));
       setNotice(type==='monthly'?(data.notificationError?'Fee saved, but notification delivery reported an error.':'Monthly fee saved. Check notification delivery separately.'):'Registration fee saved.');
       setAmount('');setReload(n=>n+1);
     }catch(e){setError(e instanceof Error?e.message:'Unable to save fee.');}
-    finally{setSaving(false);}
+    finally{setSaving(false);processing.end();}
   };
   return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
     <div><h2 className="text-lg font-bold text-[#111A43]">Programme fee management</h2><p className="text-xs text-slate-500">Create effective-dated rates independently for IJMB, JAMB and WAEC. Existing rate history remains visible.</p></div>
@@ -55,6 +57,9 @@ export default function FeeRateManager(){
     </form>
     {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
     {notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
-    {loading?<p className="text-sm">Loading rates…</p>:rates.length===0?<p className="text-sm text-slate-500">No configured rates found.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b"><th className="p-2">Programme</th><th className="p-2">Amount</th><th className="p-2">Effective month</th></tr></thead><tbody>{rates.map(rate=><tr key={rate.id} className="border-b"><td className="p-2 font-bold">{rate.programme_code}</td><td className="p-2">{currency(type==='monthly'?rate.monthly_amount_ngn??0:rate.amount_ngn??0)}</td><td className="p-2">{rate.effective_month}</td></tr>)}</tbody></table></div>}
+    {loading?<p className="text-sm">Loading rates…</p>:rates.length===0?<p className="text-sm text-slate-500">No configured rates found.</p>:<>
+      <div className="grid gap-2 sm:hidden">{rates.map(rate=><article key={rate.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3"><div><p className="text-sm font-bold text-[#111A43]">{rate.programme_code}</p><p className="mt-1 text-[11px] text-slate-500">Effective {rate.effective_month}</p></div><p className="text-right text-sm font-extrabold tabular-nums text-[#111A43]">{currency(type==='monthly'?rate.monthly_amount_ngn??0:rate.amount_ngn??0)}</p></article>)}</div>
+      <div className="hidden overflow-x-auto sm:block"><table className="w-full text-left text-xs"><thead><tr className="border-b"><th className="p-2">Programme</th><th className="p-2">Amount</th><th className="p-2">Effective month</th></tr></thead><tbody>{rates.map(rate=><tr key={rate.id} className="border-b"><td className="p-2 font-bold">{rate.programme_code}</td><td className="p-2">{currency(type==='monthly'?rate.monthly_amount_ngn??0:rate.amount_ngn??0)}</td><td className="p-2">{rate.effective_month}</td></tr>)}</tbody></table></div>
+    </>}
   </section>;
 }

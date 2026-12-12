@@ -1,5 +1,5 @@
 import {supabaseAdmin as db} from './db.js';
-import {queueEmail} from './notification-worker.js';
+import {queueEmail,queuePush} from './notification-worker.js';
 const currency=n=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(Number(n));
 const isoDay=date=>{const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);const get=type=>parts.find(p=>p.type===type)?.value;return [get('year'),get('month'),get('day')].join('-');};
 const relativeDate=(day,shift)=>{const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+shift);return date.toISOString().slice(0,10);};
@@ -41,6 +41,7 @@ export async function queueMonthlyPaymentReminders(){
    'Thank you for your cooperation and continued commitment to your studies.','',
    'Yours faithfully,','Admissions & Accounts Office','University Pathway Educational Consult','23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State.'].join('\n');
   if(canEmailStudent){await queueEmail({key:'fee-due:'+bill.id+':'+remaining+':student',to:account.email,subject,text});queued++;}
+  if(canEmailStudent)await queuePush({key:'fee-due-push:'+bill.id+':'+remaining+':student',to:account.id,title:'Monthly lesson fee '+(remaining===-3?'overdue':remaining===0?'due today':'reminder'),body:'Your outstanding balance is '+currency(outstanding)+'. Due date: '+bill.due_on+'. Open Payments in your student portal for details.',url:'/student/portal#payments',data:{type:'fees',invoiceId:bill.id}});
   const guardian=verifiedGuardian;
   if(guardian?.email&&guardian.verified_at){
    const guardianText=['Dear '+(guardian.guardian_name||'Parent/Guardian')+',','','MONTHLY LESSON FEE PAYMENT REMINDER','',
