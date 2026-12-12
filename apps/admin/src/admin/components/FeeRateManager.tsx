@@ -1,3 +1,4 @@
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import React, {useEffect,useState} from 'react';
 
 type FeeType='monthly'|'registration';
@@ -36,14 +37,14 @@ export default function FeeRateManager(){
     const value=Number(amount);
     if(!amount.trim()||!Number.isFinite(value)||value<0||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){setError('Enter a valid fee and effective month.');return;}
     if(!window.confirm('Create '+type+' fee of '+currency(value)+' for '+programme+' effective '+month+'? This may affect student billing.'))return;
-    setSaving(true);setError('');setNotice('');
+    const processing=startUpecProcessing('Saving the programme fee schedule…');setSaving(true);setError('');setNotice('');
     try{
       const data=await parse(await fetch(path(type),{method:'POST',headers:{...auth(),'Content-Type':'application/json'},
         body:JSON.stringify({programmeCode:programme,effectiveMonth:month+'-01',...(type==='monthly'?{monthlyAmountNgn:value}:{amountNgn:value})})}));
       setNotice(type==='monthly'?(data.notificationError?'Fee saved, but notification delivery reported an error.':'Monthly fee saved. Check notification delivery separately.'):'Registration fee saved.');
       setAmount('');setReload(n=>n+1);
     }catch(e){setError(e instanceof Error?e.message:'Unable to save fee.');}
-    finally{setSaving(false);}
+    finally{setSaving(false);processing.end();}
   };
   return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
     <div><h2 className="text-lg font-bold text-[#111A43]">Programme fee management</h2><p className="text-xs text-slate-500">Create effective-dated rates independently for IJMB, JAMB and WAEC. Existing rate history remains visible.</p></div>
