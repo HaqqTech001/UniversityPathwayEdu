@@ -26,7 +26,6 @@ import { upecAuthApi } from '../lib/upecAuthApi';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import OtpInput from '../components/auth/OtpInput';
 import { startUpecProcessing } from '../lib/upecProcessing';
-import { startUpecProcessing } from '../lib/upecProcessing';
 
 export type AuthMode =
   | 'signin'
