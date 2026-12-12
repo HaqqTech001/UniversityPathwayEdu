@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import {
   Users,
   FileText,
@@ -225,6 +226,7 @@ export default function AdminStudentsPage() {
       setReviewFeedback('Provide a reason of at least five characters.');return;
     }
     if(!window.confirm('Confirm application status change to '+reviewStatus.replace(/_/g,' ')+'?'))return;
+    const processing=startUpecProcessing('Saving the admissions decision and updating the student record…');
     setReviewSaving(true);setReviewFeedback('');
     try{
       const token=sessionStorage.getItem('upec_admin_session');
@@ -237,7 +239,7 @@ export default function AdminStudentsPage() {
       setReviewNote('');setReviewFeedback('Review saved successfully.');
       setDetailReload(n=>n+1);setReload(n=>n+1);
     }catch(error){setReviewFeedback(error instanceof Error?error.message:'Could not save review.');}
-    finally{setReviewSaving(false);}
+    finally{setReviewSaving(false);processing.end();}
   };
   type ApplicationDocument={id:string;document_type:string;original_filename:string;review_status:string;review_note:string|null;created_at:string};
   const [documents,setDocuments]=useState<ApplicationDocument[]>([]);
@@ -275,6 +277,7 @@ export default function AdminStudentsPage() {
     const note=(documentNote[id]||'').trim();
     if(status==='rejected'&&note.length<5){setDocumentError('Provide a rejection reason of at least five characters.');return;}
     if(!window.confirm('Confirm document '+status+'?'))return;
+    const processing=startUpecProcessing(status==='verified'?'Verifying the student document…':'Recording the document rejection and feedback…');
     setDocumentSaving(id);setDocumentError('');
     try{
       const response=await fetch(apiBase+'/api/staff/documents/'+encodeURIComponent(id)+'/review',{
@@ -285,7 +288,7 @@ export default function AdminStudentsPage() {
       if(!response.ok)throw Error(data.error||'Could not review document.');
       setDocumentReload(n=>n+1);
     }catch(error){setDocumentError(error instanceof Error?error.message:'Could not review document.');}
-    finally{setDocumentSaving(null);}
+    finally{setDocumentSaving(null);processing.end();}
   };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -295,6 +298,7 @@ export default function AdminStudentsPage() {
   const toggleStudentPermission=async(key:'biodata_edit_allowed'|'programme_change_allowed')=>{
     if(!selectedStudent||permissionsSaving)return;
     const next={...studentPermissions,[key]:!studentPermissions[key]};
+    const processing=startUpecProcessing('Updating the student account permissions…');
     setPermissionsSaving(true);
     try{
       const token=sessionStorage.getItem('upec_admin_session');
@@ -305,7 +309,7 @@ export default function AdminStudentsPage() {
       const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to update student permissions.');
       setStudentPermissions(next);notifyAdmin('Student editing permissions updated.','success');
     }catch(error){notifyAdmin(error instanceof Error?error.message:'Unable to update permissions.','error');}
-    finally{setPermissionsSaving(false);}
+    finally{setPermissionsSaving(false);processing.end();}
   };
 
   const filteredStudents = students.filter((s) => {
