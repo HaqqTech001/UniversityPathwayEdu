@@ -1,6 +1,6 @@
 # University Pathway Website Image Audit
 
-Status: source-reference inventory completed; visual inspection and replacement approval are still pending.
+Status: modern photography references implemented on the reviewed public/student pages; CMS gallery now displays approved uploaded media only. Existing local leadership, facility, logo and examination identity assets remain protected. Final browser/device visual QA is still required.
 Branch reviewed: ui/student-chat-redesign
 
 ## Visual identity for photography
@@ -69,3 +69,25 @@ Assets currently found under apps/web/public/images/:
 ## Review limitation
 
 This inventory was produced by tracing source references and CMS upload flows. The GitHub file-content interface returned source text but does not expose the JPEG/PNG binary pixels for visual inspection. Therefore no existing photograph is marked as visually approved or condemned yet. The next pass must inspect the actual image files/contact sheet and current CMS media, then map each approved replacement to its exact usage before editing the live references.
+
+## Implemented modern photography references
+
+The following verified, watermark-free stock-photo source pages are now used as direct image CDN references in the public/student experience. Images are served at responsive widths to avoid loading original full-resolution files unnecessarily.
+
+| Image role | Source | Photographer / notes |
+|---|---|---|
+| Contemporary African classroom | https://www.pexels.com/photo/african-classroom-with-students-and-teacher-30058872/ | Khalifa Yahaya; 7299 × 4871; Pexels free-use listing. |
+| Exam preparation / writing | https://www.pexels.com/photo/student-cheating-during-an-exam-7092395/ | RDNE Stock project; 6720 × 4480; Pexels free-use listing. |
+| Student in a library | https://www.pexels.com/photo/a-man-in-white-shirt-leaning-on-the-shelf-while-holding-a-book-9158364/ | Mikhail Nilov; 3726 × 5590; Pexels free-use listing. |
+| Students studying together | https://www.pexels.com/photo/black-students-sitting-on-floor-during-exam-preparation-together-6281827/ | Monstera Production; 3648 × 5472; Pexels free-use listing. |
+| Contemporary lecture | https://unsplash.com/photos/students-listen-to-a-lecture-in-a-classroom-8c0ndhIXDzQ | Unsplash License; wide lecture-room composition. |
+
+The public pages use the direct Pexels/Unsplash image CDN URLs. Pexels encourages photographer credit even though it is not mandatory; source details are retained here for editorial traceability. Pexels' own documentation describes the photo metadata and multiple image-size variants, and its help centre recommends linking the photographer name to the photo. See https://www.pexels.com/api/documentation/ and https://help.pexels.com/hc/en-us/articles/360042790533-What-s-the-appropriate-way-to-give-credit-to-the-photographer.
+
+### Implementation notes
+
+- Updated homepage hero and programme cards, programme page hero/cards, authentication states, admissions hero, resources hero, About page editorial imagery and student portal backdrop.
+- Preserved named leadership portraits, actual centre/building artwork, exam-board logos, pathway logo and user-uploaded profile photos.
+- Removed hard-coded generic stock images from the Gallery page. It now shows only approved media published through the CMS gallery endpoint; until real gallery media is published, it displays a clear empty state instead of implying stock photos are actual campus documentation.
+- Image URLs are externally hosted. The site therefore needs access to Pexels/Unsplash CDNs. For stronger production resilience and control, download and optimize the approved originals into the site's own public media storage in a later asset-packaging pass.
+- Visual approval still requires a browser review at desktop, tablet and mobile breakpoints, including focal-point/crop checks. The source references and license pages were checked, but no claim is made that every crop has already passed live visual QA.
