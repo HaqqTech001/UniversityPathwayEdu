@@ -15,6 +15,7 @@ export default function AppInteractionShell({ children }: { children: React.Reac
   const [refreshing, setRefreshing] = useState(false);
   const [networkBusy, setNetworkBusy] = useState(false);
   const [processingMessage, setProcessingMessage] = useState<string | null>(null);
+  const processingOperations = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     const originalFetch = window.fetch;
@@ -43,11 +44,22 @@ export default function AppInteractionShell({ children }: { children: React.Reac
   }, []);
 
   useEffect(() => {
-    const start = (event: Event) => {
-      const detail = (event as CustomEvent<{ message?: string }>).detail;
-      setProcessingMessage(detail?.message?.trim() || 'Preparing your experience…');
+    const syncMessage = () => {
+      const messages = Array.from(processingOperations.current.values());
+      setProcessingMessage(messages.length ? messages[messages.length - 1] : null);
     };
-    const end = () => setProcessingMessage(null);
+    const start = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; message?: string }>).detail;
+      const id = detail?.id || 'legacy';
+      processingOperations.current.set(id, detail?.message?.trim() || 'Preparing your experience…');
+      syncMessage();
+    };
+    const end = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string }>).detail;
+      if (detail?.id) processingOperations.current.delete(detail.id);
+      else processingOperations.current.delete('legacy');
+      syncMessage();
+    };
     window.addEventListener('upec-processing-start', start);
     window.addEventListener('upec-processing-end', end);
     return () => {
