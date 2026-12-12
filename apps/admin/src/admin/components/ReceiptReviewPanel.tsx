@@ -1,3 +1,4 @@
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import React, { useCallback, useEffect, useState } from 'react';
 
 type Receipt = {id:string;student_account_id:string;application_id?:string;monthly_fee_id?:string;review_status:string;created_at:string;mime_type:string};
@@ -51,7 +52,7 @@ export default function ReceiptReviewPanel(){
   };
   const review=async(id:string,decision:'approved'|'rejected')=>{
     if(!window.confirm('Mark this receipt as '+decision+'? This does NOT record a bank payment.'))return;
-    setSaving(id);setError('');setMessage('');
+    const processing=startUpecProcessing(decision==='approved'?'Reviewing and approving the submitted payment evidence…':'Recording the payment evidence rejection…');setSaving(id);setError('');setMessage('');
     try{
       const data=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(id)+'/review',{
         method:'PATCH',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({status:decision})
@@ -59,7 +60,7 @@ export default function ReceiptReviewPanel(){
       setMessage(data.message||'Receipt reviewed. Bank transfer must be verified and recorded separately.');
       setRefresh(n=>n+1);
     }catch(e){setError(e instanceof Error?e.message:'Unable to review receipt.');}
-    finally{setSaving(null);}
+    finally{setSaving(null);processing.end();}
   };
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div><h2 className="text-lg font-bold text-[#111A43]">Payment evidence review</h2>
