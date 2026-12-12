@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import {staffSignIn} from './api';
+import {startUpecProcessing} from '../utils/upecProcessing';
 export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-header.png'}){
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
@@ -8,10 +9,10 @@ export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-he
  const [error,setError]=useState('');
  const submit=async(event)=>{
   event.preventDefault();if(busy)return;setBusy(true);setError('');
-  window.dispatchEvent(new CustomEvent('upec-processing-start',{detail:{message:'Verifying your staff access and preparing the Admin Desk…'}}));
-  try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false){setError('Your staff session could not be verified. Please try again.');window.dispatchEvent(new Event('upec-processing-end'));}else window.setTimeout(()=>window.dispatchEvent(new Event('upec-processing-end')),650);}
-  catch(err){setError(err instanceof Error?err.message:'Unable to sign in');window.dispatchEvent(new Event('upec-processing-end'));}
-  finally{setBusy(false);}
+  const processing=startUpecProcessing('Verifying your staff access and preparing the Admin Desk…');
+  try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false)setError('Your staff session could not be verified. Please try again.');else await new Promise(resolve=>window.setTimeout(resolve,650));}
+  catch(err){setError(err instanceof Error?err.message:'Unable to sign in');}
+  finally{setBusy(false);processing.end();}
  };
  return <main className="ops-login-screen">
   <div className="ops-login-layout">
