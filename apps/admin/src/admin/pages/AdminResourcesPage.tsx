@@ -268,13 +268,14 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
     } finally {
       setSaving(false);
       setUploadStep('');
+      processing.end();
     }
   };
 
   const changeDownloadPermission = async (resource: Resource) => {
     if (statusBusyId) return;
     const nextValue = !resource.allow_downloads;
-    const processing = startUpecProcessing(nextStatus === 'published' ? 'Publishing the learning resource for students…' : 'Updating learning resource availability…');
+    const processing = startUpecProcessing('Updating student download permissions…');
     setStatusBusyId(resource.id);
     setError('');
     try {
@@ -298,6 +299,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
     if (statusBusyId) return;
     const nextStatus: ResourceStatus = resource.status === 'published' ? 'draft' : 'published';
     if (nextStatus === 'published' && !window.confirm('Publish this resource? Approved students will be able to access it.')) return;
+    const processing = startUpecProcessing(nextStatus === 'published' ? 'Publishing the learning resource for students…' : 'Updating learning resource availability…');
     setStatusBusyId(resource.id);
     setError('');
     try {
@@ -311,6 +313,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       setError(err instanceof Error ? err.message : 'Unable to update resource status.');
     } finally {
       setStatusBusyId(null);
+      processing.end();
     }
   };
 
