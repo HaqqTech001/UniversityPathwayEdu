@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState,type FormEvent} from 'react
 import {createPortal} from 'react-dom';
 import {Image as ImageIcon,Images,Newspaper,Plus,Upload,Search,RefreshCw,Trash2,CheckCircle2,Loader2,Eye,FileImage,Globe2,PenLine,X,HardDrive,ImagePlus} from 'lucide-react';
 import {notifyPortal} from '../../components/PortalToasts';
+import {startUpecProcessing} from '../../utils/upecProcessing';
 
 type Media={id:string;title:string;alt_text:string;caption:string;category:string;file_size:number;is_gallery:boolean;status:'draft'|'published';upload_complete:boolean;created_at:string;url:string};
 type Post={id:string;slug:string;title:string;category:string;excerpt:string;status:'draft'|'published';published_at:string|null};
@@ -67,21 +68,21 @@ export default function AdminWebsiteContentPage({role}:{role:string}){
  const filteredMedia=useMemo(()=>media.filter(m=>(m.title+' '+m.category+' '+m.alt_text).toLowerCase().includes(query.toLowerCase())&&(tab!=='gallery'||m.is_gallery)),[media,query,tab]);
  const closeModal=useCallback(()=>{if(busy)return;setModal(null);},[busy]);
  const savePost=async(e:FormEvent)=>{
-  e.preventDefault();setBusy('post');
+  e.preventDefault();const processing=startUpecProcessing('Saving your article to the website content library…');setBusy('post');
   try{await call(BLOG,{method:'POST',body:JSON.stringify({title:article.title,slug:article.slug,category:article.category,excerpt:article.excerpt,sections:[{heading:article.heading||article.title,body:article.body}],minutes:Math.max(1,Math.min(60,Math.ceil(article.body.trim().split(/\s+/).length/200)))})});setArticle({title:'',slug:'',category:categories[0],excerpt:'',heading:'',body:''});setModal(null);notifyPortal('success','Article saved successfully as a draft.');await load();}
-  catch(e){notifyPortal('error',e instanceof Error?e.message:'Could not save this article.');}finally{setBusy('');}
+  catch(e){notifyPortal('error',e instanceof Error?e.message:'Could not save this article.');}finally{setBusy('');processing.end();}
  };
- const statusPost=async(p:Post)=>{if(!canPublish)return;setBusy(p.id);try{await call(BLOG+'/'+p.id+'/status',{method:'PATCH',body:JSON.stringify({status:p.status==='published'?'draft':'published'})});notifyPortal('success',p.status==='published'?'Article unpublished.':'Article published successfully.');await load();}catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to update article status.');}finally{setBusy('');}};
+ const statusPost=async(p:Post)=>{if(!canPublish)return;const processing=startUpecProcessing(p.status==='published'?'Updating the published article…':'Publishing your article to the website…');setBusy(p.id);try{await call(BLOG+'/'+p.id+'/status',{method:'PATCH',body:JSON.stringify({status:p.status==='published'?'draft':'published'})});notifyPortal('success',p.status==='published'?'Article unpublished.':'Article published successfully.');await load();}catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to update article status.');}finally{setBusy('');processing.end();}};
  const upload=async(e:FormEvent)=>{
   e.preventDefault();if(!image)return;
   if(image.size>10*1024*1024){notifyPortal('error','This image is larger than 10 MB. Choose a smaller file.');return;}
   if(!['image/jpeg','image/png','image/webp','image/gif'].includes(image.type)){notifyPortal('error','Choose a JPEG, PNG, WebP or GIF image.');return;}
-  setBusy('upload');
+  const processing=startUpecProcessing('Uploading and verifying your website media…');setBusy('upload');
   try{const init=await call<{mediaId:string;uploadUrl:string}>(MEDIA+'/upload-init',{method:'POST',body:JSON.stringify({...meta,mimeType:image.type,fileSize:image.size})});const sent=await fetch(init.uploadUrl,{method:'PUT',headers:{'Content-Type':image.type},body:image});if(!sent.ok)throw Error('Image transfer failed. Please retry.');await call(MEDIA+'/'+init.mediaId+'/upload-verify',{method:'POST',body:'{}'});setImage(null);setModal(null);notifyPortal('success','Image uploaded and verified successfully.');await load();}
-  catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to upload this image.');}finally{setBusy('');}
+  catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to upload this image.');}finally{setBusy('');processing.end();}
  };
- const updateMedia=async(m:Media,data:Record<string,unknown>)=>{setBusy(m.id);try{await call(MEDIA+'/'+m.id,{method:'PATCH',body:JSON.stringify(data)});notifyPortal('success','Media details updated.');await load();}catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to update media.');}finally{setBusy('');}};
- const removeMedia=async(m:Media)=>{setBusy(m.id);try{await call(MEDIA+'/'+m.id,{method:'DELETE'});setConfirmDelete(null);notifyPortal('success','Media item permanently deleted.');await load();}catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to delete this media item.');}finally{setBusy('');}};
+ const updateMedia=async(m:Media,data:Record<string,unknown>)=>{const processing=startUpecProcessing('Saving your website media details…');setBusy(m.id);try{await call(MEDIA+'/'+m.id,{method:'PATCH',body:JSON.stringify(data)});notifyPortal('success','Media details updated.');await load();}catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to update media.');}finally{setBusy('');processing.end();}};
+ const removeMedia=async(m:Media)=>{const processing=startUpecProcessing('Removing the selected website media…');setBusy(m.id);try{await call(MEDIA+'/'+m.id,{method:'DELETE'});setConfirmDelete(null);notifyPortal('success','Media item permanently deleted.');await load();}catch(e){notifyPortal('error',e instanceof Error?e.message:'Unable to delete this media item.');}finally{setBusy('');processing.end();}};
  const totalPublished=posts.filter(p=>p.status==='published').length,live=media.filter(m=>m.is_gallery&&m.status==='published').length;
  const totalStorage=media.reduce((sum,m)=>sum+m.file_size,0);
  const openUpload=()=>{setMeta({title:'',altText:'',caption:'',category:'Campus life',isGallery:tab==='gallery'});setImage(null);setModal('upload');};
