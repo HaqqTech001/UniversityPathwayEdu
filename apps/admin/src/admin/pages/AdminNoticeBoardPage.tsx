@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { notifyPortal } from '../../components/PortalToasts';
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import { Megaphone, Plus, Search, Send, Eye, FileText, X } from 'lucide-react';
 
 type Notice = { id: string; title: string; body: string; audience: 'students'|'everyone'; status: 'draft'|'published'; published_at: string|null; created_at: string };
@@ -38,6 +40,7 @@ export default function AdminNoticeBoardPage() {
   const filtered = useMemo(() => notices.filter(n => (n.title + ' ' + n.body).toLowerCase().includes(query.toLowerCase())), [notices, query]);
   const save = async (publish: boolean) => {
     if (title.trim().length < 5 || body.trim().length < 10) { setError('Enter a title (at least 5 characters) and announcement content (at least 10 characters).'); return; }
+    const processing = startUpecProcessing(publish ? 'Publishing your announcement to the student notice board…' : 'Saving your announcement…');
     setSaving(true); setError('');
     try {
       const response = await fetch(API, { method: 'POST', headers: authHeaders(true), body: JSON.stringify({ title: title.trim(), body: body.trim(), audience }) });
@@ -48,16 +51,20 @@ export default function AdminNoticeBoardPage() {
         if (!published.ok) throw new Error(await readError(published));
       }
       setTitle(''); setBody(''); setAudience('students'); setShowForm(false); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save notice.'); }
-    finally { setSaving(false); }
+      notifyPortal('success', publish ? 'Announcement published successfully.' : 'Announcement saved successfully.');
+    } catch (e) { const message=e instanceof Error ? e.message : 'Unable to save notice.'; setError(message); notifyPortal('error',message); }
+    finally { setSaving(false); processing.end(); }
   };
   const setStatus = async (notice: Notice) => {
+    const processing = startUpecProcessing(notice.status === 'published' ? 'Updating your announcement…' : 'Publishing your announcement…');
     setError('');
     try {
       const response = await fetch(API + '/' + notice.id + '/status', { method: 'PATCH', headers: authHeaders(true), body: JSON.stringify({ status: notice.status === 'published' ? 'draft' : 'published' }) });
       if (!response.ok) throw new Error(await readError(response));
       await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update notice.'); }
+      notifyPortal('success', notice.status === 'published' ? 'Announcement moved to drafts.' : 'Announcement published successfully.');
+    } catch (e) { const message=e instanceof Error ? e.message : 'Unable to update notice.'; setError(message); notifyPortal('error',message); }
+    finally { processing.end(); }
   };
   const published = notices.filter(n => n.status === 'published').length;
   const drafts = notices.length - published;
