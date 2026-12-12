@@ -24,7 +24,6 @@ export default function PortalToasts(){
   };
   const onCanonical=(event:Event)=>{const d=(event as CustomEvent).detail||{};push(d.type||d.kind||'info',String(d.message||''),d.duration);};
   const onLegacy=(event:Event)=>{const d=(event as CustomEvent).detail||{};push(d.type||d.kind||'info',String(d.message||''),d.duration);};
-  const onLegacy=(event:Event)=>{const d=(event as CustomEvent).detail||{};push(d.kind||'info',String(d.message||''),d.duration);};window.addEventListener('upec-admin-toast',onLegacy);
   window.addEventListener('pathway:toast',onCanonical);
   window.addEventListener('upec-admin-toast',onLegacy);
   window.addEventListener('upec-toast',onLegacy);
@@ -32,7 +31,7 @@ export default function PortalToasts(){
   return()=>{window.removeEventListener('pathway:toast',onCanonical);
   window.removeEventListener('upec-admin-toast',onLegacy);
   window.removeEventListener('upec-toast',onLegacy);
-  window.removeEventListener('upec-portal-toast',onLegacy);window.removeEventListener('upec-admin-toast',onLegacy);if(timer)clearTimeout(timer);activeToastHost=false;};
+  window.removeEventListener('upec-portal-toast',onLegacy);if(timer)clearTimeout(timer);activeToastHost=false;};
  },[]);
  const colors={success:{fg:'#0e9f62',bg:'#ecfff5'},error:{fg:'#d12f45',bg:'#fff0f1'},warning:{fg:'#d49322',bg:'#fff7df'},info:{fg:'#245fca',bg:'#edf4ff'}};
  const c=item?colors[item.type]:colors.info;
