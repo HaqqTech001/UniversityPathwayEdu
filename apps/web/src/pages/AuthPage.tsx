@@ -233,7 +233,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const promo = promoCopy[authMode];
   // Each authentication step has its own photographic treatment.
   const promoImages: Record<AuthMode, { src: string; alt: string; position: string }> = {
-    signin: { src: 'https://images.pexels.com/photos/36819185/pexels-photo-36819185.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Student ready to continue studying', position: 'center top' },
+    signin: { src: 'https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Student ready to continue studying', position: 'center top' },
     register: { src: 'https://images.pexels.com/photos/30058872/pexels-photo-30058872.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Students beginning their academic journey', position: 'center center' },
     'forgot-password': { src: 'https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Student receiving academic support', position: 'center center' },
     'reset-password': { src: 'https://images.pexels.com/photos/7092395/pexels-photo-7092395.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Student working at a desk', position: 'center center' },
