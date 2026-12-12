@@ -110,7 +110,7 @@ export default function AdmissionsPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-16 sm:py-20">
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.pexels.com/photos/5940829/pexels-photo-5940829.jpeg?auto=compress&cs=tinysrgb&w=2200"
+            src="https://images.unsplash.com/photo-1758270703813-2ecf235a6462?auto=format&fit=crop&fm=jpg&q=80&w=2200"
             alt="University Pathway Admissions"
             className="w-full h-full object-cover object-[70%_center] opacity-35 lg:opacity-50"
           />
