@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,ImagePlus,UserRound,Check,X,RotateCcw} from 'lucide-react';
 import {getStudentToken} from '../context/AuthContext';
+import {startUpecProcessing} from '../lib/upecProcessing';
 const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 export default function StudentPhotoUpload({fullName,email}:{fullName?:string;email?:string}){
  const camera=useRef<HTMLInputElement>(null),gallery=useRef<HTMLInputElement>(null);
@@ -14,12 +15,12 @@ export default function StudentPhotoUpload({fullName,email}:{fullName?:string;em
  useEffect(()=>{void api('').then(r=>setPhoto(r.url)).catch(e=>setError(e.message));},[]);
  useEffect(()=>{if(!file){setPreview(null);return;}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url);},[file]);
  const select=(next?:File)=>{setError('');if(!next)return;if(!['image/png','image/jpeg'].includes(next.type)||next.size===0||next.size>5242880){setError('Select a JPG or PNG photo smaller than 5 MB.');return;}setFile(next);setChooser(false);};
- const save=async()=>{if(!file)return;setSaving(true);setError('');try{
+ const save=async()=>{if(!file)return;const processing=startUpecProcessing('Uploading and updating your profile photograph…');setSaving(true);setError('');try{
   const signed=await api('/upload-url',{mimeType:file.type,sizeBytes:file.size});
   const uploaded=await fetch(signed.signedUrl,{method:'PUT',headers:{'Content-Type':file.type},body:file});if(!uploaded.ok)throw Error('Photo transfer failed. Please retry.');
   await api('/confirm',{path:signed.path,mimeType:file.type});const updated=await api('');
   setPhoto(updated.url);setFile(null);setNotice('Profile photograph updated.');
- }catch(e){setError(e instanceof Error?e.message:'Unable to save photo.');}finally{setSaving(false);}};
+ }catch(e){setError(e instanceof Error?e.message:'Unable to save photo.');}finally{setSaving(false);processing.end();}};
  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="passport-heading">
   <div className="mb-5"><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#c62839]">My profile</p><h3 id="passport-heading" className="mt-1 text-lg font-bold text-[#111A43]">Personal identity</h3><p className="mt-1 text-sm text-slate-500">Your photograph and account details.</p></div>
   <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
