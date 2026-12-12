@@ -31,7 +31,12 @@ export default function StudentOnlinePayment(){
   }catch(e){setError(e instanceof Error?e.message:'Could not load invoices.');}
   finally{setLoading(false);}
  };
- useEffect(()=>{\n  void load();\n  const paymentState=new URLSearchParams(window.location.search).get('payment');\n  if(paymentState==='cancelled')setNotice('Your checkout was cancelled. No payment has been confirmed. You can try again when ready.');\n  else if(paymentState==='pending')setNotice('Your payment is being checked. Refresh your invoices shortly; do not make a second payment while confirmation is pending.');\n },[]);
+ useEffect(()=>{
+  void load();
+  const paymentState=new URLSearchParams(window.location.search).get('payment');
+  if(paymentState==='cancelled')setNotice('Your checkout was cancelled. No payment has been confirmed. You can try again when ready.');
+  else if(paymentState==='pending')setNotice('Your payment is being checked. Refresh your invoices shortly; do not make a second payment while confirmation is pending.');
+ },[]);
  const pay=async()=>{
   const [type,id]=selected.split(':');
   if(!type||!id)return;
