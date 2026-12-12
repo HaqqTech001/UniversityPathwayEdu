@@ -1,3 +1,4 @@
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import React,{useEffect,useState} from 'react';
 type Application={id:string;reference_number:string;programme:string;status:string;account_id:string};
 type Invoice={id:string;student_account_id:string;student_name?:string|null;student_email?:string|null;programme_code:string;billing_month:string;due_on:string;amount_due_ngn:number;amount_paid_ngn:number;status:string};
@@ -66,20 +67,20 @@ export default function InvoiceManager(){
     event.preventDefault();
     if(!chosen||!studentId){setError('Select an approved programme application first.');return;}
     if(!window.confirm('Create monthly invoice for '+chosen.reference_number+' ('+programme+') in '+month+'?'))return;
-    setSaving(true);setError('');setNotice('');
+    const processing=startUpecProcessing('Creating the monthly student invoice…');setSaving(true);setError('');setNotice('');
     try{
       await parse(await fetch(root+'/invoices',{method:'POST',headers:{...auth(),'Content-Type':'application/json'},
         body:JSON.stringify({studentId:studentId.trim(),programmeCode:programme,billingMonth:month+'-01',dueOn})}));
       setNotice('Monthly invoice created.');setReload(n=>n+1);
     }catch(e){setError(e instanceof Error?e.message:'Unable to create invoice.');}
-    finally{setSaving(false);}
+    finally{setSaving(false);processing.end();}
   };
   const record=async(event:React.FormEvent)=>{
     event.preventDefault();
     const amountNgn=Number(paymentAmount);
     if(!Number.isFinite(amountNgn)||amountNgn<=0||reference.trim().length<5){setError('Enter a valid payment amount and transaction reference.');return;}
     if(!window.confirm('Confirm bank transfer has been independently verified for '+money(amountNgn)+'? This will POST a real payment.'))return;
-    setSaving(true);setError('');setNotice('');
+    const processing=startUpecProcessing('Recording the independently verified monthly fee payment…');setSaving(true);setError('');setNotice('');
     try{
       await parse(await fetch(root+'/invoices/'+encodeURIComponent(paymentInvoice)+'/payments',{
         method:'POST',headers:{...auth(),'Content-Type':'application/json'},
@@ -87,7 +88,7 @@ export default function InvoiceManager(){
       }));
       setNotice('Verified payment recorded.');setPaymentInvoice('');setPaymentAmount('');setReference('');setReload(n=>n+1);
     }catch(e){setError(e instanceof Error?e.message:'Unable to record payment.');}
-    finally{setSaving(false);}
+    finally{setSaving(false);processing.end();}
   };
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h2 className="text-lg font-bold text-[#111A43]">Monthly invoices and verified payments</h2>
