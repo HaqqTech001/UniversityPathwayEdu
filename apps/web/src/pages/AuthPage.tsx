@@ -26,6 +26,7 @@ import { upecAuthApi } from '../lib/upecAuthApi';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import OtpInput from '../components/auth/OtpInput';
 import { startUpecProcessing } from '../lib/upecProcessing';
+import { startUpecProcessing } from '../lib/upecProcessing';
 
 export type AuthMode =
   | 'signin'
@@ -111,7 +112,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     setAuthError(null);
     setAuthSuccess(null);
     setAuthLoading(true);
-    window.dispatchEvent(new CustomEvent('upec-processing-start', { detail: { message: 'Verifying your details and preparing your student workspace…' } }));
+    const processing = startUpecProcessing('Verifying your details and preparing your student workspace…');
 
     let res: {success:boolean;error?:string};
     try { res = await login(loginIdentifier, loginPassword); }
@@ -120,9 +121,9 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
 
     if (res.success) {
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
-      window.setTimeout(() => window.dispatchEvent(new Event('upec-processing-end')), 650);
+      window.setTimeout(() => processing.end(), 650);
     } else {
-      window.dispatchEvent(new Event('upec-processing-end'));
+      processing.end();
       setAuthError(res.error || 'Invalid credentials. Please verify your details.');
     }
   };
