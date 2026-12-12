@@ -1,3 +1,4 @@
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import React,{useEffect,useState} from 'react';
 type Application={id:string;reference_number:string;programme:string;academic_session:string;status:string;account_id:string};
 type Invoice={id:string;student_account_id:string;student_name?:string|null;student_email?:string|null;programme_code:string;academic_session:string;fee_amount_ngn:number;amount_paid_ngn:number;status:string};
@@ -44,23 +45,23 @@ export default function RegistrationInvoiceManager(){
     setBusy(true);
     try{const data=await json(await fetch(base+'/application-search?q='+encodeURIComponent(query.trim()),{headers:headers()}));setResults(data.applications||[]);}
     catch(e){setError(e instanceof Error?e.message:'Search failed.');}
-    finally{setBusy(false);}
+    finally{setBusy(false);processing.end();}
   };
   const create=async()=>{
     if(!selected||busy)return;
     if(!window.confirm('Create registration invoice for selected application?'))return;
-    setBusy(true);setError('');setNotice('');
+    const processing=startUpecProcessing('Creating the student registration invoice…');setBusy(true);setError('');setNotice('');
     try{await json(await fetch(base+'/registration-invoices',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({applicationId:selected})}));
       setNotice('Registration invoice created.');setReload(n=>n+1);setSelected('');}
     catch(e){setError(e instanceof Error?e.message:'Invoice creation failed.');}
-    finally{setBusy(false);}
+    finally{setBusy(false);processing.end();}
   };
   const post=async(event:React.FormEvent)=>{
     event.preventDefault();
     const amountNgn=Number(amount);
     if(!Number.isFinite(amountNgn)||amountNgn<=0||reference.trim().length<5){setError('Enter a valid amount and bank reference.');return;}
     if(!window.confirm('Confirm you independently verified the bank transfer of '+money(amountNgn)+'? This records a real payment.'))return;
-    setBusy(true);setError('');setNotice('');
+    const processing=startUpecProcessing('Recording the independently verified registration payment…');setBusy(true);setError('');setNotice('');
     try{await json(await fetch(base+'/registration-invoices/'+encodeURIComponent(paymentId)+'/payments',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({amountNgn,reference:reference.trim()})}));
       setNotice('Verified registration payment recorded.');setPaymentId('');setAmount('');setReference('');setReload(n=>n+1);}
     catch(e){setError(e instanceof Error?e.message:'Payment recording failed.');}
