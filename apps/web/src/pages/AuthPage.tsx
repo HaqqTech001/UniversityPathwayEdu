@@ -148,7 +148,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     let res: {success:boolean;studentId?:string;error?:string};
     try { res = await registerAccount(regFullName, regEmail, regPhone, regPassword); }
     catch { res = {success:false,error:'Unable to create your account. Please try again.'}; }
-    finally { setAuthLoading(false); }
+    finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
       setVerificationEmail(regEmail);
