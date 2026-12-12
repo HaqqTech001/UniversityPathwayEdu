@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {getStudentToken} from '../../context/AuthContext';
+import {startUpecProcessing} from '../../lib/upecProcessing';
 import {ArrowUpRight,CheckCircle2,Clock3,CreditCard,LockKeyhole,RefreshCw,ShieldCheck} from 'lucide-react';
 
 type Invoice={id:string;label:string;type:'registration'|'monthly';amount:number;paid:number};
@@ -36,14 +37,14 @@ export default function StudentOnlinePayment(){
   if(!type||!id)return;
   const token=getStudentToken();
   if(!token){setError('Sign in before starting checkout.');return;}
-  setBusy(true);setError('');setNotice('');
+  const processing=startUpecProcessing('Preparing your secure payment checkout…');setBusy(true);setError('');setNotice('');
   try{
    const response=await fetch(base+'/api/student/finance/bachs/checkout',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({invoiceType:type,invoiceId:id})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||'Checkout could not be started.');
    if(typeof data.checkoutUrl!=='string'||!data.checkoutUrl.startsWith('https://'))throw Error('The payment provider returned an invalid checkout link.');
    window.location.assign(data.checkoutUrl);
-  }catch(e){setError(e instanceof Error?e.message:'Checkout failed.');setBusy(false);}
+  }catch(e){setError(e instanceof Error?e.message:'Checkout failed.');setBusy(false);processing.end();}
  };
  return <section className="space-y-5" aria-labelledby="online-payment-title">
   <div className="rounded-2xl border border-[#dce5f0] bg-gradient-to-br from-white to-[#f4f6fc] p-5 sm:p-7">
