@@ -13,18 +13,7 @@ type GalleryItem = {
   tone: 'gold' | 'blue' | 'crimson' | 'violet';
 };
 
-const galleryItems: GalleryItem[] = [
-  {src:'/images/african_students_hero.jpg',title:'Learning Together',category:'Student life',caption:'A community built around shared ambition and academic growth.',tag:'Every learner matters',icon:Users,tone:'gold'},
-  {src:'/images/classroom.jpg',title:'Inside the Classroom',category:'Learning spaces',caption:'Focused teaching, active participation and supportive instruction.',tag:'Learn with purpose',icon:BookOpen,tone:'blue'},
-  {src:'/images/student_writing_banner.jpg',title:'Preparing for Success',category:'Academic preparation',caption:'Building confidence through consistent practice and preparation.',tag:'Ready for the next step',icon:GraduationCap,tone:'crimson'},
-  {src:'/images/campus_atmosphere.jpg',title:'A Welcoming Environment',category:'Campus life',caption:'An encouraging atmosphere where students can do their best work.',tag:'A place to grow',icon:Sparkles,tone:'violet'},
-  {src:'/images/centre_building.svg',title:'Our Learning Centre',category:'Facilities',caption:'Discover the University Pathway learning environment in Ilorin.',tag:'Your academic home',icon:Building2,tone:'gold'},
-  {src:'/images/programme_utme.jpg',title:'UTME Preparation',category:'Programmes',caption:'Structured support for candidates preparing for university entry.',tag:'Prepare with confidence',icon:GraduationCap,tone:'blue'},
-  {src:'/images/programme_olevel.jpg',title:'O’Level Coaching',category:'Programmes',caption:'Quality subject support for WAEC, NECO and other examinations.',tag:'Strong foundations',icon:BookOpen,tone:'crimson'},
-  {src:'/images/programme_alevel.jpg',title:'Advanced Pathways',category:'Programmes',caption:'Explore routes that open doors to further academic opportunities.',tag:'Go further',icon:Globe2,tone:'violet'},
-  {src:'/images/programme_international.jpg',title:'International Exams',category:'Programmes',caption:'Guidance for learners pursuing global study and examination goals.',tag:'Think beyond borders',icon:Globe2,tone:'gold'},
-  {src:'/images/resource_centre.jpg',title:'Learning Resources',category:'Learning spaces',caption:'Resources that support independent study and classroom learning.',tag:'Knowledge within reach',icon:BookOpen,tone:'blue'},
-];
+const galleryItems: GalleryItem[] = [];
 const categories=['All','Student life','Learning spaces','Academic preparation','Facilities','Programmes','Gallery'];
 
 function GalleryMedia({item, className = ''}:{item:GalleryItem;className?:string}) {
@@ -103,7 +92,7 @@ export default function GalleryPage(){
  },[selected]);
 
  const featured=allItems[activeSlide]||allItems[0];
- const FeaturedIcon=featured.icon;
+ const FeaturedIcon=featured?.icon||Camera;
  return <main className="min-h-screen overflow-x-clip bg-[#f7f8fc]">
   <section className="relative isolate overflow-hidden bg-[#08163b] py-16 text-white sm:py-20 lg:py-24">
    <div className="absolute inset-0 -z-10 opacity-30" style={{backgroundImage:'radial-gradient(circle at 1px 1px,rgba(255,255,255,.22) 1px,transparent 0)',backgroundSize:'28px 28px'}}/>
@@ -111,7 +100,7 @@ export default function GalleryPage(){
    <div className="mx-auto max-w-7xl px-5 sm:px-8"><p className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[.22em] text-[#f0bb5b]"><Camera size={15}/> Our Gallery</p><h1 className="mt-4 max-w-3xl font-serif text-4xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">A closer look at <span className="text-[#f0bb5b]">learning in action.</span></h1><p className="mt-5 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">Explore the people, places and experiences that make learning at University Pathway Educational Consult meaningful.</p></div>
   </section>
 
-  <section ref={carouselRef} aria-label="Featured gallery highlights" className="mx-auto -mt-7 max-w-7xl px-4 sm:-mt-10 sm:px-8">
+  {allItems.length>0&&<section ref={carouselRef} aria-label="Featured gallery highlights" className="mx-auto -mt-7 max-w-7xl px-4 sm:-mt-10 sm:px-8">
    <div className="relative isolate min-h-[420px] overflow-hidden rounded-[26px] bg-[#091633] shadow-[0_24px_70px_rgba(8,22,59,.2)] sm:min-h-[480px] lg:min-h-[540px]">
     {allItems.map((item,index)=><div key={item.src} aria-hidden={activeSlide!==index} className={'absolute inset-0 transition-opacity duration-1000 ' +(activeSlide===index?'opacity-100':'pointer-events-none opacity-0')}>
       <GalleryMedia item={item} className="h-full w-full object-cover" />
@@ -138,11 +127,11 @@ export default function GalleryPage(){
       </div>
     </div>
    </div>
-  </section>
+  </section>}
 
   <section className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16 lg:py-20">
    <div className="mb-8 flex flex-col gap-5 lg:mb-10 lg:flex-row lg:items-end lg:justify-between">
-    <div><p className="text-[10px] font-extrabold uppercase tracking-[.2em] text-[#c62839]">Explore our moments</p><h2 className="mt-2 font-serif text-2xl font-extrabold text-[#111A43] sm:text-3xl">Moments that move us forward</h2><p className="mt-2 text-sm text-slate-500">{visible.length} photographs and programme highlights</p></div>
+    <div><p className="text-[10px] font-extrabold uppercase tracking-[.2em] text-[#c62839]">Explore our moments</p><h2 className="mt-2 font-serif text-2xl font-extrabold text-[#111A43] sm:text-3xl">Moments that move us forward</h2><p className="mt-2 text-sm text-slate-500">{visible.length} approved gallery items</p></div>
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 lg:max-w-[65%] lg:flex-wrap lg:justify-end">{categories.map(item=><button key={item} type="button" onClick={()=>setCategory(item)} aria-pressed={category===item} className={'shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c62839] focus-visible:ring-offset-2 '+(category===item?'border-[#c62839] bg-[#c62839] text-white':'border-slate-200 bg-white text-slate-600 hover:border-[#c62839] hover:text-[#c62839]')}>{item}</button>)}</div>
    </div>
    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
@@ -151,7 +140,7 @@ export default function GalleryPage(){
       <div className="p-4 sm:p-5"><p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#c62839]">{item.category}</p><h3 className="mt-1 font-serif text-lg font-extrabold text-[#111A43] sm:text-xl">{item.title}</h3><p className="mt-2 text-xs leading-6 text-slate-500 sm:text-sm">{item.caption}</p></div>
     </button></ScrollReveal>})}
    </div>
-   {visible.length===0&&<p className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">No gallery items in this category yet.</p>}
+   {visible.length===0&&<div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><Camera size={30} className="mx-auto text-[#c62839]"/><h3 className="mt-4 font-serif text-xl font-extrabold text-[#111A43]">Gallery updates coming soon</h3><p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">Approved University Pathway photographs and videos will appear here. We only publish authentic gallery content.</p></div>}
   </section>
 
   {current&&<div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#050b20]/95 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-label={current.title} onClick={()=>setSelected(null)}>
