@@ -1,4 +1,4 @@
-import {handleBachsWebhook} from './bachs-payments.js';
+import {handleBachsWebhook,studentBachsPayments,staffBachsPayments} from './bachs-payments.js';
 import {queueMonthlyPaymentReminders} from './payment-reminders.js';
 import educationNews from './education-news.js';
 import {queueExamReminders,processEmailOutbox,processPushOutbox} from './notification-worker.js';
@@ -43,7 +43,9 @@ app.use('/api/site-content',siteContentPublic);
 app.use('/api/news',educationNews);
 app.use('/api/auth',localAuth);
 app.use('/api/student',studentPortal);
+app.use('/api/student/finance/bachs',studentBachsPayments);
 app.use('/api/staff',staffPortal);
+app.use('/api/staff/finance/bachs',staffBachsPayments);
 app.post('/api/internal/notifications/process',async(req,res)=>{
  const expected=process.env.NOTIFICATION_WORKER_SECRET;
  const token=req.headers.authorization;
