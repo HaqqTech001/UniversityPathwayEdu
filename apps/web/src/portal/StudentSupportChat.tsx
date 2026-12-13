@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import EmojiPicker from 'emoji-picker-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+const EmojiPicker = lazy(() => import('emoji-picker-react'));
 import {
   AlertCircle, FileText, Image as ImageIcon, LockKeyhole, MessageCircle,
   Paperclip, Send, ShieldCheck, Smile, Video, X,
@@ -166,6 +166,8 @@ export default function StudentSupportChat() {
   const mounted = useRef(true);
   const stickToBottom = useRef(true);
   const previewRequests = useRef(new Set<string>());
+  const refreshInFlight = useRef(false);
+  const lastMessageSignature = useRef('');
 
   const request = useCallback(async (payload?: {
     body: string;
@@ -187,18 +189,24 @@ export default function StudentSupportChat() {
   }, []);
 
   const refresh = useCallback(async (silent = false) => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     try {
       const data = await request();
       if (mounted.current) {
-        setMessages(Array.isArray(data.messages) ? data.messages : []);
-        setError('');
+        const nextMessages = Array.isArray(data.messages) ? data.messages : [];
+        const signature = nextMessages.map((message: Message) => `${message.id}:${message.created_at}`).join('|');
+        if (signature !== lastMessageSignature.current) {
+          lastMessageSignature.current = signature;
+          setMessages(nextMessages);
+        }
+        if (!silent) setError('');
       }
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : 'Unable to load messages.');
     } finally {
-      if (mounted.current) {
-        setLoading(false);
-      }
+      refreshInFlight.current = false;
+      if (mounted.current) setLoading(false);
     }
   }, [request]);
 
@@ -290,7 +298,8 @@ export default function StudentSupportChat() {
 
   useEffect(() => {
     let active = true;
-    const pending = mediaMessages.filter(message => !previews[message.id] && !previewRequests.current.has(message.id));
+    // Only prepare a small recent window automatically. Older attachments are opened on demand.
+    const pending = mediaMessages.slice(-6).filter(message => !previews[message.id] && !previewRequests.current.has(message.id));
     pending.forEach(message => previewRequests.current.add(message.id));
     Promise.all(pending.map(async message => ({ id: message.id, url: await fetchPreview(message.id, false) })))
       .then(results => {
@@ -302,7 +311,8 @@ export default function StudentSupportChat() {
 
   useEffect(() => {
     let active = true;
-    const pending = groupedFiles.filter(file => !groupPreviews[file.id] && !previewRequests.current.has(file.id));
+    // Never fan out signed-URL requests for every historical attachment at once.
+    const pending = groupedFiles.slice(-8).filter(file => !groupPreviews[file.id] && !previewRequests.current.has(file.id));
     pending.forEach(file => previewRequests.current.add(file.id));
     Promise.all(pending.map(async file => ({ id: file.id, url: await fetchPreview(file.id, true) })))
       .then(results => {
@@ -311,15 +321,6 @@ export default function StudentSupportChat() {
       });
     return () => { active = false; };
   }, [groupedFiles, groupPreviews, fetchPreview]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      previewRequests.current.clear();
-      setPreviews({});
-      setGroupPreviews({});
-    }, 45000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const openAttachment = (id: string, grouped = false) => {
     const url = grouped ? groupPreviews[id] : previews[id];
@@ -659,7 +660,9 @@ export default function StudentSupportChat() {
                 <button type="button" aria-label="Add emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(value => !value)} title="Add emoji" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#738097] transition hover:bg-[#f2f4f8] hover:text-[#111A43]"><Smile size={17} /></button>
                 {emojiOpen && (
                   <div className="absolute bottom-full left-0 z-50 mb-3 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e5e9f0] bg-white shadow-2xl">
+                    <Suspense fallback={<div className="flex h-[360px] w-[min(320px,calc(100vw-2rem))] items-center justify-center text-xs text-slate-500">Loading emojis…</div>}>
                     <EmojiPicker width="min(320px, calc(100vw - 2rem))" height={360} lazyLoadEmojis onEmojiClick={emoji => insertEmoji(emoji.emoji)} />
+                  </Suspense>
                   </div>
                 )}
               </div>
