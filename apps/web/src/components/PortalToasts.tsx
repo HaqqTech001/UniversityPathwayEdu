@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 export type ToastKind = 'success' | 'error' | 'warning' | 'info';
 type ToastItem = { id: number; type: ToastKind; message: string; duration: number };
@@ -38,10 +38,27 @@ export default function PortalToasts() {
     timers.current.set(id, setTimeout(() => dismiss(id), ms));
   }, [dismiss]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onToast = (event: Event) => {
-      const detail = (event as CustomEvent<{ type?: string; kind?: string; message?: string; duration?: number }>).detail || {};
-      push(detail.type || detail.kind || 'info', String(detail.message || ''), detail.duration);
+      const raw = (event as CustomEvent<unknown>).detail;
+      const detail = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+      const nested = (value: unknown): string => {
+        if (typeof value === 'string') return value.trim();
+        if (!value || typeof value !== 'object') return '';
+        const item = value as Record<string, unknown>;
+        for (const key of ['message', 'detail', 'description', 'text', 'error']) {
+          const found = nested(item[key]);
+          if (found) return found;
+        }
+        return '';
+      };
+      const actualMessage = typeof raw === 'string' ? raw.trim() : nested(detail.message) || nested(detail.description) || nested(detail.text) || nested(detail.error) || nested(detail.data);
+      if (!actualMessage) {
+        console.warn('[PortalToasts] Ignored notification without a specific message.', raw);
+        return;
+      }
+      const kind = String(detail.type || detail.kind || detail.status || 'info').toLowerCase();
+      push(kind, actualMessage, typeof detail.duration === 'number' ? detail.duration : undefined);
     };
     window.addEventListener('pathway:toast', onToast);
     window.addEventListener('upec-admin-toast', onToast);
@@ -58,7 +75,7 @@ export default function PortalToasts() {
   }, [push]);
 
   return (
-    <div className="pointer-events-none fixed right-3 top-3 z-[12000] flex w-[calc(100vw-1.5rem)] max-w-[390px] flex-col gap-3 sm:right-6 sm:top-6" aria-label="Notifications">
+    <div className="pathway-toast-host pointer-events-none fixed right-3 top-3 z-[12000] flex w-[calc(100vw-1.5rem)] max-w-[390px] flex-col gap-3 sm:right-6 sm:top-6" aria-label="Notifications">
       {items.map(item => {
         const style = presentation[item.type];
         return (
@@ -66,7 +83,7 @@ export default function PortalToasts() {
             key={item.id}
             role={item.type === 'error' ? 'alert' : 'status'}
             aria-live={item.type === 'error' ? 'assertive' : 'polite'}
-            className="pointer-events-auto relative isolate overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_18px_55px_rgba(8,22,59,.18)]"
+            className="pathway-toast pointer-events-auto relative isolate overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_18px_55px_rgba(8,22,59,.18)]"
             style={{ animation: 'pathway-toast-enter 360ms cubic-bezier(.2,.8,.2,1) both' }}
           >
             <div className="flex items-start gap-3.5 p-4">
@@ -78,7 +95,7 @@ export default function PortalToasts() {
                 {style.icon}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-extrabold uppercase tracking-[.13em]" style={{ color: style.accent }}>{style.label}</p>
+                <span className="inline-flex rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[.12em]" style={{ color: style.accent, backgroundColor: style.tint }}>{item.type}</span>
                 <p className="mt-1 break-words text-[13px] font-medium leading-5 text-[#26324D]">{item.message}</p>
               </div>
               <button
@@ -92,7 +109,7 @@ export default function PortalToasts() {
             </div>
             <div className="h-[3px] w-full bg-slate-100">
               <div
-                className="h-full origin-left"
+                className="pathway-toast__progress h-full origin-left"
                 style={{ width: '100%', backgroundColor: style.accent, animation: `pathway-toast-progress ${item.duration}ms linear forwards` }}
               />
             </div>
@@ -105,10 +122,6 @@ export default function PortalToasts() {
           to { opacity: 1; transform: translate3d(0,0,0) scale(1); }
         }
         @keyframes pathway-toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-        @media (prefers-reduced-motion: reduce) {
-          [aria-label="Notifications"] section { animation: none !important; }
-          [aria-label="Notifications"] section > div:last-child > div { animation: none !important; }
-        }
       `}</style>
     </div>
   );
