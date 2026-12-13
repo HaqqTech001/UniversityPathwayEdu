@@ -170,7 +170,7 @@ export default function AboutPage({ onNavigate }: PageProps) {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid md:grid-cols-2 gap-8">
             {/* Card 1: Our Mission */}
             <ScrollReveal from="up" delay={50}>
               <article className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col h-full group">
@@ -319,11 +319,6 @@ export default function AboutPage({ onNavigate }: PageProps) {
                 title: 'Resource Centre',
                 desc: 'Extensive library of verified past question compilations, syllabus breakdowns, and revision texts.',
                 image: '/images/resource_centre.jpg',
-              },
-              {
-                title: 'Conducive Atmosphere',
-                desc: 'A calm, dedicated academic space in Ilorin, Kwara State that eliminates outside distractions.',
-                image: 'https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=2200',
               },
             ].map((facility) => (
               <div key={facility.title} className="bg-white/5 backdrop-blur-md rounded-3xl overflow-hidden border border-white/10 shadow-2xl flex flex-col group hover:border-[#f0bb5b]/50 transition-all">
