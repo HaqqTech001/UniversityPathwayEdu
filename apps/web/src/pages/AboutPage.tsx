@@ -170,7 +170,7 @@ export default function AboutPage({ onNavigate }: PageProps) {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-8">
+          <div className="grid md:grid-cols-3 gap-8">
             {/* Card 1: Our Mission */}
             <ScrollReveal from="up" delay={50}>
               <article className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col h-full group">
@@ -308,7 +308,7 @@ export default function AboutPage({ onNavigate }: PageProps) {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid md:grid-cols-2 gap-8">
             {[
               {
                 title: 'Modern Classrooms',
