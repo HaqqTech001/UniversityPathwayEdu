@@ -26,6 +26,7 @@ import { upecAuthApi } from '../lib/upecAuthApi';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import OtpInput from '../components/auth/OtpInput';
 import { startUpecProcessing } from '../lib/upecProcessing';
+import { notifyPortal } from '../components/PortalToasts';
 
 export type AuthMode =
   | 'signin'
@@ -47,7 +48,13 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
-  useEffect(()=>{if(!authError&&!authSuccess)return;const timer=window.setTimeout(()=>{setAuthError(null);setAuthSuccess(null);},authError?7000:4500);return ()=>window.clearTimeout(timer);},[authError,authSuccess]);
+  useEffect(()=>{
+    if(authError) notifyPortal('error', authError);
+    if(authSuccess) notifyPortal('success', authSuccess);
+    if(!authError&&!authSuccess)return;
+    const timer=window.setTimeout(()=>{setAuthError(null);setAuthSuccess(null);},authError?7000:4500);
+    return ()=>window.clearTimeout(timer);
+  },[authError,authSuccess]);
 
   // Sign In inputs
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -456,21 +463,6 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                 >
                   ← Back to Sign In
                 </button>
-              </div>
-            )}
-
-            {/* Error & Success Feedback Alerts */}
-            {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-                <AlertCircle size={15} className="shrink-0 text-red-600" />
-                <span>{authError}</span>
-              </div>
-            )}
-
-            {authSuccess && (
-              <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
-                <CheckCircle2 size={15} className="shrink-0 text-emerald-600 mt-0.5" />
-                <span>{authSuccess}</span>
               </div>
             )}
 
