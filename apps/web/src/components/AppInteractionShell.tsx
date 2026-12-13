@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Application-wide loading feedback and touch-first pull-to-refresh.
@@ -43,7 +43,8 @@ export default function AppInteractionShell({ children }: { children: React.Reac
     };
   }, []);
 
-  useEffect(() => {
+  // Subscribe in the layout phase so startup events emitted by child apps are not missed.
+  useLayoutEffect(() => {
     const syncMessage = () => {
       const messages = Array.from(processingOperations.current.values());
       setProcessingMessage(messages.length ? messages[messages.length - 1] : null);
