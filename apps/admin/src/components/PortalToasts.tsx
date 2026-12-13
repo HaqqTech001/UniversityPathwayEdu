@@ -92,8 +92,8 @@ export default function PortalToasts() {
             </div>
             <div className="h-[3px] w-full bg-slate-100">
               <div
-                className="h-full origin-left"
-                style={{ width: '100%', backgroundColor: style.accent, animation: `pathway-toast-progress ${item.duration}ms linear forwards` }}
+                className="pathway-toast__progress h-full"
+                style={{ width: '100%', backgroundColor: style.accent, animation: `pathway-toast-progress ${item.duration}ms linear forwards`, animationFillMode: 'forwards' }}
               />
             </div>
           </section>
@@ -104,10 +104,9 @@ export default function PortalToasts() {
           from { opacity: 0; transform: translate3d(24px,-8px,0) scale(.98); }
           to { opacity: 1; transform: translate3d(0,0,0) scale(1); }
         }
-        @keyframes pathway-toast-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        @keyframes pathway-toast-progress { from { width: 100%; } to { width: 0%; } }
         @media (prefers-reduced-motion: reduce) {
           [aria-label="Notifications"] section { animation: none !important; }
-          [aria-label="Notifications"] section > div:last-child > div { animation: none !important; }
         }
       `}</style>
     </div>
