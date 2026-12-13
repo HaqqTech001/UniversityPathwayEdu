@@ -304,7 +304,15 @@ export default function StudentSupportChat() {
     Promise.all(pending.map(async message => ({ id: message.id, url: await fetchPreview(message.id, false) })))
       .then(results => {
         pending.forEach(message => previewRequests.current.delete(message.id));
-        if (active) setPreviews(current => ({ ...current, ...Object.fromEntries(results.filter(item => item.url).map(item => [item.id, item.url!])) }));
+        const successful = results.filter(item => item.url);
+        // A failed preview must not create a new state object: this effect watches previews.
+        if (active && successful.length) {
+          setPreviews(current => {
+            const additions = Object.fromEntries(successful.map(item => [item.id, item.url!]));
+            const hasNew = Object.keys(additions).some(id => !current[id]);
+            return hasNew ? { ...current, ...additions } : current;
+          });
+        }
       });
     return () => { active = false; };
   }, [mediaMessages, previews, fetchPreview]);
@@ -317,7 +325,15 @@ export default function StudentSupportChat() {
     Promise.all(pending.map(async file => ({ id: file.id, url: await fetchPreview(file.id, true) })))
       .then(results => {
         pending.forEach(file => previewRequests.current.delete(file.id));
-        if (active) setGroupPreviews(current => ({ ...current, ...Object.fromEntries(results.filter(item => item.url).map(item => [item.id, item.url!])) }));
+        const successful = results.filter(item => item.url);
+        // Avoid an empty state update that would retrigger this effect forever.
+        if (active && successful.length) {
+          setGroupPreviews(current => {
+            const additions = Object.fromEntries(successful.map(item => [item.id, item.url!]));
+            const hasNew = Object.keys(additions).some(id => !current[id]);
+            return hasNew ? { ...current, ...additions } : current;
+          });
+        }
       });
     return () => { active = false; };
   }, [groupedFiles, groupPreviews, fetchPreview]);
