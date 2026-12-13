@@ -92,13 +92,18 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         src={src}
         playsInline
         muted={muted}
-        preload="metadata"
+        preload="auto"
         onLoadedMetadata={event => {
           const video = event.currentTarget;
-          if (video.duration > 0) video.currentTime = Math.min(0.5, Math.max(0, video.duration - 0.1));
-          else setPreviewReady(true);
+          // Seek near the beginning so the browser decodes a representative frame.
+          // Seeking to the final frame can leave the preview black on streamed MP4s.
+          if (video.duration > 0.25) {
+            try { video.currentTime = 0.15; } catch { /* loadeddata will still reveal the first frame */ }
+          }
         }}
         onLoadedData={() => setPreviewReady(true)}
+        onCanPlay={() => setPreviewReady(true)}
+        onError={() => setPreviewReady(false)}
         onSeeked={() => setPreviewReady(true)}
         onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
         onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
