@@ -66,7 +66,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Advanced Pathways',
       icon: Landmark,
       badgeColor: 'bg-[#d5a75b]',
-      image: 'https://images.pexels.com/photos/8197534/pexels-photo-8197534.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      image: 'https://images.pexels.com/photos/6684358/pexels-photo-6684358.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Prestigious advanced-level interim joint matriculation programmes that qualify successful candidates for Direct Entry (200 Level) admission into Nigerian universities without JAMB UTME.',
       highlights: [
         'Accredited curriculum for JUPEB and IJMB syllabi',
@@ -193,7 +193,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
                   <div className="relative h-56 rounded-t-2xl overflow-hidden bg-slate-100">
                     <img
                       src={item.image}
-                      alt={item.title}
+                      alt={`${item.title} preparation and learning`}
                       className="w-full h-full object-cover"
                       loading="lazy"
                     />
