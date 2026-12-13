@@ -5,12 +5,28 @@ type AuthUser = { id: string; studentId?: string | null; email: string; fullName
 type LoginResult = { token: string; user: AuthUser };
 
 export class UpecApiError extends Error {constructor(message:string,public status:number){super(message);this.name='UpecApiError';}}
-function statusError(status:number,message?:string){const fallback:Record<number,string>={401:'Your session has expired. Please sign in again.',403:'You do not have permission to perform this action.',404:'The requested information could not be found.',429:'Too many requests. Please wait before trying again.',500:'The server encountered a problem. Please try again.',503:'The service is temporarily unavailable.'};return new UpecApiError(message||fallback[status]||'Unable to complete your request.',status);}
+function friendlyError(message: unknown, status: number): string {
+ const raw = typeof message === 'string' ? message.trim() : '';
+ if (!raw) {
+  const fallback:Record<number,string>={400:'Please check your details and try again.',401:'Your session has expired. Please sign in again.',403:'You do not have permission to do this.',404:'We could not find what you are looking for.',409:'This has already been added.',422:'Please check your details and try again.',429:'Please wait a moment and try again.',500:'Something went wrong. Please try again.',502:'We could not complete that request. Please try again.',503:'We are having trouble right now. Please try again.'};
+  return fallback[status] || 'We could not complete that request. Please try again.';
+ }
+ if (/database|sql|postgres|neon|supabase|api\b|endpoint|server|internal error|stack trace|undefined|null reference|relation .* does not exist|column .* does not exist|constraint|exception|\b500\b|\b502\b|\b503\b/i.test(raw)) {
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to do this.';
+  if (status === 404) return 'We could not find what you are looking for.';
+  if (status === 409) return 'This has already been added.';
+  return 'We could not complete that request. Check your connection and try again.';
+ }
+ return raw.length > 150 ? 'We could not complete that request. Please check your details and try again.' : raw;
+}
+function statusError(status:number,message?:string){return new UpecApiError(friendlyError(message,status),status);}
 function requestFailure(error:unknown):Error {
- if(error instanceof DOMException&&(error.name==='TimeoutError'||error.name==='AbortError'))return new Error('The server is taking too long to respond. Please check your connection and try again.');
- if(error instanceof TypeError)return new Error('Cannot reach University Pathway services right now. Check your connection and try again.');
+ if(error instanceof DOMException&&(error.name==='TimeoutError'||error.name==='AbortError'))return new Error('This is taking too long. Check your connection and try again.');
+ if(error instanceof TypeError)return new Error('Unable to connect. Check your internet connection and try again.');
  return error instanceof Error?error:new Error('Something went wrong. Please try again.');
 }
+
 async function post<T>(path: string, payload: Record<string, unknown>): Promise<T> {
   try {
   const response = await fetch(baseUrl + '/api/auth' + path, {
