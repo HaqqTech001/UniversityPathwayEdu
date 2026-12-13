@@ -220,6 +220,9 @@ export default function AdminFinancePage() {
           <p className="mt-1 text-xs text-slate-500">{activeTab==='Bank Accounts'?'Manage verified institutional bank transfer destinations.':activeTab==='Fee Catalogue'?'Configure effective-dated programme fees.':activeTab==='Monthly Invoices'?'Issue and manage monthly lesson invoices and verified payments.':activeTab==='Registration Invoices'?'Create and manage registration invoices for approved applications.':activeTab==='Receipt Review'?'Review submitted payment evidence before independently verifying transfers.':activeTab==='Transactions'?'Review recorded payments and export ledger records.':'Review finance performance and programme fee reports.'}</p></div>
         </div>
       </div>}
+      {activeTab!=='Overview'&&summary&&<div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {[{label:'Monthly fees billed',value:money(summary.billedNgn),tone:'text-[#111A43]'},{label:'Registration fees billed',value:money(summary.registration?.billedNgn||0),tone:'text-[#111A43]'},{label:'Monthly fees received',value:money(summary.paidNgn),tone:'text-emerald-700'},{label:'Monthly outstanding',value:money(summary.outstandingNgn),tone:'text-amber-700'}].map(metric=><article key={metric.label} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">{metric.label}</p><p className={'mt-1 break-words text-sm font-extrabold tabular-nums sm:text-lg '+metric.tone}>{metric.value}</p></article>)}
+      </div>}
       {(activeTab==='Overview'||activeTab==='Reports')&&summaryError&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{summaryError}</p>}
       
       {activeTab==='Bank Accounts'&&<BankAccountManager />}
