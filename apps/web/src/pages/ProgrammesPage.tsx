@@ -30,7 +30,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Examination Preparation',
       icon: GraduationCap,
       badgeColor: 'bg-[#c62839]',
-      image: 'https://images.pexels.com/photos/10638065/pexels-photo-10638065.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      image: 'https://images.pexels.com/photos/35571660/pexels-photo-35571660.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Comprehensive coaching for the Unified Tertiary Matriculation Examination with experienced tutors, extensive past questions analysis, and computerized mock testing.',
       highlights: [
         'Complete UTME syllabus breakdown and mastery',
@@ -66,7 +66,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Advanced Pathways',
       icon: Landmark,
       badgeColor: 'bg-[#d5a75b]',
-      image: 'https://images.pexels.com/photos/8197511/pexels-photo-8197511.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      image: 'https://images.pexels.com/photos/8197534/pexels-photo-8197534.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Prestigious advanced-level interim joint matriculation programmes that qualify successful candidates for Direct Entry (200 Level) admission into Nigerian universities without JAMB UTME.',
       highlights: [
         'Accredited curriculum for JUPEB and IJMB syllabi',
