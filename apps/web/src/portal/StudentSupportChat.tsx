@@ -95,7 +95,7 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         preload="metadata"
         onLoadedMetadata={event => {
           const video = event.currentTarget;
-          if (video.duration > 0) video.currentTime = Math.min(0.1, video.duration / 2);
+          if (video.duration > 0) video.currentTime = Math.min(0.5, Math.max(0, video.duration - 0.1));
           else setPreviewReady(true);
         }}
         onLoadedData={() => setPreviewReady(true)}
@@ -195,7 +195,7 @@ export default function StudentSupportChat() {
       const data = await request();
       if (mounted.current) {
         const nextMessages = Array.isArray(data.messages) ? data.messages : [];
-        const signature = nextMessages.map((message: Message) => `${message.id}:${message.created_at}`).join('|');
+        const signature = nextMessages.map((message: Message) => `${message.id}:${message.created_at}:${(message.attachments || []).map(file => `${file.id}:${file.mime_type}:${file.size_bytes}`).join(',')}:${message.attachment_path || ''}:${message.attachment_mime || ''}`).join('|');
         if (signature !== lastMessageSignature.current) {
           lastMessageSignature.current = signature;
           setMessages(nextMessages);
@@ -578,7 +578,11 @@ export default function StudentSupportChat() {
                                 ) : file.mime_type === 'application/pdf' && groupPreviews[file.id] ? (
                                   <a href={groupPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="flex min-h-[76px] w-full items-center gap-3 bg-white px-4 py-3 text-[#26334c] hover:bg-slate-50"><FileText size={24} /><span className="text-xs font-semibold">Open PDF document</span><span className="ml-auto text-xs text-[#c62839]">New tab ↗</span></a>
                                 ) : (
-                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="flex w-[min(100%,320px)] items-center gap-2 p-3 text-left text-xs font-semibold"><FileText size={18} /> {file.mime_type.startsWith('video/') ? 'Video attachment' : file.mime_type.startsWith('image/') ? 'Image attachment' : 'Document attachment'} <span className="ml-auto text-[10px] opacity-60">Open</span></button>
+                                  <button type="button" onClick={() => void openAttachment(file.id, true)} className="flex w-full min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-3 text-left text-xs font-semibold text-[#26334c] hover:bg-slate-50">
+                                     {file.mime_type.startsWith('video/') ? <span className="flex h-10 w-14 shrink-0 items-center justify-center rounded-md bg-[#111A43] text-white"><Video size={20} /></span> : file.mime_type.startsWith('image/') ? <ImageIcon size={20} /> : <FileText size={20} />}
+                                     <span className="min-w-0 flex-1"><span className="block">{file.mime_type.startsWith('video/') ? 'Video attachment' : file.mime_type.startsWith('image/') ? 'Image attachment' : 'Document attachment'}</span><span className="mt-1 block truncate text-[10px] font-normal text-[#7b8496]">{file.file_name}</span></span>
+                                     <span className="shrink-0 text-[10px] font-semibold text-[#c62839]">{file.mime_type.startsWith('video/') ? 'Load preview' : 'Open'}</span>
+                                   </button>
                                 )}
                               </div>
                             ))}
