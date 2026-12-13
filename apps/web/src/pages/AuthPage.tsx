@@ -233,8 +233,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const promo = promoCopy[authMode];
   // One consistent, professionally dressed Black African student portrait across every authentication step.
   const promoImage = {
-    src: 'https://images.pexels.com/photos/5940708/pexels-photo-5940708.jpeg?auto=compress&cs=tinysrgb&w=1800',
-    alt: 'Black African university student in a crisp white shirt and glasses working at a laptop in a library',
+    src: 'https://images.pexels.com/photos/5940858/pexels-photo-5940858.jpeg?auto=compress&cs=tinysrgb&w=1800',
+    alt: 'Black African male student in smart formal attire standing confidently in a university library',
     position: 'center center',
   };
   const panelsReversed = authMode === 'register';
