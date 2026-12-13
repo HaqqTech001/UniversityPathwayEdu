@@ -37,8 +37,8 @@ const cardTones = ['bg-[#e9edf7]', 'bg-[#f9eee8]', 'bg-[#edf2e9]', 'bg-[#f3eaf2]
 function ArticleCard({ article, index, onNavigate }: { article: Article; index: number; onNavigate: PageProps['onNavigate'] }) {
   return <article className="group min-w-0 overflow-hidden rounded-[22px] border border-[#dce4ef] bg-white shadow-[0_8px_22px_rgba(17,26,67,.05)] transition-all duration-300 hover:-translate-y-1 hover:border-[#bacbe2] hover:shadow-[0_18px_42px_rgba(17,26,67,.12)]">
     <button type="button" onClick={() => onNavigate('/blog/'+article.slug)} className="block w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C62839]">
-      <div className={`flex h-44 items-center justify-center ${cardTones[index%cardTones.length]}`} aria-hidden="true"><BookOpen size={56} strokeWidth={1.2} className="text-[#111A43]/40"/></div>
-      <div className="p-6"><span className="text-[11px] font-extrabold uppercase tracking-wider text-[#C62839]">{article.category}</span><h3 className="mt-3 break-words text-xl font-extrabold leading-snug text-[#111A43] transition-colors duration-200 group-hover:text-[#C62839]">{article.title}</h3><p className="mt-3 line-clamp-3 text-sm leading-7 text-slate-600">{article.excerpt}</p><div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-sm font-semibold text-[#111A43]"><span className="inline-flex items-center gap-2 text-slate-500"><Clock3 size={15}/>{article.minutes} min read</span><span className="inline-flex items-center gap-2">Read guide <ArrowRight size={16}/></span></div></div>
+      <div className={`flex h-36 items-center justify-center sm:h-44 ${cardTones[index%cardTones.length]}`}} aria-hidden="true"><BookOpen size={56} strokeWidth={1.2} className="text-[#111A43]/40"/></div>
+      <div className="p-4 sm:p-6"><span className="text-[11px] font-extrabold uppercase tracking-wider text-[#C62839]">{article.category}</span><h3 className="mt-3 break-words text-lg font-extrabold sm:text-xl leading-snug text-[#111A43] transition-colors duration-200 group-hover:text-[#C62839]">{article.title}</h3><p className="mt-3 line-clamp-3 text-sm leading-7 text-slate-600">{article.excerpt}</p><div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-sm font-semibold text-[#111A43]"><span className="inline-flex items-center gap-2 text-slate-500"><Clock3 size={15}/>{article.minutes} min read</span><span className="inline-flex items-center gap-2">Read guide <ArrowRight size={16}/></span></div></div>
     </button>
   </article>;
 }
@@ -96,15 +96,15 @@ export default function BlogPage({ onNavigate }: PageProps) {
     </main>;
   }
   return <main className="bg-[#F7F8FC]">
-    <section className="relative overflow-hidden bg-[#111A43] px-5 py-16 text-white sm:px-8 sm:py-24">
+    <section className="relative overflow-hidden bg-[#111A43] px-4 py-12 text-white sm:px-8 sm:py-24">
       <div className="pointer-events-none absolute -right-28 -top-36 h-[30rem] w-[30rem] rounded-full border-[5rem] border-white/5"/>
       <div className="relative mx-auto max-w-7xl">
         <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold uppercase tracking-[.22em] text-[#D5A75B]"><span>University Pathway</span><span className="h-px w-8 bg-[#D5A75B]/70"/><span>Newsroom & Insights</span></div>
-        <h1 className="mt-6 max-w-4xl font-serif text-4xl font-extrabold leading-[1.08] sm:text-6xl">Stories, updates and ideas shaping the academic journey.</h1>
+        <h1 className="mt-5 max-w-4xl font-serif text-3xl font-extrabold leading-[1.12] sm:mt-6 sm:text-6xl">Stories, updates and ideas shaping the academic journey.</h1>
         <p className="mt-6 max-w-2xl text-base leading-8 text-white/75 sm:text-lg">The latest from our university community, alongside important education news and practical guidance for learners and families.</p>
       </div>
     </section>
-    <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
+    <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-8 sm:px-8 sm:py-16">
       <section aria-labelledby="university-news-heading">
         <div className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
           <div><span className="text-xs font-extrabold uppercase tracking-[.2em] text-[#C62839]">From our community</span><h2 id="university-news-heading" className="mt-2 font-serif text-3xl font-extrabold text-[#111A43] sm:text-4xl">University News</h2><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">Official announcements, campus activities, achievements, admissions notices and institutional updates.</p></div>
@@ -127,13 +127,13 @@ export default function BlogPage({ onNavigate }: PageProps) {
             <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search guides, exams, admissions..." className="h-12 w-full rounded-xl border border-slate-200 bg-[#f8f9fc] py-3 pl-12 pr-12 text-sm text-[#111A43] placeholder:text-slate-400 outline-none transition focus:border-[#C62839] focus:bg-white focus:ring-4 focus:ring-[#C62839]/10"/>
             {query&&<button type="button" onClick={()=>setQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-[#111A43]"><X size={16}/></button>}
           </label>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2.5" aria-label="Filter articles by category">
-            {categories.map(c=><button type="button" key={c} aria-pressed={category===c} onClick={()=>setCategory(c)} className={`flex min-h-11 min-w-0 items-center justify-center rounded-xl border px-3 py-2.5 text-center text-xs font-bold leading-snug transition sm:rounded-full sm:px-4 sm:text-sm ${category===c?'border-[#111A43] bg-[#111A43] text-white shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-[#111A43] hover:text-[#111A43]'}`}>{c}</button>)}
+          <div role="tablist" aria-label="Filter articles by category" className="mt-4 -mx-1 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {categories.map(c=><button type="button" role="tab" key={c} aria-selected={category===c} aria-pressed={category===c} onClick={()=>setCategory(c)} className={`flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-bold leading-snug transition sm:px-5 sm:text-sm ${category===c?'border-[#111A43] bg-[#111A43] text-white shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-[#111A43] hover:text-[#111A43]'}`}>{c}</button>)}
           </div>
         </div>
         <p className="my-6 text-sm text-slate-500" aria-live="polite">Showing {filtered.length} {filtered.length===1?'guide':'guides'}</p>
         {filtered.length?<div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">{filtered.map((a,i)=><ArticleCard key={a.slug} article={a} index={i} onNavigate={navigate}/>)}</div>:<div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center"><Search size={35} className="mx-auto text-slate-400"/><h3 className="mt-4 text-xl font-bold text-[#111A43]">No matching guides</h3><p className="mt-2 text-slate-600">Try another search or category.</p><button type="button" onClick={()=>{setQuery('');setCategory('All articles')}} className="mt-5 inline-flex items-center gap-2 font-bold text-[#C62839]"><X size={16}/>Clear filters</button></div>}
       </section>
-      <section className="mt-16 rounded-3xl bg-[#111A43] px-8 py-10 text-white sm:px-12"><h2 className="font-serif text-2xl font-extrabold sm:text-3xl">Have a question about your next academic step?</h2><p className="mt-4 max-w-2xl text-sm leading-7 text-white/75">Speak with our team or explore the programmes and resources available to support your journey.</p><div className="mt-7 flex flex-wrap gap-3"><button type="button" onClick={()=>navigate('/contact')} className="rounded-full bg-[#C62839] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">Contact our team</button><button type="button" onClick={()=>navigate('/programmes')} className="rounded-full border border-white/40 px-6 py-3 text-sm font-bold text-white hover:bg-white/10">Explore programmes</button></div></section>
+      <section className="mt-12 rounded-2xl bg-[#111A43] px-5 py-7 text-white sm:mt-16 sm:rounded-3xl sm:px-12 sm:py-10"><h2 className="font-serif text-2xl font-extrabold sm:text-3xl">Have a question about your next academic step?</h2><p className="mt-4 max-w-2xl text-sm leading-7 text-white/75">Speak with our team or explore the programmes and resources available to support your journey.</p><div className="mt-7 flex flex-wrap gap-3"><button type="button" onClick={()=>navigate('/contact')} className="rounded-full bg-[#C62839] px-6 py-3 text-sm font-bold text-white hover:bg-red-700">Contact our team</button><button type="button" onClick={()=>navigate('/programmes')} className="rounded-full border border-white/40 px-6 py-3 text-sm font-bold text-white hover:bg-white/10">Explore programmes</button></div></section>
     </div>
   </main>;}
