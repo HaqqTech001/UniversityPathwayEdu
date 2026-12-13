@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import AdminPortalApp from './admin/AdminPortalApp';
+import { notifyPortal } from './components/PortalToasts';
 
 // Admin-owned sign-in and staff API client; no source imports from apps/ops.
 // @ts-ignore -- login remains a small JSX component.
@@ -73,6 +74,7 @@ export default function AdminApp() {
       return response;
     };
     const handleSessionExpired = () => {
+      notifyPortal('warning', 'Your session has expired. Please sign in again.');
       clearAdminSession();
       setProfile(null);
       setChecking(false);
