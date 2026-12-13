@@ -488,6 +488,12 @@ h1, h2, h3, h4, p {
 }
 
 
+/* Toast entrance and lifetime indicator stay animated under reduced-motion settings. */
+@media (prefers-reduced-motion: reduce) {
+  .pathway-toast { animation: pathway-toast-enter 360ms cubic-bezier(.2,.8,.2,1) both !important; }
+  .pathway-toast__progress { animation-name: pathway-toast-progress !important; animation-duration: 5s !important; animation-timing-function: linear !important; animation-iteration-count: 1 !important; }
+}
+
 /* UPEC central processing experience — distinct from compact inline loading. */
 .upec-processing-overlay{position:fixed;inset:0;z-index:11050;display:grid;place-items:center;padding:24px;background:rgba(8,22,59,.79);-webkit-backdrop-filter:blur(5px) saturate(118%);backdrop-filter:blur(5px) saturate(118%);animation:upec-processing-fade-in .24s ease-out both}
 .upec-processing-panel{display:flex;width:min(100%,390px);flex-direction:column;align-items:center;text-align:center;color:#fff;animation:upec-processing-rise .38s cubic-bezier(.2,.8,.2,1) both}
