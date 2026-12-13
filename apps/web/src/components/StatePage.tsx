@@ -7,12 +7,12 @@ type Props = {
 };
 
 const STATES = {
-  '401': { icon: ShieldAlert, code: '401', eyebrow: 'ACCOUNT SECURITY', title: 'Your session has expired', message: 'For your security, please sign in again to continue. Your account and saved information remain protected.' },
-  '403': { icon: ShieldAlert, code: '403', eyebrow: 'ACCESS CONTROL', title: 'You do not have access', message: 'This area is restricted for your account. If you believe this is a mistake, contact the University Pathway support team.' },
-  '429': { icon: RefreshCw, code: '429', eyebrow: 'PLEASE SLOW DOWN', title: 'A little pause is needed', message: 'We have received too many requests in a short time. Wait a moment, then try again.' },
-  '404': { icon: FileQuestion, code: '404', eyebrow: 'PAGE NOT FOUND', title: 'This page has taken a different route', message: 'The link may be outdated, the address may contain a typo, or the page may have moved. Let us help you find your way back.' },
-  network: { icon: WifiOff, code: 'OFFLINE', eyebrow: 'CONNECTION INTERRUPTED', title: 'We cannot reach the service', message: 'Your connection may be unstable, or our service may be temporarily unreachable. Check your internet connection and try again.' },
-  server: { icon: ServerCrash, code: 'SERVICE ERROR', eyebrow: 'UNEXPECTED INTERRUPTION', title: 'We hit an unexpected problem', message: 'The page could not be displayed right now. You can retry safely or return to the website.' },
+  '401': { icon: ShieldAlert, code: '401', eyebrow: 'SIGN IN REQUIRED', title: 'Please sign in again', message: 'Your session has expired.' },
+  '403': { icon: ShieldAlert, code: '403', eyebrow: 'ACCESS DENIED', title: 'You cannot open this page', message: 'Please contact support if you need access.' },
+  '429': { icon: RefreshCw, code: '429', eyebrow: 'PLEASE WAIT', title: 'Try again in a moment', message: 'Please wait a little and try again.' },
+  '404': { icon: FileQuestion, code: '404', eyebrow: 'PAGE NOT FOUND', title: 'We cannot find this page', message: 'Check the link or go back to the homepage.' },
+  network: { icon: WifiOff, code: 'OFFLINE', eyebrow: 'NO CONNECTION', title: 'You are not connected', message: 'Check your internet connection and try again.' },
+  server: { icon: ServerCrash, code: 'SERVICE ERROR', eyebrow: 'PLEASE TRY AGAIN', title: 'Something went wrong', message: 'Refresh the page and try again.' },
 } as const;
 
 export default function StatePage({ kind, onHome, onRetry }: Props) {
@@ -30,11 +30,11 @@ export default function StatePage({ kind, onHome, onRetry }: Props) {
           <div className="mx-auto flex size-[76px] items-center justify-center rounded-[24px] bg-[#f1f4fa] text-[#111a43] ring-1 ring-[#e6ebf4]">
             <Icon size={34} strokeWidth={1.7} />
           </div>
-          <p className="mt-7 text-[10px] font-extrabold uppercase tracking-[.24em] text-[#c62839]">{state.eyebrow} <span className="mx-1 text-slate-300">/</span> {state.code}</p>
+          <p className="mt-7 text-[10px] font-extrabold uppercase tracking-[.24em] text-[#c62839]">{state.eyebrow}</p>
           <h1 className="mx-auto mt-3 max-w-xl font-serif text-[clamp(1.8rem,4vw,2.65rem)] font-bold leading-tight tracking-tight text-[#111a43]">{state.title}</h1>
           <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-[#65718a]">{state.message}</p>
           <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-            <button type="button" onClick={onHome} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#111a43] px-6 text-sm font-bold text-white shadow-[0_8px_20px_rgba(17,26,67,.16)] transition hover:-translate-y-0.5 hover:bg-[#202f62]"><Home size={17}/>Back to homepage</button>
+            <button type="button" onClick={onHome} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#111a43] px-6 text-sm font-bold text-white shadow-[0_8px_20px_rgba(17,26,67,.16)] transition hover:-translate-y-0.5 hover:bg-[#202f62]"><Home size={17}/>Home</button>
             {onRetry && <button type="button" onClick={onRetry} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#dce2ec] bg-white px-6 text-sm font-bold text-[#111a43] transition hover:border-[#aebbd0] hover:bg-[#f8f9fc]"><RefreshCw size={16}/>Try again</button>}
           </div>
           <p className="mt-9 text-[10px] font-semibold tracking-[.12em] text-[#a1aabc]">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</p>
