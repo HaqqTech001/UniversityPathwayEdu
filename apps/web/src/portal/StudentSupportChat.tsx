@@ -92,7 +92,7 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         src={src}
         playsInline
         muted={muted}
-        preload="none"
+        preload="metadata"
         onLoadedMetadata={event => {
           const video = event.currentTarget;
           if (video.duration > 0) video.currentTime = Math.min(0.1, video.duration / 2);
