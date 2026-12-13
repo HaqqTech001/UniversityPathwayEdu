@@ -84,7 +84,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Global Opportunities',
       icon: Globe2,
       badgeColor: 'bg-[#c62839]',
-      image: 'https://images.unsplash.com/photo-1758270703813-2ecf235a6462?auto=format&fit=crop&fm=jpg&q=80&w=1800',
+      image: 'https://images.pexels.com/photos/16332000/pexels-photo-16332000.jpeg?auto=compress&cs=tinysrgb&w=2200',
       description: 'Specialised tutorial courses for international study, scholarship testing, English proficiency certifications, and postgraduate admissions in North America, UK, Europe, and beyond.',
       highlights: [
         'IELTS (Academic & General Training) 4-skill mastery (Listening, Reading, Writing, Speaking)',
