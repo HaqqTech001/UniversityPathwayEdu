@@ -15,9 +15,19 @@ export function clearStaffToken() {
   }
 }
 
+function friendlyStaffError(message, status) {
+  const raw = typeof message === 'string' ? message.trim() : '';
+  if (!raw || /database|sql|postgres|neon|supabase|api\\b|endpoint|server|internal error|stack trace|exception|relation .* does not exist|column .* does not exist/i.test(raw) || raw.length > 150) {
+    if (status === 401) return 'Your session has expired. Please sign in again.';
+    if (status === 403) return 'You do not have permission to do this.';
+    if (status === 404) return 'We could not find what you are looking for.';
+    return 'Something went wrong. Check your internet connection and try again.';
+  }
+  return raw;
+}
 export async function staffRequest(path, options = {}) {
   const token = getStaffToken();
-  const response = await fetch(API_BASE + '/api/staff' + path, {
+  let response;\n  try { response = await fetch(API_BASE + '/api/staff' + path, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -31,7 +41,7 @@ export async function staffRequest(path, options = {}) {
 }
 
 export async function staffSignIn(email, password) {
-  const response = await fetch(API_BASE + '/api/staff/auth/login', {
+  let response;\n  try { response = await fetch(API_BASE + '/api/staff/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
