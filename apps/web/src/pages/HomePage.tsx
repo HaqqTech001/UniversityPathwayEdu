@@ -67,10 +67,10 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               <div className="upec-hero-frame">
                 <div className="upec-hero-frame__inner">
                   <div className="upec-hero-slides" aria-label="University Pathway learning experiences">
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 0 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/39523813/pexels-photo-39523813.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="African students participating in a classroom lesson" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/8199159/pexels-photo-8199159.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="University students participating in a lecture" loading="eager"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 2 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/39523813/pexels-photo-39523813.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students studying with books and laptops in a modern library" loading="eager"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 3 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/33920044/pexels-photo-33920044.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students learning digital skills in an IT workshop" loading="eager"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 0 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/35545648/pexels-photo-35545648.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="African students participating in a classroom lesson" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/5940827/pexels-photo-5940827.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="University students participating in a lecture" loading="eager"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 2 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/35545648/pexels-photo-35545648.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students studying with books and laptops in a modern library" loading="eager"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 3 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/8199145/pexels-photo-8199145.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students learning digital skills in an IT workshop" loading="eager"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
                   </div>
                   <div className="upec-hero-frame__ornament" aria-hidden="true"/>
                   <div className="upec-hero-controls" role="group" aria-label="Choose hero image">{[0,1,2,3].map(index => <button key={index} type="button" aria-label={`Show hero image ${index + 1}`} aria-pressed={activeHeroSlide === index} onClick={() => setActiveHeroSlide(index)} className={activeHeroSlide === index ? "is-active" : ""}/>)}</div>
@@ -192,7 +192,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               {/* Image Region (clipped to rounded top) */}
               <div className="relative h-44 rounded-t-2xl overflow-hidden bg-slate-100">
                 <img
-                  src="https://images.pexels.com/photos/10638065/pexels-photo-10638065.jpeg?auto=compress&cs=tinysrgb&w=2200"
+                  src="https://images.pexels.com/photos/5940708/pexels-photo-5940708.jpeg?auto=compress&cs=tinysrgb&w=2200"
                   alt="Students learning on desktop computers in a computer laboratory"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
@@ -258,7 +258,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               {/* Image Region (clipped to rounded top) */}
               <div className="relative h-44 rounded-t-2xl overflow-hidden bg-slate-100">
                 <img
-                  src="https://images.pexels.com/photos/7092374/pexels-photo-7092374.jpeg?auto=compress&cs=tinysrgb&w=2200"
+                  src="https://images.pexels.com/photos/16420257/pexels-photo-16420257.jpeg?auto=compress&cs=tinysrgb&w=2200"
                   alt="Candidate writing an examination paper"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
@@ -291,7 +291,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               {/* Image Region (clipped to rounded top) */}
               <div className="relative h-44 rounded-t-2xl overflow-hidden bg-slate-100">
                 <img
-                  src="https://images.pexels.com/photos/12197311/pexels-photo-12197311.jpeg?auto=compress&cs=tinysrgb&w=2200"
+                  src="https://images.pexels.com/photos/8199257/pexels-photo-8199257.jpeg?auto=compress&cs=tinysrgb&w=2200"
                   alt="Students using computers and headsets in a learning environment"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
@@ -426,7 +426,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
           {/* Left Student Image */}
           <div className="md:col-span-4 h-56 md:h-64 relative overflow-hidden">
             <img
-              src="https://images.pexels.com/photos/5940705/pexels-photo-5940705.jpeg?auto=compress&cs=tinysrgb&w=2200"
+              src="https://images.pexels.com/photos/5999803/pexels-photo-5999803.jpeg?auto=compress&cs=tinysrgb&w=2200"
               alt="Student focused on study"
               className="w-full h-full object-cover object-center"
               loading="lazy"
