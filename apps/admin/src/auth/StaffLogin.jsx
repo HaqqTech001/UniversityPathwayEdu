@@ -9,7 +9,7 @@ export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-he
  const [error,setError]=useState('');
  const submit=async(event)=>{
   event.preventDefault();if(busy)return;setBusy(true);setError('');
-  const processing=startUpecProcessing('Verifying your staff access and preparing the Admin Desk…');
+  const processing=startUpecProcessing('Signing you in…');
   try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false)setError('Your staff session could not be verified. Please try again.');else await new Promise(resolve=>window.setTimeout(resolve,650));}
   catch(err){setError(err instanceof Error?err.message:'Unable to sign in');}
   finally{setBusy(false);processing.end();}
@@ -50,9 +50,9 @@ export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-he
      <label htmlFor="ops-login-password">Password</label>
      <div className="ops-login-password"><input id="ops-login-password" required type={showPassword?'text':'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} /><button type="button" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div>
      {error&&<p role="alert" className="ops-login-error">{error}</p>}
-     <button className="ops-login-submit" disabled={busy} type="submit">{busy?'Verifying credentials…':'Sign In →'}</button>
+     <button className="ops-login-submit" disabled={busy} type="submit">{busy?'Signing in…':'Sign In →'}</button>
     </form>
-    <div className="ops-login-security"><strong>◇ Secure Staff Access</strong><p>For authorised UPEC staff only. Permissions are validated by the administration service.</p></div>
+    <div className="ops-login-security"><strong>◇ Secure Staff Access</strong><p>For authorised UPEC staff only. Only authorised staff can sign in here.</p></div>
    </section>
   </div>
  </main>;
