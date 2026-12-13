@@ -30,7 +30,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Examination Preparation',
       icon: GraduationCap,
       badgeColor: 'bg-[#c62839]',
-      image: 'https://images.pexels.com/photos/7092395/pexels-photo-7092395.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      image: 'https://images.pexels.com/photos/10638065/pexels-photo-10638065.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Comprehensive coaching for the Unified Tertiary Matriculation Examination with experienced tutors, extensive past questions analysis, and computerized mock testing.',
       highlights: [
         'Complete UTME syllabus breakdown and mastery',
@@ -48,7 +48,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Secondary Examinations',
       icon: BookOpen,
       badgeColor: 'bg-[#0b1a42]',
-      image: 'https://images.pexels.com/photos/30058872/pexels-photo-30058872.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      image: 'https://images.pexels.com/photos/6683675/pexels-photo-6683675.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Intensive academic preparation for Senior Secondary Certificate Examinations (SSCE) across WAEC (May/June & Nov/Dec GCE), NECO, and technical NABTEB exams.',
       highlights: [
         'WAEC, NECO and NABTEB preparation for SSCE and GCE candidates',
@@ -66,7 +66,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Advanced Pathways',
       icon: Landmark,
       badgeColor: 'bg-[#d5a75b]',
-      image: 'https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      image: 'https://images.pexels.com/photos/8197511/pexels-photo-8197511.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Prestigious advanced-level interim joint matriculation programmes that qualify successful candidates for Direct Entry (200 Level) admission into Nigerian universities without JAMB UTME.',
       highlights: [
         'Accredited curriculum for JUPEB and IJMB syllabi',
@@ -84,7 +84,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Global Opportunities',
       icon: Globe2,
       badgeColor: 'bg-[#c62839]',
-      image: 'https://images.pexels.com/photos/16332000/pexels-photo-16332000.jpeg?auto=compress&cs=tinysrgb&w=2200',
+      image: 'https://images.pexels.com/photos/5940710/pexels-photo-5940710.jpeg?auto=compress&cs=tinysrgb&w=2200',
       description: 'Specialised tutorial courses for international study, scholarship testing, English proficiency certifications, and postgraduate admissions in North America, UK, Europe, and beyond.',
       highlights: [
         'IELTS (Academic & General Training) 4-skill mastery (Listening, Reading, Writing, Speaking)',
@@ -109,7 +109,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-16 sm:py-20">
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=2200"
+            src="https://images.pexels.com/photos/5940708/pexels-photo-5940708.jpeg?auto=compress&cs=tinysrgb&w=2200"
             alt="Students studying together in a university setting"
             className="w-full h-full object-cover object-[80%_center] opacity-35 lg:opacity-50"
           />
