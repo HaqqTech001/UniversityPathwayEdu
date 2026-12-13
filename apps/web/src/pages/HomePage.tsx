@@ -68,9 +68,9 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 <div className="upec-hero-frame__inner">
                   <div className="upec-hero-slides" aria-label="University Pathway learning experiences">
                     <figure className={`upec-hero-slide ${activeHeroSlide === 0 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/35545648/pexels-photo-35545648.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students learning together" fetchPriority="high"/><figcaption><span className="upec-hero-tag tag-gold"><GraduationCap size={13}/> Learning without limits</span><h2>Experience exclusive learning</h2><p>Support that turns ambition into confident progress.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/8197503/pexels-photo-8197503.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students participating in a classroom" loading="eager"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 2 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/5999803/pexels-photo-5999803.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Learner focused on academic work" loading="eager"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
-                    <figure className={`upec-hero-slide ${activeHeroSlide === 3 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/8199165/pexels-photo-8199165.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students attending a contemporary lecture" loading="eager"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 1 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/5940827/pexels-photo-5940827.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students participating in a classroom" loading="eager"/><figcaption><span className="upec-hero-tag tag-crimson"><Users size={13}/> Guided by experts</span><h2>Learn with purpose</h2><p>Engaging lessons, dedicated tutors and personal attention.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 2 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/5940711/pexels-photo-5940711.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Learner focused on academic work" loading="eager"/><figcaption><span className="upec-hero-tag tag-blue"><Award size={13}/> Ready for what is next</span><h2>Prepare for your next chapter</h2><p>Build the knowledge and confidence to reach further.</p></figcaption></figure>
+                    <figure className={`upec-hero-slide ${activeHeroSlide === 3 ? "is-active" : ""}`}><img src="https://images.pexels.com/photos/8199145/pexels-photo-8199145.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="Students attending a contemporary lecture" loading="eager"/><figcaption><span className="upec-hero-tag tag-violet"><Globe2 size={13}/> Pathways to opportunity</span><h2>Discover your possibilities</h2><p>Explore local and international academic pathways.</p></figcaption></figure>
                   </div>
                   <div className="upec-hero-frame__ornament" aria-hidden="true"/>
                   <div className="upec-hero-controls" role="group" aria-label="Choose hero image">{[0,1,2,3].map(index => <button key={index} type="button" aria-label={`Show hero image ${index + 1}`} aria-pressed={activeHeroSlide === index} onClick={() => setActiveHeroSlide(index)} className={activeHeroSlide === index ? "is-active" : ""}/>)}</div>
@@ -225,7 +225,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               {/* Image Region (clipped to rounded top) */}
               <div className="relative h-44 rounded-t-2xl overflow-hidden bg-slate-100">
                 <img
-                  src="https://images.pexels.com/photos/8199160/pexels-photo-8199160.jpeg?auto=compress&cs=tinysrgb&w=2200"
+                  src="https://images.pexels.com/photos/6683675/pexels-photo-6683675.jpeg?auto=compress&cs=tinysrgb&w=2200"
                   alt="O'Level Preparation"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
@@ -258,7 +258,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               {/* Image Region (clipped to rounded top) */}
               <div className="relative h-44 rounded-t-2xl overflow-hidden bg-slate-100">
                 <img
-                  src="https://images.pexels.com/photos/9490422/pexels-photo-9490422.jpeg?auto=compress&cs=tinysrgb&w=2200"
+                  src="https://images.pexels.com/photos/16420257/pexels-photo-16420257.jpeg?auto=compress&cs=tinysrgb&w=2200"
                   alt="A'Level Programmes"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
@@ -291,7 +291,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               {/* Image Region (clipped to rounded top) */}
               <div className="relative h-44 rounded-t-2xl overflow-hidden bg-slate-100">
                 <img
-                  src="https://images.pexels.com/photos/4623095/pexels-photo-4623095.jpeg?auto=compress&cs=tinysrgb&w=2200"
+                  src="https://images.pexels.com/photos/8199257/pexels-photo-8199257.jpeg?auto=compress&cs=tinysrgb&w=2200"
                   alt="International Examinations"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="lazy"
@@ -426,7 +426,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
           {/* Left Student Image */}
           <div className="md:col-span-4 h-56 md:h-64 relative overflow-hidden">
             <img
-              src="https://images.pexels.com/photos/6084272/pexels-photo-6084272.jpeg?auto=compress&cs=tinysrgb&w=2200"
+              src="https://images.pexels.com/photos/5999803/pexels-photo-5999803.jpeg?auto=compress&cs=tinysrgb&w=2200"
               alt="Student focused on study"
               className="w-full h-full object-cover object-center"
               loading="lazy"
