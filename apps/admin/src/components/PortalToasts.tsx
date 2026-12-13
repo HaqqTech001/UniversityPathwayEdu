@@ -10,10 +10,10 @@ export function notifyPortal(type: ToastKind, message: string, duration = 5000) 
 }
 
 const presentation: Record<ToastKind, { label: string; icon: string; accent: string; tint: string }> = {
-  success: { label: 'Completed', icon: '✓', accent: '#16865B', tint: '#EAF8F1' },
-  error: { label: 'Something went wrong', icon: '!', accent: '#C62839', tint: '#FCEDEF' },
-  warning: { label: 'Attention', icon: '!', accent: '#B7791F', tint: '#FFF6E5' },
-  info: { label: 'Information', icon: 'i', accent: '#315E9E', tint: '#EDF3FC' },
+  success: { label: 'Success', icon: '✓', accent: '#16865B', tint: '#EAF8F1' },
+  error: { label: 'Error', icon: '!', accent: '#C62839', tint: '#FCEDEF' },
+  warning: { label: 'Notice', icon: '!', accent: '#B7791F', tint: '#FFF6E5' },
+  info: { label: 'Info', icon: 'i', accent: '#315E9E', tint: '#EDF3FC' },
 };
 
 export default function PortalToasts() {
