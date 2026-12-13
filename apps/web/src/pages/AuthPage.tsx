@@ -334,10 +334,6 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                 clipPath: 'polygon(32% 0%, 100% 0%, 100% 100%, 0% 100%)',
                 objectPosition: promoImage.position,
               }}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).onerror = null;
-                (e.currentTarget as HTMLImageElement).src = 'https://images.pexels.com/photos/30058872/pexels-photo-30058872.jpeg?auto=compress&cs=tinysrgb&w=2200';
-              }}
             />
           </div>
 
@@ -349,10 +345,6 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
               alt=""
               className="absolute inset-0 h-full w-full object-cover"
               style={{ objectPosition: promoImage.position }}
-              onError={(event) => {
-                event.currentTarget.onerror = null;
-                event.currentTarget.src = 'https://images.pexels.com/photos/30058872/pexels-photo-30058872.jpeg?auto=compress&cs=tinysrgb&w=2200';
-              }}
             />
             <div className="absolute inset-0 bg-gradient-to-b from-[#091b46] via-[#091b46]/70 via-[30%] to-[#091b46]/40" />
             <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#040c24] via-[#040c24]/75 to-transparent" />
