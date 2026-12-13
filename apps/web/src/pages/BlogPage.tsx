@@ -1,5 +1,5 @@
 import NewsPage from './NewsPage';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Clock3, Copy, Search, X } from 'lucide-react';
 
 type PageProps = { onNavigate: (path: string) => void };
@@ -46,6 +46,17 @@ function ArticleCard({ article, index, onNavigate }: { article: Article; index: 
 export default function BlogPage({ onNavigate }: PageProps) {
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState<string>('All articles');
+  const categoryTabsRef=useRef<HTMLDivElement>(null);
+  const activeCategoryTabRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    const container=categoryTabsRef.current;
+    const active=activeCategoryTabRef.current;
+    if(!container||!active)return;
+    const containerRect=container.getBoundingClientRect();
+    const activeRect=active.getBoundingClientRect();
+    const target=container.scrollLeft+activeRect.left-containerRect.left-(container.clientWidth-active.offsetWidth)/2;
+    container.scrollTo({left:Math.max(0,target),behavior:'smooth'});
+  },[category]);
   const [copied,setCopied]=useState(false);
   const [remotePosts,setRemotePosts]=useState<Article[]>([]);
   useEffect(()=>{
@@ -127,8 +138,13 @@ export default function BlogPage({ onNavigate }: PageProps) {
             <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search guides, exams, admissions..." className="h-12 w-full rounded-xl border border-slate-200 bg-[#f8f9fc] py-3 pl-12 pr-12 text-sm text-[#111A43] placeholder:text-slate-400 outline-none transition focus:border-[#C62839] focus:bg-white focus:ring-4 focus:ring-[#C62839]/10"/>
             {query&&<button type="button" onClick={()=>setQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-200 hover:text-[#111A43]"><X size={16}/></button>}
           </label>
-          <div role="tablist" aria-label="Filter articles by category" className="mt-4 -mx-1 flex max-w-full gap-2 overflow-x-auto overscroll-x-contain px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {categories.map(c=><button type="button" role="tab" key={c} aria-selected={category===c} aria-pressed={category===c} onClick={()=>setCategory(c)} className={`flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-bold leading-snug transition sm:px-5 sm:text-sm ${category===c?'border-[#111A43] bg-[#111A43] text-white shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-[#111A43] hover:text-[#111A43]'}`}>{c}</button>)}
+          <div className="relative -mx-4 mt-4 min-w-0 px-4 sm:mx-0 sm:px-0">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-5 bg-gradient-to-r from-white to-transparent sm:hidden" />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-7 bg-gradient-to-l from-white to-transparent sm:hidden" />
+            <div ref={categoryTabsRef} role="group" aria-label="Filter articles by category" className="flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-proximity px-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
+              {categories.map(c=><button ref={category===c?activeCategoryTabRef:null} type="button" key={c} aria-pressed={category===c} onClick={()=>setCategory(c)} className={`flex min-h-11 shrink-0 snap-start items-center justify-center whitespace-nowrap rounded-full border px-4 py-2.5 text-xs font-bold leading-snug transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C62839] sm:px-5 sm:text-sm ${category===c?'border-[#111A43] bg-[#111A43] text-white shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-[#111A43] hover:text-[#111A43]'}`}>{c}</button>)}
+            </div>
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400 sm:hidden">Swipe to explore categories</p>
           </div>
         </div>
         <p className="my-6 text-sm text-slate-500" aria-live="polite">Showing {filtered.length} {filtered.length===1?'guide':'guides'}</p>
