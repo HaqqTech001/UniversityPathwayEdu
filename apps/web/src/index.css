@@ -506,4 +506,14 @@ h1, h2, h3, h4, p {
 .upec-processing-note{margin:12px 0 0;color:rgba(255,255,255,.72);font-size:11px;font-weight:500;letter-spacing:.025em}
 @keyframes upec-processing-spin{to{transform:rotate(360deg)}}@keyframes upec-processing-spin-reverse{to{transform:rotate(-360deg)}}@keyframes upec-processing-pulse{0%,100%{transform:scale(.72);opacity:.65}50%{transform:scale(1.28);opacity:1}}@keyframes upec-processing-sweep{0%{transform:translateX(0)}100%{transform:translateX(345%)}}@keyframes upec-processing-fade-in{from{opacity:0}to{opacity:1}}@keyframes upec-processing-rise{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:480px){.upec-processing-overlay{padding:18px}.upec-processing-orbit{width:126px;height:126px;margin-bottom:22px}.upec-processing-orbit__core{inset:42px}}
-@media(prefers-reduced-motion:reduce){.upec-processing-overlay,.upec-processing-panel{animation:none}.upec-processing-orbit__ring,.upec-processing-orbit__core i,.upec-processing-track span{animation-duration:3s}}
+@media(prefers-reduced-motion:reduce){
+  /* Keep the processing indicator alive for users whose OS requests reduced motion:
+     use slower, gentler continuous movement instead of the global one-frame rule. */
+  .upec-processing-overlay,.upec-processing-panel{animation:none!important}
+  .upec-processing-orbit__ring,
+  .upec-processing-orbit__core i,
+  .upec-processing-track span{
+    animation-duration:3s!important;
+    animation-iteration-count:infinite!important;
+  }
+}
