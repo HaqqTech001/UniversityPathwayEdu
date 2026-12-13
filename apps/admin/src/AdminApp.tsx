@@ -101,12 +101,11 @@ export default function AdminApp() {
     // Stay on the standalone admin origin and show its existing login again.
   };
 
+  // Keep the old plain white centered spinner out of the admin experience.
+  // AppInteractionShell displays the branded animated processing overlay while
+  // this authentication check is running.
   if (checking) {
-    return (
-      <main className="min-h-screen grid place-items-center bg-[#F7F8FC] text-[#111A43]">
-        <div className="flex flex-col items-center gap-4" role="status" aria-live="polite"><span className="h-10 w-10 animate-spin rounded-full border-[3px] border-[#111A43]/15 border-t-[#C62839]"/><div className="text-center"><p className="text-sm font-extrabold tracking-wide">UNIVERSITY PATHWAY</p><p className="mt-1 text-xs text-slate-500">Verifying secure staff access…</p></div></div>
-      </main>
-    );
+    return <div className="min-h-screen bg-[#08163B]" aria-hidden="true" />;
   }
 
   if (!profile) {
