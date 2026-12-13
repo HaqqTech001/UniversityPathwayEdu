@@ -233,12 +233,12 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const promo = promoCopy[authMode];
   // Each authentication step has its own photographic treatment.
   const promoImages: Record<AuthMode, { src: string; alt: string; position: string }> = {
-    signin: { src: 'https://images.pexels.com/photos/6281924/pexels-photo-6281924.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Black Muslim student studying with a laptop and notebook', position: 'center top' },
-    register: { src: 'https://images.pexels.com/photos/6549907/pexels-photo-6549907.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'College students holding books in a modern learning setting', position: 'center center' },
-    'forgot-password': { src: 'https://images.pexels.com/photos/6282016/pexels-photo-6282016.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Muslim student taking notes during a lesson', position: 'center center' },
-    'reset-password': { src: 'https://images.pexels.com/photos/6281991/pexels-photo-6281991.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Student in a hijab concentrating on written study', position: 'center center' },
-    'otp-verify': { src: 'https://images.pexels.com/photos/6549907/pexels-photo-6549907.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Female students collaborating in a university setting', position: 'center center' },
-    'email-verify': { src: 'https://images.pexels.com/photos/6281924/pexels-photo-6281924.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Student using a laptop for study outdoors', position: 'center center' },
+    signin: { src: 'https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Black Muslim student studying with a laptop and notebook', position: 'center top' },
+    register: { src: 'https://images.pexels.com/photos/30058872/pexels-photo-30058872.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'College students holding books in a modern learning setting', position: 'center center' },
+    'forgot-password': { src: 'https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=1800', alt: 'Muslim student taking notes during a lesson', position: 'center center' },
+    'reset-password': { src: 'https://images.pexels.com/photos/7092395/pexels-photo-7092395.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Student in a hijab concentrating on written study', position: 'center center' },
+    'otp-verify': { src: 'https://images.pexels.com/photos/30058872/pexels-photo-30058872.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Female students collaborating in a university setting', position: 'center center' },
+    'email-verify': { src: 'https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=2200', alt: 'Student using a laptop for study outdoors', position: 'center center' },
   };
   const promoImage = promoImages[authMode];
   const panelsReversed = authMode === 'register';
