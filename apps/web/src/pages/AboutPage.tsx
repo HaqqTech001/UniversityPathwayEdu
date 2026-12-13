@@ -32,7 +32,7 @@ export default function AboutPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-20 sm:py-28">
         <div className="absolute inset-0 z-0">
           <img
-            src="https://images.pexels.com/photos/28593054/pexels-photo-28593054.jpeg?auto=compress&cs=tinysrgb&w=2200"
+            src="https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=2200"
             alt="African students learning in a classroom"
             className="w-full h-full object-cover object-[75%_center] opacity-35 lg:opacity-45"
           />
@@ -323,7 +323,7 @@ export default function AboutPage({ onNavigate }: PageProps) {
               {
                 title: 'Conducive Atmosphere',
                 desc: 'A calm, dedicated academic space in Ilorin, Kwara State that eliminates outside distractions.',
-                image: 'https://images.pexels.com/photos/28593054/pexels-photo-28593054.jpeg?auto=compress&cs=tinysrgb&w=2200',
+                image: 'https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=2200',
               },
             ].map((facility) => (
               <div key={facility.title} className="bg-white/5 backdrop-blur-md rounded-3xl overflow-hidden border border-white/10 shadow-2xl flex flex-col group hover:border-[#f0bb5b]/50 transition-all">
