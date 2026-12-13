@@ -322,10 +322,18 @@ export default function StudentSupportChat() {
     return () => { active = false; };
   }, [groupedFiles, groupPreviews, fetchPreview]);
 
-  const openAttachment = (id: string, grouped = false) => {
-    const url = grouped ? groupPreviews[id] : previews[id];
+  const openAttachment = async (id: string, grouped = false) => {
+    let url = grouped ? groupPreviews[id] : previews[id];
     if (!url) {
-      setError('This attachment is still loading. Please try again in a moment.');
+      setError('Preparing attachment… select it again in a moment.');
+      url = await fetchPreview(id, grouped) || undefined;
+      if (!url || !mounted.current) {
+        if (mounted.current) setError('This attachment could not be opened. Please try again.');
+        return;
+      }
+      if (grouped) setGroupPreviews(current => ({ ...current, [id]: url! }));
+      else setPreviews(current => ({ ...current, [id]: url! }));
+      setError('Attachment ready. Select it again to open.');
       return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
