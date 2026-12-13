@@ -63,6 +63,23 @@ const financeTabs: FinanceTab[] = ['Overview','Bank Accounts','Fee Catalogue','M
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
   const [refreshKey,setRefreshKey]=useState(0);
+  const [pendingReceiptCount,setPendingReceiptCount]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    const loadPending=async()=>{
+      const token=sessionStorage.getItem('upec_admin_session');if(!token)return;
+      try{
+        const response=await fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/staff/finance/registration-receipts?status=pending',{headers:{Authorization:'Bearer '+token}});
+        const data=await response.json().catch(()=>({}));
+        if(active&&response.ok)setPendingReceiptCount(Number(data.total)||0);
+      }catch{/* Keep the last known count; the review page can be refreshed manually. */}
+    };
+    void loadPending();
+    const timer=window.setInterval(loadPending,30000);
+    const refresh=()=>void loadPending();
+    window.addEventListener('upec-admin-refresh-active-module',refresh);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('upec-admin-refresh-active-module',refresh);};
+  },[refreshKey]);
   useEffect(()=>{const refresh=()=>setRefreshKey(value=>value+1);window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[]);
   const [selectedType, setSelectedType] = useState('All Types');
   const [selectedProgramme, setSelectedProgramme] = useState('All Programmes');
@@ -283,7 +300,7 @@ export default function AdminFinancePage() {
         </section>
       </div>}
       
-      {activeTab==='Overview'&&<section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"><h2 className="text-lg font-bold text-[#111A43]">Finance workspace</h2><p className="mt-1 text-sm text-slate-600">Follow the finance workflow from left to right: configure the university account, set fees, issue invoices, review receipt evidence, verify recorded transfers, then export reports.</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">{financeTabs.filter(tab=>tab!=='Overview').map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} className="min-w-0 rounded-xl border border-slate-200 bg-[#F7F8FC] px-3 py-3 text-left text-xs font-semibold text-[#111A43] transition hover:border-[#C62839] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C62839] sm:px-4 sm:py-4 sm:text-sm">{tab} <span aria-hidden="true" className="float-right text-[#C62839]">→</span></button>)}</div></section>}
+      {activeTab==='Overview'&&<section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"><h2 className="text-lg font-bold text-[#111A43]">Finance workspace</h2><p className="mt-1 text-sm text-slate-600">Follow the finance workflow from left to right: configure the university account, set fees, issue invoices, review receipt evidence, verify recorded transfers, then export reports.</p><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">{financeTabs.filter(tab=>tab!=='Overview').map(tab=><button key={tab} type="button" onClick={()=>setActiveTab(tab)} className="min-w-0 rounded-xl border border-slate-200 bg-[#F7F8FC] px-3 py-3 text-left text-xs font-semibold text-[#111A43] transition hover:border-[#C62839] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C62839] sm:px-4 sm:py-4 sm:text-sm"><span>{tab}</span>{tab==='Receipt Review'&&pendingReceiptCount>0&&<span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-[#C62839] px-1.5 py-0.5 text-[10px] font-extrabold text-white">{pendingReceiptCount}</span>} <span aria-hidden="true" className="float-right text-[#C62839]">→</span></button>)}</div></section>}
       </>}
       {activeTab==='Transactions'&&<>
       <div className="flex justify-end"><button type="button" onClick={exportLedger} disabled={ledgerLoading||Boolean(ledgerError)||filtered.length===0} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">Export loaded filtered payments (CSV)</button></div>
