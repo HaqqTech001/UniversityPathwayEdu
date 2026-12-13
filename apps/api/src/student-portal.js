@@ -291,14 +291,15 @@ router.get('/learning/resources/:id/open',wrap(async(req,res)=>{
  return res.json({url:data.resource_url});
 }));
 router.get('/notifications',wrap(async(req,res)=>{
- const [notices,applications,reads,exams,eligible]=await Promise.all([
+ const [notices,applications,reads,exams,eligible,registrationReceipts]=await Promise.all([
   db.from('upec_notices').select('id,title,body,published_at').eq('status','published').order('published_at',{ascending:false}).limit(40),
   db.from('local_student_applications').select('id,reference_number').eq('account_id',req.actor.sub).limit(50),
   db.from('upec_notification_reads').select('notification_key').eq('account_id',req.actor.sub).limit(500),
   db.from('upec_assessments').select('id,title,opens_at,closes_at,restricted').eq('status','published').not('opens_at','is',null).order('opens_at',{ascending:true}).limit(100),
-  db.from('upec_assessment_eligibility').select('assessment_id').eq('student_account_id',req.actor.sub).limit(100)
+  db.from('upec_assessment_eligibility').select('assessment_id').eq('student_account_id',req.actor.sub).limit(100),
+  db.from('upec_registration_payment_evidence').select('id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(50)
  ]);
- for(const x of [notices,applications,reads])if(x.error)throw x.error;
+ for(const x of [notices,applications,reads,registrationReceipts])if(x.error)throw x.error;
  // Optional academic tables are deployed separately from notifications.
  const noExamTables=Boolean(exams.error||eligible.error);
  if(noExamTables)console.warn('Exam reminders unavailable until academic migrations are deployed');
@@ -332,6 +333,7 @@ router.get('/notifications',wrap(async(req,res)=>{
   ...dueEvents,
   ...feeEvents,
   ...(notices.data||[]).map(n=>({key:'notice:'+n.id,title:n.title,body:n.body,createdAt:n.published_at,type:'notice'})),
+  ...(registrationReceipts.data||[]).map(r=>({key:'registration-receipt:'+r.id,title:r.review_status==='approved'?'Your registration payment was approved':r.review_status==='rejected'?'Your registration receipt was not accepted':'Registration receipt received',body:r.review_status==='approved'?'Your payment of ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+' has been approved. Bank reference: '+r.bank_reference+'. View your payment history for the receipt.':r.review_status==='rejected'?'Your receipt for ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+' was not accepted. Reason: '+(r.rejection_reason||'Please contact Accounts for help.')+'. You can submit a new receipt.':'We have received your registration payment receipt for ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+'. Reference: '+r.bank_reference+'. We will let you know when it has been checked.',createdAt:r.reviewed_at||r.created_at,type:'fees'})), 
   ...(reviews.data||[]).map(v=>({key:'review:'+v.id,title:'Application status: '+v.new_status.replaceAll('_',' '),body:'Reference '+appById.get(v.application_id)?.reference_number+' has an update. View your application for details.',createdAt:v.created_at,type:'application'})),
   ...(noExamTables?[]:(exams.data||[])).filter(e=>(!e.restricted||assigned.has(e.id))&&Date.parse(e.opens_at)>=now&&Date.parse(e.opens_at)<=now+48*3600000).map(e=>({key:'exam:'+e.id+':'+Date.parse(e.opens_at),title:'Upcoming assessment: '+e.title,body:'Scheduled to open '+new Date(e.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Check your CBT page for availability.',createdAt:e.opens_at,type:'examination'}))
  ];
@@ -340,7 +342,7 @@ router.get('/notifications',wrap(async(req,res)=>{
 }));
 router.post('/notifications/read',wrap(async(req,res)=>{
  const key=req.body?.key;
- if(typeof key!=='string'||key.length>140||! /^(cbt:[0-9a-f-]{36}:(schedule|performance):([0-9a-zA-Z:.-]+)|notice:[0-9a-f-]{36}|review:[0-9a-f-]{36}|exam:[0-9a-f-]{36}:[0-9]{12,14}|fee:[0-9a-f-]{36}|payment:[0-9a-f-]{36}:(0|3|7|-3))$/i.test(key))return res.status(400).json({error:'Invalid notification.'});
+ if(typeof key!=='string'||key.length>140||! /^(cbt:[0-9a-f-]{36}:(schedule|performance):([0-9a-zA-Z:.-]+)|notice:[0-9a-f-]{36}|review:[0-9a-f-]{36}|exam:[0-9a-f-]{36}:[0-9]{12,14}|fee:[0-9a-f-]{36}|payment:[0-9a-f-]{36}:(0|3|7|-3)|registration-receipt:[0-9a-f-]{36})$/i.test(key))return res.status(400).json({error:'Invalid notification.'});
  // Authorize against the same private feed; never allow arbitrary read markers.
  const [type,id]=key.split(':');
  if(type==='cbt'){
@@ -356,6 +358,9 @@ router.post('/notifications/read',wrap(async(req,res)=>{
   if(!review.data)return res.status(404).json({error:'Notification unavailable.'});
   const app=await db.from('local_student_applications').select('id').eq('id',review.data.application_id).eq('account_id',req.actor.sub).maybeSingle();
   if(app.error)throw app.error;if(!app.data)return res.status(404).json({error:'Notification unavailable.'});
+ }else if(type==='registration-receipt'){
+  const receipt=await db.from('upec_registration_payment_evidence').select('id').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+  if(receipt.error)throw receipt.error;if(!receipt.data)return res.status(404).json({error:'Notification unavailable.'});
  }else if(type==='payment'){
   const invoice=await db.from('upec_student_monthly_fees').select('id,due_on,status,amount_due_ngn,amount_paid_ngn').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
   if(invoice.error)throw invoice.error;
