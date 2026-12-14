@@ -896,10 +896,17 @@ router.post('/support/messages',wrap(async(req,res)=>{
  res.status(201).json({message:(await supportFiles([message]))[0]});
 }));
 router.get('/exam-registrations',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_exam_registrations').select('id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,verified_at').eq('student_account_id',req.actor.sub).order('exam_year',{ascending:false}).limit(50);
+ const {data,error}=await db.from('upec_exam_registrations').select('id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,verified_at,evidence_storage_path,verification_source,verification_note').eq('student_account_id',req.actor.sub).order('exam_year',{ascending:false}).limit(50);
  if(error)throw error;res.json({registrations:data||[]});
 }));
 
+router.get('/exam-registrations/:id/evidence/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid registration ID.'});
+ const {data,error}=await db.from('upec_exam_registrations').select('evidence_storage_path,evidence_mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!data?.evidence_storage_path)return res.status(404).json({error:'Official evidence is not available.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-exam-registration-evidence').createSignedUrl(data.evidence_storage_path,60);
+ if(previewError)throw previewError;res.json({url:preview.signedUrl,mimeType:data.evidence_mime_type,expiresInSeconds:60});
+}));
 router.get('/finance/registration-receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_registration_payment_evidence').select('id,invoice_id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({receipts:data||[]});
