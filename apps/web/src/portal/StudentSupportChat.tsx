@@ -93,14 +93,8 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
         playsInline
         muted={muted}
         preload="auto"
-        onLoadedMetadata={event => {
-          const video = event.currentTarget;
-          // Seek near the beginning so the browser decodes a representative frame.
-          // Seeking to the final frame can leave the preview black on streamed MP4s.
-          if (video.duration > 0.25) {
-            try { video.currentTime = 0.15; } catch { /* loadeddata will still reveal the first frame */ }
-          }
-        }}
+        // Do not seek during initial load: signed MP4 streams can stall while
+        // the browser negotiates a byte-range request. Let the first frame decode naturally.
         onLoadedData={() => setPreviewReady(true)}
         onCanPlay={() => setPreviewReady(true)}
         onError={() => setPreviewReady(false)}
@@ -319,7 +313,12 @@ export default function StudentSupportChat() {
           });
         }
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      // React StrictMode can run setup → cleanup → setup in development.
+      // Release this effect's in-flight IDs so the second setup can fetch them.
+      pending.forEach(message => previewRequests.current.delete(message.id));
+    };
   }, [mediaMessages, previews, fetchPreview]);
 
   useEffect(() => {
@@ -340,7 +339,11 @@ export default function StudentSupportChat() {
           });
         }
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      // Release IDs on cleanup for StrictMode remounts and changed message windows.
+      pending.forEach(file => previewRequests.current.delete(file.id));
+    };
   }, [groupedFiles, groupPreviews, fetchPreview]);
 
   const openAttachment = async (id: string, grouped = false) => {
