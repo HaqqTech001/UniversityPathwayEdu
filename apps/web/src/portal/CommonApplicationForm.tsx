@@ -15,7 +15,7 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const programmeName=programmes.find(p=>p.code===programme)?.name||programme;
  const programmeIdentity=(programme+' '+programmeName).toUpperCase();
  const applicationCategory=programmeIdentity.includes('JAMB')||programmeIdentity.includes('UTME')?'UTME':programmeIdentity.includes('JSSCE')?'JSSCE':programmeIdentity.includes('WAEC')||programmeIdentity.includes('NECO')||programmeIdentity.includes('NABTEB')||programmeIdentity.includes('SSCE')||programmeIdentity.includes('OLEVEL')?'SSCE':programmeIdentity.includes('PRIVATE')||programmeIdentity.includes('TUTOR')?'PRIVATE_TUTOR':'OTHER';
- const canDeferSubjects=['IJMB','WAEC'].includes(programme.toUpperCase());
+ const canDeferSubjects=['IJMB','WAEC','OLEVEL','JAMB','UTME'].includes(programme.toUpperCase());
  const [availableSubjects,setAvailableSubjects]=useState<{code:string;name:string}[]>([]);
  const [combinations,setCombinations]=useState<{id:string;name:string;subject_codes:string[]}[]>([]);
  const [guardianName,setGuardianName]=useState(''),[guardianPhone,setGuardianPhone]=useState('');
