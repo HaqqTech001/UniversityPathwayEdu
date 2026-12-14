@@ -170,13 +170,12 @@ export default function ApplicationsTabView({
           ) : (
             <CommonApplicationForm />
           )}
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <StudentApplicationRegister />
-          </div>
           </div>
           </section>
         </div>
       )}
+
+      <StudentApplicationRegister onStartApplication={() => setShowRegisterNew(true)} />
 
       {/* Main Grid: Left (Current application & details), Right (Deadlines, Actions & Updates) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
