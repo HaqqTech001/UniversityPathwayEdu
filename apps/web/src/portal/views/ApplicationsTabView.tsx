@@ -255,14 +255,14 @@ export default function ApplicationsTabView({
           )}
 
           {/* Current Application Hero Card */}
-          {!application ? (
+          {!application ? null : (
             <div className="bg-white rounded-2xl border border-[#dce5f0] p-8 text-center shadow-xs">
               <div className="w-14 h-14 rounded-2xl bg-[#edf3ff] text-[#2456a0] flex items-center justify-center mx-auto mb-4">
                 <GraduationCap size={28} />
               </div>
               <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
               <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">
-                You have not submitted a programme application yet. Click below to begin your admission application for IJMB, JUPEB, Cambridge A-Level, or UTME Coaching.
+                You have not submitted a programme application yet. Start an application for IJMB, O’Level, JAMB or Extramural Lessons from the applications list above.
               </p>
               <button
                 type="button"
