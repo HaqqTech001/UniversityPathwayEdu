@@ -596,8 +596,38 @@ router.patch('/services/catalogue/:code',permit('applications.review'),wrap(asyn
  if(error)throw error;res.json({service:data});
 }));
 router.get('/services/requests',permit('applications.read'),wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_service_requests').select('id,student_account_id,service_code,delivery_mode,requested_subject,preferred_schedule,status,staff_notes,scheduled_at,scheduled_end_at,session_location,created_at').order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await db.from('upec_service_requests').select('id,student_account_id,service_code,delivery_mode,requested_subject,preferred_schedule,status,staff_notes,scheduled_at,scheduled_end_at,session_location,fee_amount_ngn,payment_status,payment_reference,payment_evidence_path,payment_evidence_mime_type,payment_verified_at,created_at').order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({requests:data||[]});
+}));
+router.patch('/services/requests/:id/quote',permit('finance.manage'),wrap(async(req,res)=>{
+ const id=req.params.id,{amountNgn,note=''}=req.body||{};
+ if(!/^[0-9a-f-]{36}$/i.test(id)||typeof amountNgn!=='number'||!Number.isFinite(amountNgn)||amountNgn<=0||!Number.isInteger(amountNgn*100)||typeof note!=='string'||note.length>1000)return res.status(400).json({error:'Enter a valid positive fee quotation and optional note.'});
+ const {data:request,error:lookupError}=await db.from('upec_service_requests').select('id,payment_status,status,service_code,delivery_mode').eq('id',id).maybeSingle();
+ if(lookupError)throw lookupError;if(!request)return res.status(404).json({error:'Service request not found.'});
+ if(['verified','evidence_submitted'].includes(request.payment_status))return res.status(409).json({error:'A payment already submitted or verified cannot be re-quoted.'});
+ const {data,error}=await db.from('upec_service_requests').update({fee_amount_ngn:amountNgn,payment_status:'awaiting_payment',staff_notes:note.trim()||null,updated_at:new Date().toISOString()}).eq('id',id).select('id,fee_amount_ngn,payment_status').single();
+ if(error)throw error;
+ const audit=await db.from('upec_service_request_payment_audit').insert({service_request_id:id,actor_id:req.actor.sub,action:'quoted',amount_ngn:amountNgn,note:note.trim()||null});
+ if(audit.error)throw audit.error;res.json({request:data});
+}));
+router.get('/services/requests/:id/payment/preview',permit('finance.manage'),wrap(async(req,res)=>{
+ if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid request ID.'});
+ const {data,error}=await db.from('upec_service_requests').select('payment_evidence_path,payment_evidence_mime_type').eq('id',req.params.id).maybeSingle();
+ if(error)throw error;if(!data?.payment_evidence_path)return res.status(404).json({error:'Payment evidence not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-service-payment').createSignedUrl(data.payment_evidence_path,60);
+ if(previewError)throw previewError;res.json({url:preview.signedUrl,mimeType:data.payment_evidence_mime_type,expiresInSeconds:60});
+}));
+router.patch('/services/requests/:id/payment/review',permit('finance.manage'),wrap(async(req,res)=>{
+ const id=req.params.id,{status,reference,note=''}=req.body||{};
+ if(!/^[0-9a-f-]{36}$/i.test(id)||!['verified','rejected'].includes(status)||typeof reference!=='string'||reference.trim().length>120||typeof note!=='string'||note.length>1000||(status==='verified'&&reference.trim().length<3)||(status==='rejected'&&note.trim().length<5))return res.status(400).json({error:'Provide a bank reference for verification or a clear rejection reason.'});
+ const {data:request,error:lookupError}=await db.from('upec_service_requests').select('id,payment_status,payment_evidence_path,fee_amount_ngn').eq('id',id).maybeSingle();
+ if(lookupError)throw lookupError;if(!request)return res.status(404).json({error:'Service request not found.'});
+ if(request.payment_status!=='evidence_submitted'||!request.payment_evidence_path||!Number(request.fee_amount_ngn))return res.status(409).json({error:'Only a quoted request with submitted evidence can be reviewed.'});
+ const patch=status==='verified'?{payment_status:'verified',payment_reference:reference.trim(),payment_verified_by:req.actor.sub,payment_verified_at:new Date().toISOString()}:{payment_status:'rejected',payment_reference:null,payment_verified_by:null,payment_verified_at:null};
+ const {data,error}=await db.from('upec_service_requests').update({...patch,updated_at:new Date().toISOString()}).eq('id',id).eq('payment_status','evidence_submitted').select('id,payment_status,payment_reference,payment_verified_at').maybeSingle();
+ if(error)throw error;if(!data)return res.status(409).json({error:'Payment status changed; refresh before reviewing.'});
+ const audit=await db.from('upec_service_request_payment_audit').insert({service_request_id:id,actor_id:req.actor.sub,action:status==='verified'?'verified':'rejected',amount_ngn:request.fee_amount_ngn,note:note.trim()||null});
+ if(audit.error)throw audit.error;res.json({request:data});
 }));
 router.patch('/services/requests/:id',permit('applications.review'),wrap(async(req,res)=>{
  const {status,notes}=req.body||{};
@@ -620,6 +650,8 @@ router.patch('/services/requests/:id/schedule',permit('applications.review'),wra
  const {startAt,endAt,location,staffAccountId}=req.body||{};
  const start=new Date(startAt),end=new Date(endAt);
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id)||!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start.getTime()<=Date.now()||start.getTime()>=end.getTime()||typeof location!=='string'||location.trim().length<3||location.length>500||(staffAccountId!==null&&staffAccountId!==undefined&&!/^[0-9a-f-]{36}$/i.test(staffAccountId)))return res.status(400).json({error:'Valid appointment start, end and meeting details required.'});
+ const {data:existing,error:existingError}=await db.from('upec_service_requests').select('id,payment_status').eq('id',req.params.id).maybeSingle();
+ if(existingError)throw existingError;if(!existing||existing.payment_status!=='verified')return res.status(409).json({error:'Finance must verify the service payment before a session can be confirmed.'});
  const {data,error}=await db.from('upec_service_requests').update({scheduled_at:start.toISOString(),scheduled_end_at:end.toISOString(),session_location:location.trim(),assigned_staff_id:staffAccountId||null,status:'confirmed',updated_at:new Date().toISOString()}).eq('id',req.params.id).in('status',['pending','reviewing','confirmed']).select('id,status,scheduled_at,scheduled_end_at,session_location').maybeSingle();
  if(error)throw error;if(!data)return res.status(409).json({error:'Request unavailable for scheduling.'});res.json({request:data});
 }));
