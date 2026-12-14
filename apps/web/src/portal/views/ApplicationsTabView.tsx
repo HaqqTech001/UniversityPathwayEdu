@@ -58,9 +58,15 @@ export default function ApplicationsTabView({
   const [photoStatus, setPhotoStatus] = useState<'idle'|'checking'|'ready'|'missing'|'error'>('idle');
   const [photoCheckVersion, setPhotoCheckVersion] = useState(0);
   const application = currentUser.application;
-  const draftKey = `upec_application_in_progress:${currentUser.id}`;
+  const draftKey = `upec_application_progress:${currentUser.id}`;
   const startNewApplication = () => {
-    try { window.localStorage.setItem(draftKey, '1'); } catch { /* dashboard status remains session-scoped if storage is unavailable */ }
+    const draftId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2);
+    try {
+      const existing = JSON.parse(window.localStorage.getItem(draftKey) || '[]') as Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>;
+      existing.push({id:draftId,status:'not_completed',startedAt:new Date().toISOString()});
+      window.localStorage.setItem(draftKey, JSON.stringify(existing));
+      window.sessionStorage.setItem('upec_active_application_draft', draftId);
+    } catch { /* Continue with the wizard if browser storage is unavailable. */ }
     window.dispatchEvent(new Event('upec:application-progress-changed'));
     setShowRegisterNew(true);
   };
