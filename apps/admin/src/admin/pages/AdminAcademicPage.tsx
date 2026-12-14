@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExamRegistrationManager from '../components/ExamRegistrationManager';
 import {
   ArrowLeft,
   BookOpen,
@@ -26,7 +27,7 @@ import {
   X,
 } from 'lucide-react';
 
-type Area = 'Programmes' | 'Subjects' | 'Classes' | 'Timetable' | 'Attendance' | 'Assignments';
+type Area = 'Programmes' | 'Subjects' | 'Classes' | 'Timetable' | 'Attendance' | 'Assignments' | 'Exam Registrations';
 type AcademicRecord = {
   id: string;
   title: string;
@@ -45,6 +46,7 @@ const sections = [
   { name: 'Timetable' as const, icon: CalendarDays, description: 'Cohort schedules, weekly periods, and lecture matrices' },
   { name: 'Attendance' as const, icon: ClipboardCheck, description: 'Class attendance tracking and session logs' },
   { name: 'Assignments' as const, icon: FileText, description: 'Coursework tasks, submission deadlines, and evaluation' },
+  { name: 'Exam Registrations' as const, icon: FileCheck, description: 'Official JAMB, WAEC and IJMB registration records and evidence verification' },
 ];
 
 const fieldMap: Record<string, { key: string; label: string; type: string; optional?: boolean }[]> = {
@@ -871,7 +873,8 @@ export default function AdminAcademicPage() {
       {/* =========================================================================
           TAB CONTENT: STANDARD CRUD (Programmes, Subjects, Assignments)
           ========================================================================= */}
-      {currentArea && currentArea !== 'Timetable' && currentArea !== 'Attendance' && (
+      {currentArea === 'Exam Registrations' && <ExamRegistrationManager />}
+      {currentArea && currentArea !== 'Timetable' && currentArea !== 'Attendance' && currentArea !== 'Exam Registrations' && (
         <div className="space-y-4">
           {/* Student-module search and responsive filters */}
           <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
