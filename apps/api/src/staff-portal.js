@@ -631,7 +631,7 @@ router.patch('/services/requests/:id/payment/review',permit('finance.manage'),wr
 }));
 router.patch('/services/requests/:id',permit('applications.review'),wrap(async(req,res)=>{
  const {status,notes}=req.body||{};
- if(!['reviewing','confirmed','completed','declined'].includes(status)||typeof notes!=='string'||notes.length>1000)return res.status(400).json({error:'Invalid service review.'});
+ if(!['reviewing','declined'].includes(status)||typeof notes!=='string'||notes.length>1000)return res.status(400).json({error:'Use the scheduling action to confirm a paid request; only reviewing or declining is available here.'});
  const {data,error}=await db.from('upec_service_requests').update({status,staff_notes:notes.trim(),updated_at:new Date().toISOString()}).eq('id',req.params.id).select('id,status,staff_notes').maybeSingle();
  if(error)throw error;if(!data)return res.status(404).json({error:'Request not found.'});res.json({request:data});
 }));
@@ -781,11 +781,10 @@ router.get('/finance/monthly-receipts',permit('finance.manage'),wrap(async(req,r
  const limit=Math.min(200,Math.max(1,Number.parseInt(String(req.query.limit||'100'),10)||100));
  const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
  let query=db.from('upec_monthly_payment_evidence').select('id,student_account_id,monthly_fee_id,review_status,created_at,mime_type,file_size_bytes',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:false});
- if(status!=='all')query=query.eq('review_status',status==='approved'?'verified':status);
+ if(status!=='all')query=query.eq('review_status',status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- const receipts=(data||[]).map(row=>({...row,review_status:row.review_status==='verified'?'approved':row.review_status}));
- res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
+ res.json({receipts:data||[],total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/monthly-receipts/:id/preview',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
@@ -811,10 +810,11 @@ router.get('/finance/application-receipts',permit('finance.manage'),wrap(async(r
  const limit=Math.min(200,Math.max(1,Number.parseInt(String(req.query.limit||'100'),10)||100));
  const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
  let query=db.from('upec_application_payment_evidence').select('id,student_account_id,application_id,review_status,created_at,mime_type,file_size_bytes',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:false});
- if(status!=='all')query=query.eq('review_status',status);
+ if(status!=='all')query=query.eq('review_status',status==='approved'?'verified':status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- res.json({receipts:data||[],total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
+ const receipts=(data||[]).map(row=>({...row,review_status:row.review_status==='verified'?'approved':row.review_status}));
+ res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/application-receipts/:id/details',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
