@@ -901,51 +901,7 @@ router.post('/exam-registrations/:id/evidence/upload-url',permit('applications.r
 }));
 router.post('/exam-registrations/:id/evidence/confirm',permit('applications.review'),wrap(async(req,res)=>{
  const id=req.params.id,{path,mimeType,verificationSource,verificationNote}=req.body||{},parts=typeof path==='string'?path.split('/'):[],ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
- if(!/^[0-9a-f-]{36}$/i.test(id)||parts.length!==2||parts[0]!==id||!new RegExp('^[0-9a-f-]{36}\\\\.'+ext+'
- if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
- const {data:existing,error:lookupError}=await db.from('upec_exam_registrations').select('id,evidence_storage_path,verification_source,verification_note').eq('id',req.params.id).maybeSingle();
- if(lookupError)throw lookupError;if(!existing)return res.status(404).json({error:'Registration not found.'});
- if(!existing.evidence_storage_path||!existing.verification_source||!existing.verification_note)return res.status(409).json({error:'Attach evidence and record the official verification source before verification.'});
- const {data,error}=await db.from('upec_exam_registrations').update({status:'verified',verified_by:req.actor.sub,verified_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',req.params.id).eq('status','pending_verification').select('id,status').maybeSingle();
- if(error)throw error;if(!data)return res.status(404).json({error:'Pending record not found.'});res.json({registration:data});
-}));
-
-router.get('/finance/registration-receipts',permit('finance.manage'),wrap(async(req,res)=>{
- const status=String(req.query.status||'pending');if(!['pending','approved','rejected','all'].includes(status))return res.status(400).json({error:'Invalid receipt status.'});
- let query=db.from('upec_registration_payment_evidence').select('id,student_account_id,invoice_id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at,reviewed_by,mime_type,file_size_bytes',{count:'exact'}).order('created_at',{ascending:false});
- if(status!=='all')query=query.eq('review_status',status);
- const {data,error,count}=await query.limit(200);if(error)throw error;
- const studentIds=[...new Set((data||[]).map(x=>x.student_account_id))],invoiceIds=[...new Set((data||[]).map(x=>x.invoice_id))];
- const [students,invoices]=await Promise.all([
-  studentIds.length?db.from('local_accounts').select('id,full_name,email,student_id').in('id',studentIds):{data:[],error:null},
-  invoiceIds.length?db.from('upec_registration_invoices').select('id,programme_code,academic_session,fee_amount_ngn,amount_paid_ngn').in('id',invoiceIds):{data:[],error:null}
- ]);
- if(students.error)throw students.error;if(invoices.error)throw invoices.error;
- const sm=new Map((students.data||[]).map(x=>[x.id,x])),im=new Map((invoices.data||[]).map(x=>[x.id,x]));
- res.json({receipts:(data||[]).map(x=>({...x,student:sm.get(x.student_account_id)||null,invoice:im.get(x.invoice_id)||null})),total:count||0});
-}));
-router.get('/finance/registration-receipts/:id/preview',permit('finance.manage'),wrap(async(req,res)=>{
- if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
- const {data,error}=await db.from('upec_registration_payment_evidence').select('storage_path').eq('id',req.params.id).maybeSingle();
- if(error)throw error;if(!data)return res.status(404).json({error:'Receipt not found.'});
- const {data:preview,error:previewError}=await db.storage.from('upec-application-payment').createSignedUrl(data.storage_path,60);
- if(previewError)throw previewError;res.json({previewUrl:preview.signedUrl,expiresInSeconds:60});
-}));
-router.patch('/finance/registration-receipts/:id/review',permit('finance.manage'),wrap(async(req,res)=>{
- if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
- const status=req.body?.status,reason=String(req.body?.reason||'');
- if(!['approved','rejected'].includes(status))return res.status(400).json({error:'Choose approve or reject.'});
- if(status==='rejected'&&reason.trim().length<5)return res.status(400).json({error:'A rejection reason of at least five characters is required.'});
- const {data,error}=await db.rpc('upec_review_registration_transfer',{p_evidence_id:req.params.id,p_status:status,p_staff_id:req.actor.sub,p_rejection_reason:status==='rejected'?reason.trim():null});
- if(error?.code==='P0002')return res.status(404).json({error:'Receipt not found.'});
- if(error?.code==='23505')return res.status(409).json({error:'Receipt has already been reviewed.'});
- if(error?.code==='42501')return res.status(403).json({error:'Finance permission required.'});
- if(error?.message?.includes('already reviewed'))return res.status(409).json({error:error.message});
- if(error)throw error;res.json({receipt:data});
-}));
-
-export default router;
-,'i').test(parts[1])||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||typeof verificationSource!=='string'||verificationSource.trim().length<3||verificationSource.length>240||typeof verificationNote!=='string'||verificationNote.trim().length<5||verificationNote.length>1000)return res.status(400).json({error:'Attach official evidence and record the verification source and notes.'});
+ if(!/^[0-9a-f-]{36}$/i.test(id)||parts.length!==2||parts[0]!==id||!/^[0-9a-f-]{36}$/i.test(parts[1].replace(/\\.(pdf|png|jpg)$/i,''))||!parts[1].endsWith('.'+ext)||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||typeof verificationSource!=='string'||verificationSource.trim().length<3||verificationSource.length>240||typeof verificationNote!=='string'||verificationNote.trim().length<5||verificationNote.length>1000)return res.status(400).json({error:'Attach official evidence and record the verification source and notes.'});
  const {data:files,error:storageError}=await db.storage.from('upec-exam-registration-evidence').list(id,{search:parts[1],limit:10});
  if(storageError)throw storageError;const file=(files||[]).find(x=>x.name===parts[1]),size=Number(file?.metadata?.size);
  if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Evidence upload is incomplete or exceeds 5 MB.'});
