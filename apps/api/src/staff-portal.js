@@ -595,6 +595,14 @@ router.patch('/services/catalogue/:code',permit('applications.review'),wrap(asyn
  const {data,error}=await db.from('upec_service_catalogue').update({name:name.trim(),description:description.trim(),active,allow_online:allowOnline,allow_physical:allowPhysical,updated_at:new Date().toISOString()}).eq('code',code).select('code,name,description,active,allow_online,allow_physical').single();
  if(error)throw error;res.json({service:data});
 }));
+router.get('/finance/service-requests',permit('finance.manage'),wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_service_requests').select('id,student_account_id,service_code,delivery_mode,requested_subject,status,fee_amount_ngn,payment_status,payment_reference,payment_evidence_path,payment_evidence_mime_type,payment_verified_at,created_at').order('created_at',{ascending:false}).limit(200);
+ if(error)throw error;
+ const ids=[...new Set((data||[]).map(x=>x.student_account_id))];
+ const {data:accounts,error:accountError}=ids.length?await db.from('local_accounts').select('id,full_name,email').in('id',ids):{data:[],error:null};
+ if(accountError)throw accountError;const byId=new Map((accounts||[]).map(x=>[x.id,x]));
+ res.json({requests:(data||[]).map(x=>({...x,student:byId.get(x.student_account_id)||null}))});
+}));
 router.get('/services/requests',permit('applications.read'),wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_service_requests').select('id,student_account_id,service_code,delivery_mode,requested_subject,preferred_schedule,status,staff_notes,scheduled_at,scheduled_end_at,session_location,fee_amount_ngn,payment_status,payment_reference,payment_evidence_path,payment_evidence_mime_type,payment_verified_at,created_at').order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({requests:data||[]});
@@ -838,8 +846,8 @@ router.patch('/finance/application-receipts/:id/review',permit('finance.manage')
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid receipt ID.'});
  if(!['approved','verified','rejected'].includes(requestedStatus))return res.status(400).json({error:'Review status must be approved or rejected.'});
  // The database contract uses "verified"; "approved" remains the finance UI/API label.
- const reviewStatus=requestedStatus==='approved'?'verified':requestedStatus;
- const {data,error}=await db.from('upec_application_payment_evidence').update({review_status:reviewStatus}).eq('id',id).eq('review_status','pending').select('id,review_status').maybeSingle();
+ const reviewStatus=requestedStatus==='verified'?'approved':requestedStatus;
+ const {data,error}=await db.from('upec_application_payment_evidence').update({review_status:reviewStatus,reviewed_by:req.actor.sub,reviewed_at:new Date().toISOString(),rejection_reason:reviewStatus==='rejected'?String(req.body?.reason||'Payment evidence was not accepted.').trim().slice(0,1000):null}).eq('id',id).eq('review_status','pending').select('id,review_status').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'Receipt not found or already reviewed.'});
  res.json({receipt:{...data,review_status:data.review_status==='verified'?'approved':data.review_status}});
@@ -887,7 +895,7 @@ router.get('/exam-registrations/:id/audit',permit('applications.read'),wrap(asyn
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
  const {data:registration,error:lookupError}=await db.from('upec_exam_registrations').select('id').eq('id',req.params.id).maybeSingle();
  if(lookupError)throw lookupError;if(!registration)return res.status(404).json({error:'Examination registration not found.'});
- const {data,error}=await db.from('upec_exam_registration_audit').select('id,actor_id,action,created_at').eq('registration_id',req.params.id).order('created_at',{ascending:false}).limit(50);
+ const {data,error}=await db.from('upec_exam_registration_audit').select('id,actor_id,action,verification_source,verification_note,created_at').eq('registration_id',req.params.id).order('created_at',{ascending:false}).limit(50);
  if(error)throw error;res.json({events:data||[]});
 }));
 router.post('/exam-registrations/:id/evidence/upload-url',permit('applications.review'),wrap(async(req,res)=>{
@@ -917,6 +925,9 @@ router.get('/exam-registrations/:id/evidence/preview',permit('applications.read'
 }));
 router.patch('/exam-registrations/:id/verify',permit('applications.review'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
+ const {data:record,error:lookupError}=await db.from('upec_exam_registrations').select('evidence_storage_path,verification_source,verification_note').eq('id',req.params.id).maybeSingle();
+ if(lookupError)throw lookupError;if(!record)return res.status(404).json({error:'Registration not found.'});
+ if(!record.evidence_storage_path||!record.verification_source||!record.verification_note)return res.status(409).json({error:'Attach official evidence and record the verification source before verification.'});
  const {data,error}=await db.from('upec_exam_registrations').update({status:'verified',verified_by:req.actor.sub,verified_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',req.params.id).eq('status','pending_verification').select('id,status').maybeSingle();
  if(error)throw error;if(!data)return res.status(404).json({error:'Pending record not found.'});res.json({registration:data});
 }));
