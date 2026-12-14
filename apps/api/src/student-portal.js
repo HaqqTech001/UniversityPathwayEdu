@@ -514,7 +514,7 @@ router.get('/admissions/jamb/catalogue',wrap(async(req,res)=>{
  res.json({year,institution,programme,combinations:rows});
 }));
 router.get('/admissions/programmes',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_academic_programmes').select('code,name,description').eq('active',true).order('name').limit(100);
+ const {data,error}=await db.from('upec_academic_programmes').select('code,name,description').eq('active',true).in('code',['IJMB','OLEVEL','JAMB']).order('name').limit(10);
  if(error)throw error;res.json({programmes:data||[]});
 }));
 router.get('/admissions/subjects',wrap(async(req,res)=>{
