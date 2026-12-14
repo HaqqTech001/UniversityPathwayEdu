@@ -876,7 +876,7 @@ router.get('/exam-registrations/student-search',permit('applications.review'),wr
  if(error)throw error;res.json({applications:data||[]});
 }));
 router.get('/exam-registrations',permit('applications.read'),wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_exam_registrations').select('id,student_account_id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,created_at').order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await db.from('upec_exam_registrations').select('id,student_account_id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,created_at,evidence_storage_path,evidence_mime_type,verification_source,verification_note').order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({registrations:data||[]});
 }));
 router.post('/exam-registrations',permit('applications.review'),wrap(async(req,res)=>{
@@ -916,7 +916,7 @@ router.post('/exam-registrations/:id/evidence/confirm',permit('applications.revi
  const {data,error}=await db.from('upec_exam_registrations').update({evidence_storage_path:path,evidence_mime_type:mimeType,evidence_size_bytes:size,verification_source:verificationSource.trim(),verification_note:verificationNote.trim(),updated_at:new Date().toISOString()}).eq('id',id).eq('status','pending_verification').select('id,status,evidence_storage_path,verification_source').maybeSingle();
  if(error)throw error;if(!data)return res.status(409).json({error:'Registration is already verified or unavailable.'});res.json({registration:data});
 }));
-router.get('/exam-registrations/:id/evidence/preview',permit('applications.read'),wrap(async(req,res)=>{
+router.get('/exam-registrations/:id/evidence/preview',permit('applications.review'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
  const {data,error}=await db.from('upec_exam_registrations').select('evidence_storage_path,evidence_mime_type').eq('id',req.params.id).maybeSingle();
  if(error)throw error;if(!data?.evidence_storage_path)return res.status(404).json({error:'Evidence not found.'});
@@ -925,6 +925,9 @@ router.get('/exam-registrations/:id/evidence/preview',permit('applications.read'
 }));
 router.patch('/exam-registrations/:id/verify',permit('applications.review'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
+ const {data:record,error:lookupError}=await db.from('upec_exam_registrations').select('evidence_storage_path,verification_source,verification_note').eq('id',req.params.id).maybeSingle();
+ if(lookupError)throw lookupError;if(!record)return res.status(404).json({error:'Registration not found.'});
+ if(!record.evidence_storage_path||!record.verification_source||!record.verification_note)return res.status(409).json({error:'Attach official evidence and record the verification source before verification.'});
  const {data:record,error:lookupError}=await db.from('upec_exam_registrations').select('evidence_storage_path,verification_source,verification_note').eq('id',req.params.id).maybeSingle();
  if(lookupError)throw lookupError;if(!record)return res.status(404).json({error:'Registration not found.'});
  if(!record.evidence_storage_path||!record.verification_source||!record.verification_note)return res.status(409).json({error:'Attach official evidence and record the verification source before verification.'});
