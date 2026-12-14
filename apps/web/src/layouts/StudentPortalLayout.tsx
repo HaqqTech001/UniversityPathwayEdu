@@ -43,6 +43,7 @@ export const STUDENT_PORTAL_NAV_ITEMS: PortalNavItem[] = [
   { id: 'notices', label: 'Notice Board', icon: Bell },
   { id: 'messages', label: 'Messages', icon: Mail },
   { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'services', label: 'Extramural Lessons', icon: BookOpen },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
