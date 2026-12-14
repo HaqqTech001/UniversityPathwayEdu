@@ -108,6 +108,25 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     return () => window.removeEventListener('upec-app-pull-refresh', refreshActiveModule);
   }, [refreshStudent]);
 
+  const [applicationProgress, setApplicationProgress] = useState<Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>>([]);
+  React.useEffect(() => {
+    const syncProgress = () => {
+      try {
+        const raw = window.localStorage.getItem(`upec_application_progress:${currentUser?.id || ''}`) || '[]';
+        const parsed = JSON.parse(raw);
+        setApplicationProgress(Array.isArray(parsed) ? parsed : []);
+      } catch { setApplicationProgress([]); }
+    };
+    syncProgress();
+    window.addEventListener('upec:application-progress-changed', syncProgress);
+    window.addEventListener('upec:application-submitted', syncProgress);
+    window.addEventListener('storage', syncProgress);
+    return () => {
+      window.removeEventListener('upec:application-progress-changed', syncProgress);
+      window.removeEventListener('upec:application-submitted', syncProgress);
+      window.removeEventListener('storage', syncProgress);
+    };
+  }, [currentUser?.id]);
   const [dashboardPhoto,setDashboardPhoto] = useState<string | null>(null);
   React.useEffect(()=>{
     if (!currentUser?.id || dashboardTab !== 'overview') return;
@@ -328,7 +347,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><span className="rounded-xl bg-[#fff1df] p-2.5 text-[#bf791d]"><FileText size={22}/></span><span className="text-xs font-semibold text-slate-500">Application status</span></div>
-                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
+                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':applicationProgress.some(item=>item.status==='completed')?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
                 <p className="mt-2 text-xs text-slate-500">Reference: {currentUser.application?.referenceNumber||'Not issued'}</p>
                 <button type="button" onClick={()=>selectPortalTab('applications')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View application <ArrowRight size={15}/></button>
               </article>
@@ -351,7 +370,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     {[
                       {label:'Account',done:true},
                       {label:'Profile',done:currentUser.profileCompleted},
-                      {label:'Application',done:!!currentUser.application},
+                      {label:'Application',done:applicationProgress.some(item=>item.status==='completed')||!!currentUser.application},
                       {label:'Review & Status',done:isAdmitted}
                     ].map((step,index)=><div key={step.label} className="flex min-w-0 flex-col items-center text-center">
                       <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${step.done?'bg-[#14a376] text-white':'bg-[#eef1f7] text-[#69738a]'}`}>{step.done?<Check size={18}/>:index+1}</span>
