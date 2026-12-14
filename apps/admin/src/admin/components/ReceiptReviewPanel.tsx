@@ -1,83 +1,36 @@
-import React, { useCallback, useEffect, useState } from 'react';
-
-type Receipt = {id:string;student_account_id:string;application_id?:string;monthly_fee_id?:string;review_status:string;created_at:string;mime_type:string};
-type Kind = 'application'|'monthly';
-const root = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/,'');
-const endpoint = (kind:Kind) => root+'/api/staff/finance/'+(kind==='application'?'application-receipts':'monthly-receipts');
-const auth = () => ({Authorization:'Bearer '+sessionStorage.getItem('upec_admin_session')});
-async function read(response:Response) { const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed.');return data; }
-
+import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import {startUpecProcessing} from '../../utils/upecProcessing';
+import FinanceActionModal from './FinanceActionModal';
+type Kind='registration'|'application'|'monthly';
+type Receipt={id:string;student_account_id:string;application_id?:string|null;monthly_fee_id?:string|null;invoice_id?:string;review_status:string;created_at:string;mime_type:string;transfer_amount_ngn?:number|string;bank_reference?:string;rejection_reason?:string|null;student?:{full_name?:string;email?:string;student_id?:string}|null;invoice?:{programme_code?:string;academic_session?:string;fee_amount_ngn?:number|string;amount_paid_ngn?:number|string}|null};
+const root=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
+const endpoint=(kind:Kind)=>root+'/api/staff/finance/'+({registration:'registration-receipts',application:'application-receipts',monthly:'monthly-receipts'}[kind]);
+const auth=()=>({Authorization:'Bearer '+(sessionStorage.getItem('upec_admin_session')||'')});
+async function read(response:Response){const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Could not complete this action.');return data;}
+const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(n);
 export default function ReceiptReviewPanel(){
-  const [kind,setKind]=useState<Kind>('application');
-  const [status,setStatus]=useState('pending');
-  const [receipts,setReceipts]=useState<Receipt[]>([]);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState('');
-  const [message,setMessage]=useState('');
-  const [saving,setSaving]=useState<string|null>(null);
-  const [refresh,setRefresh]=useState(0);
-  const [hasMore,setHasMore]=useState(false);
-  const [loadingMore,setLoadingMore]=useState(false);
-  const [previewFile,setPreviewFile]=useState<{url:string;mime:string;id:string}|null>(null);
-  const [previewing,setPreviewing]=useState<string|null>(null);
-  const load=useCallback(async(signal:AbortSignal)=>{
-    setLoading(true);setError('');setReceipts([]);
-    try{
-      const data=await read(await fetch(endpoint(kind)+'?status='+status+'&limit=100&offset=0',{headers:auth(),signal}));
-      if(!signal.aborted){setReceipts(data.receipts||[]);setHasMore(Boolean(data.hasMore));}
-    }catch(e){if(!signal.aborted)setError(e instanceof Error?e.message:'Could not load receipts.');}
-    finally{if(!signal.aborted)setLoading(false);}
-  },[kind,status]);
-  useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[load,refresh]);
-  const loadMore=async()=>{
-    if(loadingMore||!hasMore)return;
-    setLoadingMore(true);setError('');
-    try{
-      const data=await read(await fetch(endpoint(kind)+'?status='+status+'&limit=100&offset='+receipts.length,{headers:auth()}));
-      setReceipts(current=>{const seen=new Set(current.map(row=>row.id));return [...current,...(data.receipts||[]).filter((row:Receipt)=>!seen.has(row.id))];});
-      setHasMore(Boolean(data.hasMore));
-    }catch(e){setError(e instanceof Error?e.message:'Unable to load more receipts.');}
-    finally{setLoadingMore(false);}
-  };
-  const preview=async(receipt:Receipt)=>{
-    setError('');setPreviewing(receipt.id);
-    try{
-      const data=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(receipt.id)+'/preview',{headers:auth()}));
-      if(typeof data.previewUrl!=='string'||!data.previewUrl.startsWith('https://'))throw Error('Secure preview unavailable.');
-      setPreviewFile({url:data.previewUrl,mime:receipt.mime_type||'application/pdf',id:receipt.id});
-    }catch(e){setError(e instanceof Error?e.message:'Unable to preview receipt.');}
-    finally{setPreviewing(null);}
-  };
-  const review=async(id:string,decision:'approved'|'rejected')=>{
-    if(!window.confirm('Mark this receipt as '+decision+'? This does NOT record a bank payment.'))return;
-    setSaving(id);setError('');setMessage('');
-    try{
-      const data=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(id)+'/review',{
-        method:'PATCH',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({status:decision})
-      }));
-      setMessage(data.message||'Receipt reviewed. Bank transfer must be verified and recorded separately.');
-      setRefresh(n=>n+1);
-    }catch(e){setError(e instanceof Error?e.message:'Unable to review receipt.');}
-    finally{setSaving(null);}
-  };
-  return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div><h2 className="text-lg font-bold text-[#111A43]">Payment evidence review</h2>
-      <p className="text-xs text-amber-800 mt-1">Approving a receipt does not confirm or record payment. Independently verify the bank transfer and post it to the correct invoice.</p></div>
-    <div className="flex flex-wrap items-center gap-3">
-      <label className="text-xs font-semibold">Receipt type <select value={kind} onChange={e=>setKind(e.target.value as Kind)} className="ml-2 rounded-lg border p-2"><option value="application">Application</option><option value="monthly">Monthly lessons</option></select></label>
-      <label className="text-xs font-semibold">Status <select value={status} onChange={e=>setStatus(e.target.value)} className="ml-2 rounded-lg border p-2"><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select></label>
-      <button type="button" onClick={()=>setRefresh(n=>n+1)} disabled={loading} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">Refresh</button>
-    </div>
-    {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
-    {message&&<p role="status" className="text-sm text-emerald-700">{message}</p>}
-    {loading?<p className="text-sm">Loading receipts…</p>:receipts.length===0?<p className="text-sm text-slate-500">No receipts for this filter.</p>:(
-      <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-slate-500"><th className="p-2">Receipt</th><th className="p-2">Student account</th><th className="p-2">Submitted</th><th className="p-2">Status</th><th className="p-2">Actions</th></tr></thead><tbody>
-      {receipts.map(receipt=><tr key={receipt.id} className="border-b"><td className="p-2 font-mono break-all">{receipt.id}</td><td className="p-2 font-mono break-all">{receipt.student_account_id}</td><td className="p-2">{new Date(receipt.created_at).toLocaleDateString('en-NG')}</td><td className="p-2">{receipt.review_status}</td><td className="p-2"><div className="flex gap-2">
-        <button type="button" onClick={()=>void preview(receipt)} disabled={previewing===receipt.id} className="rounded-lg border px-2 py-1 disabled:opacity-50">{previewing===receipt.id?'Loading…':'Preview'}</button>
-        {receipt.review_status==='pending'&&<><button type="button" disabled={saving!==null} onClick={()=>review(receipt.id,'approved')} className="rounded-lg bg-emerald-700 px-2 py-1 text-white disabled:opacity-50">Approve evidence</button><button type="button" disabled={saving!==null} onClick={()=>review(receipt.id,'rejected')} className="rounded-lg bg-[#C62839] px-2 py-1 text-white disabled:opacity-50">Reject</button></>}
-      </div></td></tr>)}</tbody></table></div>
-    )}
-    {hasMore&&<div className="text-center"><button type="button" onClick={()=>void loadMore()} disabled={loadingMore} className="rounded-lg border px-4 py-2 text-xs font-semibold disabled:opacity-50">{loadingMore?'Loading…':'Load more receipts'}</button></div>}
-    {previewFile&&<div role="dialog" aria-modal="true" aria-label="Payment receipt preview" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-6" onClick={()=>setPreviewFile(null)}><div className="max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white p-3" onClick={event=>event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><strong className="truncate text-sm text-[#111A43]">Payment receipt · {previewFile.id}</strong><button type="button" onClick={()=>setPreviewFile(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Close</button></div>{previewFile.mime.startsWith('image/')?<img src={previewFile.url} alt="Private payment receipt" className="max-h-[78dvh] w-full object-contain"/>:<iframe title="Private payment receipt" src={previewFile.url} className="h-[78dvh] w-full rounded-lg border border-slate-200"/>}</div></div>}
-  </section>;
+ const [kind,setKind]=useState<Kind>('registration'),[status,setStatus]=useState('pending'),[receipts,setReceipts]=useState<Receipt[]>([]);
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
+ const [previewFile,setPreviewFile]=useState<{url:string;mime:string}|null>(null),[previewing,setPreviewing]=useState<string|null>(null);
+ const [decision,setDecision]=useState<{receipt:Receipt;status:'approved'|'rejected'}|null>(null),[reason,setReason]=useState('');
+ const load=useCallback(async(signal?:AbortSignal)=>{setLoading(true);setError('');try{const data=await read(await fetch(endpoint(kind)+'?status='+status+'&limit=100&offset=0',{headers:auth(),signal}));if(!signal?.aborted)setReceipts(data.receipts||[]);}catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:'Unable to load receipts.');}finally{if(!signal?.aborted)setLoading(false);}},[kind,status]);
+ useEffect(()=>{const c=new AbortController();void load(c.signal);return()=>c.abort();},[load,refresh]);
+ useEffect(()=>{const refreshPanel=()=>setRefresh(v=>v+1);window.addEventListener('upec-admin-refresh-active-module',refreshPanel);const timer=window.setInterval(()=>setRefresh(v=>v+1),30000);return()=>{window.removeEventListener('upec-admin-refresh-active-module',refreshPanel);window.clearInterval(timer);};},[]);
+ const counts=useMemo(()=>({pending:receipts.filter(r=>r.review_status==='pending').length,approved:receipts.filter(r=>r.review_status==='approved').length,rejected:receipts.filter(r=>r.review_status==='rejected').length}),[receipts]);
+ const preview=async(r:Receipt)=>{setError('');setPreviewing(r.id);try{const d=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(r.id)+'/preview',{headers:auth()}));const url=d.previewUrl||d.url;if(typeof url!=='string'||!url.startsWith('https://'))throw Error('Unable to open this receipt.');setPreviewFile({url,mime:r.mime_type||d.mimeType||'application/pdf'});}catch(e){setError(e instanceof Error?e.message:'Unable to open this receipt.');}finally{setPreviewing(null);}};
+ const submitReview=async()=>{if(!decision)return;const {receipt,status:choice}=decision;if(choice==='rejected'&&reason.trim().length<5){setError('Please provide a rejection reason of at least five characters.');return;}const processing=startUpecProcessing(choice==='approved'?'Approving payment…':'Rejecting receipt…');setSaving(receipt.id);setError('');setNotice('');try{await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(receipt.id)+'/review',{method:'PATCH',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify(kind==='registration'?{status:choice,...(choice==='rejected'?{reason:reason.trim()}:{})}:{status:choice})}));setNotice(choice==='approved'?'Payment approved and recorded.':'Receipt rejected. The student can now see the reason.');setDecision(null);setReason('');setRefresh(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Unable to review this receipt.');}finally{setSaving(null);processing.end();}};
+ const student=(r:Receipt)=>r.student?.full_name||r.student?.student_id||'Student';
+ return <section className="flex min-w-0 flex-col gap-4">
+  <div className="grid grid-cols-3 gap-2 sm:gap-3">{[{label:'Pending review',value:counts.pending,tone:'text-amber-700 bg-amber-50'},{label:'Approved',value:counts.approved,tone:'text-emerald-700 bg-emerald-50'},{label:'Rejected',value:counts.rejected,tone:'text-rose-700 bg-rose-50'}].map(x=><article key={x.label} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">{x.label}</p><p className={'mt-1 text-xl font-extrabold tabular-nums sm:text-2xl '+x.tone.split(' ')[0]}>{x.value}</p></article>)}</div>
+  <section className="flex min-h-[520px] max-h-[min(72dvh,820px)] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+   <header className="shrink-0 border-b border-slate-200 p-4 sm:p-5"><div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"><div><h2 className="text-base font-extrabold text-[#111A43]">Payment receipt review</h2><p className="mt-1 text-xs text-slate-500">Review transfer evidence and record the decision.</p></div><button type="button" onClick={()=>setRefresh(v=>v+1)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#111A43] hover:bg-slate-50">Refresh list</button></div>
+    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600">Payment category<select value={kind} onChange={e=>setKind(e.target.value as Kind)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium"><option value="registration">Registration fees</option><option value="monthly">Monthly fees</option><option value="application">Application fees</option></select></label><label className="text-xs font-bold text-slate-600">Review status<select value={status} onChange={e=>setStatus(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium"><option value="pending">Needs review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All receipts</option></select></label></div>
+   </header>
+   {error&&<p role="alert" className="mx-4 mt-3 shrink-0 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}{notice&&<p role="status" className="mx-4 mt-3 shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+   <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">{loading?<div className="space-y-3">{[1,2,3].map(n=><div key={n} className="h-28 animate-pulse rounded-xl bg-slate-100"/> )}</div>:receipts.length===0?<div className="flex min-h-56 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><p className="text-sm font-bold text-[#111A43]">{status==='pending'?'No receipts are waiting for review.':'No receipts found.'}</p><p className="mt-1 text-xs text-slate-500">New student submissions will appear here.</p></div>:<div className="grid gap-3 xl:grid-cols-2">{receipts.map(r=><article key={r.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-slate-300 sm:p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-extrabold text-[#111A43]">{student(r)}</p><p className="mt-1 break-all text-xs text-slate-500">{r.student?.email||r.student_account_id}</p><p className="mt-2 text-xs text-slate-600">{r.invoice?.programme_code||'Payment'}{r.invoice?.academic_session?' · '+r.invoice.academic_session:''}</p></div><span className={'shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold capitalize '+(r.review_status==='approved'?'bg-emerald-50 text-emerald-700':r.review_status==='rejected'?'bg-rose-50 text-rose-700':'bg-amber-50 text-amber-800')}>{r.review_status}</span></div><div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3"><div><p className="text-[10px] font-semibold uppercase text-slate-500">Transfer amount</p><p className="mt-1 text-sm font-extrabold tabular-nums text-[#111A43]">{r.transfer_amount_ngn==null?'—':money(Number(r.transfer_amount_ngn))}</p></div><div className="min-w-0"><p className="text-[10px] font-semibold uppercase text-slate-500">Bank reference</p><p className="mt-1 truncate text-xs font-semibold text-slate-700" title={r.bank_reference}>{r.bank_reference||'—'}</p></div></div><p className="mt-2 text-[11px] text-slate-500">Submitted {new Date(r.created_at).toLocaleString('en-NG')}</p>{r.rejection_reason&&<p className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">Reason: {r.rejection_reason}</p>}<div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3"><button type="button" onClick={()=>void preview(r)} disabled={previewing===r.id} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#111A43] hover:bg-slate-50">{previewing===r.id?'Opening…':'View receipt'}</button>{r.review_status==='pending'&&<><button type="button" disabled={saving!==null} onClick={()=>setDecision({receipt:r,status:'approved'})} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Approve payment</button><button type="button" disabled={saving!==null} onClick={()=>{setReason('');setDecision({receipt:r,status:'rejected'});}} className="rounded-lg bg-[#C62839] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Reject receipt</button></>}</div></article>)}</div>}</div>
+   <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">Showing up to 100 receipts · List refreshes automatically every 30 seconds.</footer>
+  </section>
+  <FinanceActionModal open={!!decision} title={decision?.status==='approved'?'Approve this payment?':'Reject this receipt?'} description={decision?.status==='approved'?'This records the transfer against the student registration invoice. Confirm that the funds have been independently verified.':'The student will be able to see the reason for rejection.'} confirmLabel={decision?.status==='approved'?'Approve payment':'Reject receipt'} danger={decision?.status==='rejected'} busy={!!saving} confirmDisabled={decision?.status==='rejected'&&reason.trim().length<5} onClose={()=>{setDecision(null);setReason('');}} onConfirm={()=>void submitReview()}>{decision?.status==='rejected'&&<label className="block text-sm font-semibold text-slate-700">Reason for rejection<textarea rows={4} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Explain what needs to be corrected…" className="mt-2 block w-full resize-y rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-[#111A43]"/></label>}{decision?.status==='approved'&&<div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Only approve after confirming the transfer in the institution's bank account.</div>}</FinanceActionModal>
+  {previewFile&&<div role="dialog" aria-modal="true" aria-label="Payment receipt preview" className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/75 p-3 sm:p-6" onMouseDown={e=>{if(e.target===e.currentTarget)setPreviewFile(null);}}><section className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white p-3 sm:p-4"><header className="flex shrink-0 items-center justify-between pb-3"><strong className="text-sm text-[#111A43]">Payment receipt</strong><button type="button" onClick={()=>setPreviewFile(null)} className="rounded-lg border px-3 py-2 text-xs font-bold">Close</button></header>{previewFile.mime.startsWith('image/')?<img src={previewFile.url} alt="Student payment receipt" className="min-h-0 max-h-[82dvh] w-full object-contain"/>:<iframe title="Student payment receipt" src={previewFile.url} className="min-h-[65dvh] w-full flex-1 rounded-lg border"/>}</section></div>}
+ </section>;
 }

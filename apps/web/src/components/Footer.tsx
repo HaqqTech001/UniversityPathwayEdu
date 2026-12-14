@@ -92,6 +92,7 @@ export default function Footer({ onNavigate }: FooterProps) {
                 { label: 'Programmes', path: '/programmes' },
                 { label: 'Admissions', path: '/admissions' },
                 { label: 'Resources', path: '/resources' },
+                { label: 'Gallery', path: '/gallery' },
                 { label: 'Blog & News', path: '/blog' },
                 { label: 'Contact', path: '/contact' },
               ].map((link) => (
@@ -173,9 +174,9 @@ export default function Footer({ onNavigate }: FooterProps) {
         <div className="mt-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <p>© {new Date().getFullYear()} University Pathway Educational Consult. All rights reserved.</p>
           <div className="flex items-center gap-4 text-[11px]">
-            <a href="#privacy" className="hover:text-slate-200 transition-colors">Privacy Policy</a>
+            <button type="button" onClick={() => handleNav('/privacy')} className="hover:text-slate-200 transition-colors">Privacy Policy</button>
             <span>|</span>
-            <a href="#terms" className="hover:text-slate-200 transition-colors">Terms of Service</a>
+            <button type="button" onClick={() => handleNav('/terms')} className="hover:text-slate-200 transition-colors">Terms of Service</button>
             <span>|</span>
             <span className="text-slate-400">
               Designed by <a href="https://wa.me/2349124448745?text=Hello%20HaqqTech%2C%20I%27d%20like%20to%20enquire%20about%20your%20web%20development%20and%20software%20services." target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-200 underline-offset-4 hover:text-[#d5a75b] hover:underline">HaqqTech</a>

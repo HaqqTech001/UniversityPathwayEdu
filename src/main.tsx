@@ -5,13 +5,16 @@ import './index.css';
 import { AuthProvider } from './context/AuthContext';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import PortalToasts from './components/PortalToasts';
+import AppInteractionShell from './components/AppInteractionShell';
 
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>
-    <AuthProvider>
-      <App />
-      <PortalToasts />
-    </AuthProvider>
+    <AppInteractionShell>
+      <AuthProvider>
+        <App />
+        <PortalToasts />
+      </AuthProvider>
+    </AppInteractionShell>
   </AppErrorBoundary>
 );
 

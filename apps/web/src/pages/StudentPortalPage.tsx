@@ -82,6 +82,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'documents',
     'cbt',
     'resources',
+    'notifications',
     'notices',
     'messages',
     'payments',
@@ -94,6 +95,17 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [dashboardTab, setDashboardTab] = useState<string>(() =>
     typeof window === 'undefined' ? 'overview' : tabFromHash()
   );
+
+  // Refresh only the active module; preserve the portal shell, selected tab and sidebar.
+  const [moduleRefreshKey, setModuleRefreshKey] = useState(0);
+  React.useEffect(() => {
+    const refreshActiveModule = () => {
+      setModuleRefreshKey(value => value + 1);
+      void refreshStudent().catch(() => {});
+    };
+    window.addEventListener('upec-app-pull-refresh', refreshActiveModule);
+    return () => window.removeEventListener('upec-app-pull-refresh', refreshActiveModule);
+  }, [refreshStudent]);
 
   const [dashboardPhoto,setDashboardPhoto] = useState<string | null>(null);
   React.useEffect(()=>{
@@ -272,7 +284,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
     >
-      <div className="mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5">
+      <div key={dashboardTab + "-" + moduleRefreshKey} className={dashboardTab === 'messages' ? "app-page-transition flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "app-page-transition mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
         {/* Success Alert */}
         {editSuccessMsg && (
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
@@ -286,7 +298,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
           <div className="space-y-4 sm:space-y-5">
             <section className="relative overflow-hidden rounded-[22px] border border-[#dbe5f3] bg-gradient-to-r from-[#edf3ff] via-[#f0f6ff] to-[#dbe8fa] shadow-sm">
               <div className="absolute inset-y-0 right-0 hidden w-[38%] lg:block">
-                <img src="/images/campus_atmosphere.jpg" alt="" className="h-full w-full object-cover opacity-30"/>
+                <img src="https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="" className="h-full w-full object-cover opacity-30"/>
               </div>
               <div className="relative flex min-h-[184px] flex-col justify-between gap-5 px-5 py-6 sm:px-7 lg:min-h-[205px] lg:flex-row lg:items-center lg:gap-8 lg:px-8">
                 <div className="flex min-w-0 items-start gap-4 sm:items-center sm:gap-5">
@@ -433,6 +445,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
             onNavigateTab={selectPortalTab}
           />
         )}
+
+        {dashboardTab === 'notifications' && <StudentNotifications />}
 
         {/* =========================================================================
             TAB 7: NOTICE BOARD (Category Pills, Pinned Cards, Feed & Important Dates)

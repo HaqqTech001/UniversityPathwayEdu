@@ -10,7 +10,6 @@ import {
   Trash2,
   ShieldCheck,
   Eye,
-  RefreshCw,
   X,
   Image as ImageIcon,
   HelpCircle,

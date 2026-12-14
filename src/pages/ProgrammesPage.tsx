@@ -30,7 +30,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Examination Preparation',
       icon: GraduationCap,
       badgeColor: 'bg-[#c62839]',
-      image: '/images/programme_utme.jpg',
+      image: 'https://images.pexels.com/photos/35571660/pexels-photo-35571660.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Comprehensive coaching for the Unified Tertiary Matriculation Examination with experienced tutors, extensive past questions analysis, and computerized mock testing.',
       highlights: [
         'Complete UTME syllabus breakdown and mastery',
@@ -48,7 +48,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Secondary Examinations',
       icon: BookOpen,
       badgeColor: 'bg-[#0b1a42]',
-      image: '/images/programme_olevel.jpg',
+      image: 'https://images.pexels.com/photos/37456293/pexels-photo-37456293.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Intensive academic preparation for Senior Secondary Certificate Examinations (SSCE) across WAEC (May/June & Nov/Dec GCE), NECO, and technical NABTEB exams.',
       highlights: [
         'Complete coverage of 9 registered O-Level subjects',
@@ -66,7 +66,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Advanced Pathways',
       icon: Landmark,
       badgeColor: 'bg-[#d5a75b]',
-      image: '/images/programme_alevel.jpg',
+      image: 'https://images.pexels.com/photos/8197534/pexels-photo-8197534.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Prestigious advanced-level interim joint matriculation programmes that qualify successful candidates for Direct Entry (200 Level) admission into Nigerian universities without JAMB UTME.',
       highlights: [
         'Accredited curriculum for JUPEB and IJMB syllabi',
@@ -84,7 +84,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badge: 'Global Opportunities',
       icon: Globe2,
       badgeColor: 'bg-[#c62839]',
-      image: '/images/programme_international.jpg',
+      image: 'https://images.pexels.com/photos/12197311/pexels-photo-12197311.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Specialised tutorial courses for international study, scholarship testing, English proficiency certifications, and postgraduate admissions in North America, UK, Europe, and beyond.',
       highlights: [
         'IELTS (Academic & General Training) 4-skill mastery (Listening, Reading, Writing, Speaking)',
@@ -109,7 +109,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-16 sm:py-20">
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/programmes_hero.jpg"
+            src="https://images.pexels.com/photos/8199145/pexels-photo-8199145.jpeg?auto=compress&cs=tinysrgb&w=2200"
             alt="University Pathway Programmes"
             className="w-full h-full object-cover object-[80%_center] opacity-35 lg:opacity-50"
           />

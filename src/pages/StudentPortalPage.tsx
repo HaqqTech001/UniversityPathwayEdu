@@ -75,6 +75,19 @@ interface PageProps {
 export default function StudentPortalPage({ onNavigate }: PageProps) {
   const { currentUser, isAuthenticated, updateBiodata, refreshStudent, logout } = useAuth();
 
+  React.useEffect(() => {
+    const refreshStudentWorkspace = async () => {
+      try {
+        await refreshStudent();
+        window.dispatchEvent(new CustomEvent('upec-student-refresh-active-module'));
+      } catch {
+        // Individual modules retain their current data and surface their own errors.
+      }
+    };
+    window.addEventListener('upec-app-pull-refresh', refreshStudentWorkspace);
+    return () => window.removeEventListener('upec-app-pull-refresh', refreshStudentWorkspace);
+  }, [refreshStudent]);
+
   // Navigation tab state controlled by the Left Navigation Drawer
   const portalTabs = [
     'overview',

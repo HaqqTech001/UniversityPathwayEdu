@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import {
   Users,
   FileText,
@@ -10,7 +11,6 @@ import {
   Plus,
   Search,
   Filter,
-  RotateCcw,
   MoreVertical,
   MoreHorizontal,
   Edit2,
@@ -226,6 +226,7 @@ export default function AdminStudentsPage() {
       setReviewFeedback('Provide a reason of at least five characters.');return;
     }
     if(!window.confirm('Confirm application status change to '+reviewStatus.replace(/_/g,' ')+'?'))return;
+    const processing=startUpecProcessing('Saving the admissions decision and updating the student record…');
     setReviewSaving(true);setReviewFeedback('');
     try{
       const token=sessionStorage.getItem('upec_admin_session');
@@ -238,7 +239,7 @@ export default function AdminStudentsPage() {
       setReviewNote('');setReviewFeedback('Review saved successfully.');
       setDetailReload(n=>n+1);setReload(n=>n+1);
     }catch(error){setReviewFeedback(error instanceof Error?error.message:'Could not save review.');}
-    finally{setReviewSaving(false);}
+    finally{setReviewSaving(false);processing.end();}
   };
   type ApplicationDocument={id:string;document_type:string;original_filename:string;review_status:string;review_note:string|null;created_at:string};
   const [documents,setDocuments]=useState<ApplicationDocument[]>([]);
@@ -247,6 +248,7 @@ export default function AdminStudentsPage() {
   const [documentNote,setDocumentNote]=useState<Record<string,string>>({});
   const [documentSaving,setDocumentSaving]=useState<string|null>(null);
   const [documentReload,setDocumentReload]=useState(0);
+  useEffect(()=>{const refresh=()=>{setReload(value=>value+1);if(selectedStudent){setDetailReload(value=>value+1);setDocumentReload(value=>value+1);}};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[selectedStudent]);
   const apiBase=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
   useEffect(()=>{
     setDocuments([]);setDocumentError('');
@@ -275,6 +277,7 @@ export default function AdminStudentsPage() {
     const note=(documentNote[id]||'').trim();
     if(status==='rejected'&&note.length<5){setDocumentError('Provide a rejection reason of at least five characters.');return;}
     if(!window.confirm('Confirm document '+status+'?'))return;
+    const processing=startUpecProcessing(status==='verified'?'Verifying the student document…':'Recording the document rejection and feedback…');
     setDocumentSaving(id);setDocumentError('');
     try{
       const response=await fetch(apiBase+'/api/staff/documents/'+encodeURIComponent(id)+'/review',{
@@ -285,7 +288,7 @@ export default function AdminStudentsPage() {
       if(!response.ok)throw Error(data.error||'Could not review document.');
       setDocumentReload(n=>n+1);
     }catch(error){setDocumentError(error instanceof Error?error.message:'Could not review document.');}
-    finally{setDocumentSaving(null);}
+    finally{setDocumentSaving(null);processing.end();}
   };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -295,6 +298,7 @@ export default function AdminStudentsPage() {
   const toggleStudentPermission=async(key:'biodata_edit_allowed'|'programme_change_allowed')=>{
     if(!selectedStudent||permissionsSaving)return;
     const next={...studentPermissions,[key]:!studentPermissions[key]};
+    const processing=startUpecProcessing('Updating the student account permissions…');
     setPermissionsSaving(true);
     try{
       const token=sessionStorage.getItem('upec_admin_session');
@@ -305,7 +309,7 @@ export default function AdminStudentsPage() {
       const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to update student permissions.');
       setStudentPermissions(next);notifyAdmin('Student editing permissions updated.','success');
     }catch(error){notifyAdmin(error instanceof Error?error.message:'Unable to update permissions.','error');}
-    finally{setPermissionsSaving(false);}
+    finally{setPermissionsSaving(false);processing.end();}
   };
 
   const filteredStudents = students.filter((s) => {
@@ -377,7 +381,7 @@ export default function AdminStudentsPage() {
             <button type="button" onClick={closeStudent} aria-label="Back to students" title="Back to students" className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#111A43] transition hover:bg-slate-50"><ChevronLeft size={17}/></button>
             <div className="min-w-0"><h1 className="text-xl font-extrabold leading-tight tracking-tight text-[#111A43] sm:text-2xl">Student profile</h1><p className="truncate text-[10px] leading-tight text-slate-500 sm:text-xs">Complete account, biodata and application record</p></div>
           </div>
-          <button type="button" onClick={()=>{setDetailReload(n=>n+1);setDocumentReload(n=>n+1);}} disabled={detailLoading||documentsLoading} aria-label="Refresh student profile" title="Refresh student profile" className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-[#111A43] transition hover:bg-slate-50 disabled:opacity-50"><RotateCcw size={17} className={detailLoading||documentsLoading?'animate-spin':''}/></button>
+          
         </header>
         <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5 lg:p-6">
           <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
@@ -426,7 +430,7 @@ export default function AdminStudentsPage() {
             {currentApplication?<><div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">Decision<select value={reviewStatus} onChange={event=>setReviewStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2"><option value="under_review">Under review</option><option value="approved">Approve</option><option value="action_required">Request corrections</option><option value="rejected">Reject</option></select></label><label className="text-sm font-semibold text-slate-700">Review note<textarea value={reviewNote} onChange={event=>setReviewNote(event.target.value)} maxLength={2000} rows={2} placeholder="Explain the decision (required for rejection or corrections)" className="mt-1 w-full rounded-lg border border-slate-300 p-2"/></label></div>{reviewFeedback&&<p role="status" className="mt-2 text-sm text-slate-700">{reviewFeedback}</p>}<button type="button" onClick={submitReview} disabled={reviewSaving||detailLoading||Boolean(detailError)} className="mt-3 rounded-lg bg-[#111A43] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{reviewSaving?'Saving…':'Save application decision'}</button></>:<p className="text-sm text-slate-500">This student has not submitted an application. Application review is unavailable.</p>}
           </section>
         </div>}
-        {activeProfileTab==='Documents'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">Submitted documents</h3><button type="button" onClick={()=>setDocumentReload(n=>n+1)} className="text-sm font-semibold text-[#111A43]">Refresh</button></div>{documentsLoading?<p className="text-sm text-slate-500">Loading documents…</p>:null}{documentError&&<p role="alert" className="mb-3 text-sm text-rose-700">{documentError}</p>}{documents.length===0&&!documentsLoading?<p className="text-sm text-slate-500">No submitted documents found for the latest application.</p>:null}<div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">{documents.map(doc=><article key={doc.id} className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-[#111A43]">{doc.original_filename||doc.document_type}</h4><p className="mt-1 text-xs text-slate-500">{doc.document_type} · {doc.review_status}</p>{doc.review_note&&<p className="mt-2 text-sm text-slate-600">Review note: {doc.review_note}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>viewDocument(doc.id)} className="rounded-lg border px-3 py-2 text-sm font-semibold">View document</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'verified')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Verify</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'rejected')} className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Reject</button></div><textarea aria-label={'Review note for '+doc.original_filename} value={documentNote[doc.id]||''} onChange={event=>setDocumentNote(previous=>({...previous,[doc.id]:event.target.value}))} rows={2} placeholder="Add a review note; required when rejecting" className="mt-3 w-full rounded-lg border border-slate-300 p-2 text-sm"/></article>)}</div></section>}
+        {activeProfileTab==='Documents'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">Submitted documents</h3></div>{documentsLoading?<p className="text-sm text-slate-500">Loading documents…</p>:null}{documentError&&<p role="alert" className="mb-3 text-sm text-rose-700">{documentError}</p>}{documents.length===0&&!documentsLoading?<p className="text-sm text-slate-500">No submitted documents found for the latest application.</p>:null}<div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">{documents.map(doc=><article key={doc.id} className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-[#111A43]">{doc.original_filename||doc.document_type}</h4><p className="mt-1 text-xs text-slate-500">{doc.document_type} · {doc.review_status}</p>{doc.review_note&&<p className="mt-2 text-sm text-slate-600">Review note: {doc.review_note}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>viewDocument(doc.id)} className="rounded-lg border px-3 py-2 text-sm font-semibold">View document</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'verified')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Verify</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'rejected')} className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Reject</button></div><textarea aria-label={'Review note for '+doc.original_filename} value={documentNote[doc.id]||''} onChange={event=>setDocumentNote(previous=>({...previous,[doc.id]:event.target.value}))} rows={2} placeholder="Add a review note; required when rejecting" className="mt-3 w-full rounded-lg border border-slate-300 p-2 text-sm"/></article>)}</div></section>}
         {activeProfileTab==='Applications'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Programme applications</h3>{detailApplications.length?<div className="space-y-3">{detailApplications.map(app=><article key={app.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-[#111A43]">{app.programme||'Programme not specified'}</h4><p className="font-mono text-xs text-slate-500">{app.reference_number||'No reference assigned'} · {app.academic_session||'Session not specified'}</p></div>{getStatusBadge(applicationStatus(String(app.status||'')))}</div><p className="mt-2 text-xs text-slate-500">Submitted: {displayValue(app.submitted_at)}</p><div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(app.form_data||{}).map(([key,value])=><div key={key}><p className="text-xs font-semibold uppercase text-slate-500">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</p><p className="mt-1 break-words [overflow-wrap:anywhere] text-sm text-slate-800">{displayValue(value)}</p></div>)}</div></article>)}</div>:<p className="text-sm text-slate-500">No programme applications have been submitted.</p>}</section>}
 
       </div>
@@ -438,7 +442,7 @@ export default function AdminStudentsPage() {
       {/* Header */}
       <div className="flex shrink-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center justify-between gap-2"><h1 className="text-xl sm:text-2xl font-extrabold leading-tight text-[#111A43] tracking-tight">Student Management</h1><button type="button" aria-label="Refresh student records" title="Refresh student records" disabled={apiLoading} onClick={()=>setReload(n=>n+1)} className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-[#111A43] hover:bg-slate-50 disabled:opacity-50"><RotateCcw size={17} className={apiLoading?'animate-spin':''}/></button></div>
+          <div className="flex items-center justify-between gap-2"><h1 className="text-xl sm:text-2xl font-extrabold leading-tight text-[#111A43] tracking-tight">Student Management</h1></div>
           <p className="truncate text-[10px] leading-tight text-slate-500 sm:text-xs">Manage students, admissions, applications and documents</p>
         </div>
         <div className="hidden items-center gap-2 sm:flex sm:flex-wrap">
@@ -562,7 +566,7 @@ export default function AdminStudentsPage() {
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-2 overflow-hidden">
         {/* Left Column: Student Directory Table */}
         <div className="min-w-0 min-h-0 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto md:hidden divide-y divide-slate-100">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:hidden divide-y divide-slate-100">
             {apiLoading&&Array.from({length:6},(_,i)=><div key={i} className="flex animate-pulse items-center gap-3 px-3 py-3" aria-label="Loading student"><div className="h-10 w-10 shrink-0 rounded-full bg-slate-200"/><div className="flex-1 space-y-2"><div className="h-3 w-2/3 rounded bg-slate-200"/><div className="h-2 w-1/2 rounded bg-slate-100"/></div></div>)}
             {visibleStudents.map(student=><div key={student.accountId} onClick={()=>{openStudent(student);}} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'){openStudent(student);}}} className={`flex cursor-pointer items-center gap-3 border-l-4 px-3 py-3 ${selectedStudentAccountId===student.accountId?'border-[#C62839] bg-rose-50':'border-transparent bg-white'}`}>
               {student.avatar?<img src={student.avatar} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover"/>:<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[#111A43]"><Users size={18}/></span>}
@@ -571,10 +575,9 @@ export default function AdminStudentsPage() {
             </div>)}
             {!apiLoading&&visibleStudents.length===0&&<p className="p-6 text-center text-sm text-slate-500">No matching student records.</p>}
           </div>
-          <div className="hidden min-h-0 flex-1 overflow-auto overscroll-contain md:block">
+          <div className="hidden min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain md:block">
             <table className="w-full min-w-[800px] text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_#e2e8f0]"><tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                   <th className="py-3 px-2 w-8 text-center">#</th>
                   <th className="py-3 px-2 w-10 text-center">Photo</th>
                   <th className="py-3 px-3">Student Name</th>
@@ -589,7 +592,7 @@ export default function AdminStudentsPage() {
               <tbody className="divide-y divide-slate-100 text-xs">
                 {apiLoading&&Array.from({length:7},(_,i)=><tr key={`skeleton-${i}`} className="animate-pulse">{Array.from({length:8},(_,j)=><td key={j} className="px-3 py-4"><div className="h-3 rounded bg-slate-200"/></td>)}</tr>)}
                 {visibleStudents.map((s, index) => {
-                  const isSelected = selectedStudent?.accountId === s.accountId;
+                  const isSelected = selectedStudentAccountId === s.accountId;
                   return (
                     <tr
                       key={s.id}

@@ -8,7 +8,8 @@ export type AdminTabId =
   | 'notices'
   | 'messages'
   | 'notifications'
-  | 'staff';
+  | 'staff'
+  | 'website-content';
 
 export interface AdminNavItem {
   id: AdminTabId;
@@ -27,4 +28,5 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'messages', label: 'Messages', iconName: 'MessageSquare' },
   { id: 'notifications', label: 'Notifications', iconName: 'Bell' },
   { id: 'staff', label: 'Staff & Roles', iconName: 'Users' },
+  { id: 'website-content', label: 'Website Content', iconName: 'Globe' },
 ];

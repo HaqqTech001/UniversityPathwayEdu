@@ -25,6 +25,8 @@ import { useAuth } from '../context/AuthContext';
 import { upecAuthApi } from '../lib/upecAuthApi';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import OtpInput from '../components/auth/OtpInput';
+import { startUpecProcessing } from '../lib/upecProcessing';
+import { notifyPortal } from '../components/PortalToasts';
 
 export type AuthMode =
   | 'signin'
@@ -46,7 +48,13 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
-  useEffect(()=>{if(!authError&&!authSuccess)return;const timer=window.setTimeout(()=>{setAuthError(null);setAuthSuccess(null);},authError?7000:4500);return ()=>window.clearTimeout(timer);},[authError,authSuccess]);
+  useEffect(()=>{
+    if(authError) notifyPortal('error', authError);
+    if(authSuccess) notifyPortal('success', authSuccess);
+    if(!authError&&!authSuccess)return;
+    const timer=window.setTimeout(()=>{setAuthError(null);setAuthSuccess(null);},authError?7000:4500);
+    return ()=>window.clearTimeout(timer);
+  },[authError,authSuccess]);
 
   // Sign In inputs
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -110,15 +118,18 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     setAuthError(null);
     setAuthSuccess(null);
     setAuthLoading(true);
+    const processing = startUpecProcessing('Verifying your details and preparing your student workspace…');
 
     let res: {success:boolean;error?:string};
     try { res = await login(loginIdentifier, loginPassword); }
     catch { res = {success:false,error:'Unable to sign in. Please check your connection and try again.'}; }
-    finally { setAuthLoading(false); }
+    finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
+      window.setTimeout(() => processing.end(), 650);
     } else {
+      processing.end();
       setAuthError(res.error || 'Invalid credentials. Please verify your details.');
     }
   };
@@ -139,11 +150,12 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       return;
     }
 
+    const processing = startUpecProcessing('Creating your student account and preparing email verification…');
     setAuthLoading(true);
     let res: {success:boolean;studentId?:string;error?:string};
     try { res = await registerAccount(regFullName, regEmail, regPhone, regPassword); }
     catch { res = {success:false,error:'Unable to create your account. Please try again.'}; }
-    finally { setAuthLoading(false); }
+    finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
       setVerificationEmail(regEmail);
@@ -170,9 +182,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
 
   // Request a six-digit recovery code from the Express backend.
   const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault(); setAuthError(null); setAuthLoading(true);
-    const result = await resetPassword(recoveryIdentifier.trim());
-    setAuthLoading(false);
+    e.preventDefault(); setAuthError(null); const processing=startUpecProcessing('Requesting your secure password recovery code…'); setAuthLoading(true);
+    let result; try { result = await resetPassword(recoveryIdentifier.trim()); } finally { setAuthLoading(false); processing.end(); }
     if (!result.success) setAuthError(result.error || 'Could not send recovery email.');
     else { setRecoveryRequested(true); setResendSeconds(60); setAuthSuccess('If this email is registered, a recovery code will arrive shortly.'); }
   };
@@ -186,9 +197,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault(); setAuthError(null);
     if(newPassword!==confirmNewPassword || newPassword.length<10 || newPassword.length>128) {setAuthError('Passwords must match and contain at least 10 characters.');return;}
-    setAuthLoading(true);
-    const result = await changePassword(newPassword,recoveryIdentifier.trim(),recoveryCode.trim());
-    setAuthLoading(false);
+    const processing=startUpecProcessing('Updating your password securely…');setAuthLoading(true);
+    let result;try { result = await changePassword(newPassword,recoveryIdentifier.trim(),recoveryCode.trim()); } finally { setAuthLoading(false); processing.end(); }
     if(!result.success) setAuthError(result.error || 'Check your recovery email and code.');
     else {setAuthSuccess('Password updated. Please sign in.');setAuthMode('signin');}
   };
@@ -228,16 +238,12 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     'email-verify': { heading: 'Confirm Your Email Address', description: 'Keep your contact details accurate for important account updates.', benefits: ['Confirm your email', 'Protect your account', 'Stay informed', 'Continue to sign in'] },
   };
   const promo = promoCopy[authMode];
-  // Each authentication step has its own photographic treatment.
-  const promoImages: Record<AuthMode, { src: string; alt: string; position: string }> = {
-    signin: { src: '/images/auth_student.jpg', alt: 'Student ready to continue studying', position: 'center top' },
-    register: { src: '/images/african_students_hero.jpg', alt: 'Students beginning their academic journey', position: 'center center' },
-    'forgot-password': { src: '/images/student_support.jpg', alt: 'Student receiving academic support', position: 'center center' },
-    'reset-password': { src: '/images/student_writing_banner.jpg', alt: 'Student working at a desk', position: 'center center' },
-    'otp-verify': { src: '/images/classroom.jpg', alt: 'Students learning in a classroom', position: 'center center' },
-    'email-verify': { src: '/images/campus_atmosphere.jpg', alt: 'Academic learning environment', position: 'center center' },
+  // One consistent, professionally dressed Black African student portrait across every authentication step.
+  const promoImage = {
+    src: 'https://images.pexels.com/photos/5940858/pexels-photo-5940858.jpeg?auto=compress&cs=tinysrgb&w=1800',
+    alt: 'Black African male student in smart formal attire standing confidently in a university library',
+    position: 'center center',
   };
-  const promoImage = promoImages[authMode];
   const panelsReversed = authMode === 'register';
 
   return (
@@ -295,7 +301,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
           {/* Top Header section inside left panel */}
           <div className="relative z-20 min-w-0 max-w-full xl:max-w-[56%]">
             <div className="mb-4">
-              <UniversityPathwayLogo />
+              <UniversityPathwayLogo variant="footer" />
             </div>
 
             <h1 className="font-serif text-[clamp(1.45rem,2.35vw,2.35rem)] font-black text-white leading-tight tracking-tight mt-2 break-words">
@@ -331,10 +337,6 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                 clipPath: 'polygon(32% 0%, 100% 0%, 100% 100%, 0% 100%)',
                 objectPosition: promoImage.position,
               }}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).onerror = null;
-                (e.currentTarget as HTMLImageElement).src = '/images/african_students_hero.jpg';
-              }}
             />
           </div>
 
@@ -346,10 +348,6 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
               alt=""
               className="absolute inset-0 h-full w-full object-cover"
               style={{ objectPosition: promoImage.position }}
-              onError={(event) => {
-                event.currentTarget.onerror = null;
-                event.currentTarget.src = '/images/african_students_hero.jpg';
-              }}
             />
             <div className="absolute inset-0 bg-gradient-to-b from-[#091b46] via-[#091b46]/70 via-[30%] to-[#091b46]/40" />
             <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#040c24] via-[#040c24]/75 to-transparent" />
@@ -465,21 +463,6 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                 >
                   ← Back to Sign In
                 </button>
-              </div>
-            )}
-
-            {/* Error & Success Feedback Alerts */}
-            {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-                <AlertCircle size={15} className="shrink-0 text-red-600" />
-                <span>{authError}</span>
-              </div>
-            )}
-
-            {authSuccess && (
-              <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
-                <CheckCircle2 size={15} className="shrink-0 text-emerald-600 mt-0.5" />
-                <span>{authSuccess}</span>
               </div>
             )}
 

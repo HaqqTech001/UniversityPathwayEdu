@@ -1,16 +1,20 @@
 import React,{useState} from 'react';
 import {staffSignIn} from './api';
+import {startUpecProcessing} from '../utils/upecProcessing';
+import {notifyPortal} from '../components/PortalToasts';
 export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-header.png'}){
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
  const [showPassword,setShowPassword]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
+ React.useEffect(()=>{if(error)notifyPortal('error',error);},[error]);
  const submit=async(event)=>{
   event.preventDefault();if(busy)return;setBusy(true);setError('');
-  try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false)setError('Your staff session could not be verified. Please try again.');}
+  const processing=startUpecProcessing('Signing you in…');
+  try{await staffSignIn(email.trim(),password);const verified=await onSuccess();if(verified===false)setError('Your sign-in could not be verified. Please try again.');else{notifyPortal('success','You are now signed in.');await new Promise(resolve=>window.setTimeout(resolve,650));}}
   catch(err){setError(err instanceof Error?err.message:'Unable to sign in');}
-  finally{setBusy(false);}
+  finally{setBusy(false);processing.end();}
  };
  return <main className="ops-login-screen">
   <div className="ops-login-layout">
@@ -29,17 +33,28 @@ export default function StaffLogin({onSuccess,logoSrc='/pathway-logos/pathway-he
     <div className="ops-login-feature-footer">UNIVERSITY PATHWAY EDUCATIONAL CONSULT <small>EDUCATION · GUIDANCE · OPPORTUNITY</small></div>
    </aside>
    <section className="ops-login-card" aria-labelledby="ops-login-title">
-    <div className="ops-login-logo"><img src={logoSrc} alt="University Pathway Educational Consult" /></div>
+    <div className="ops-login-logo" aria-label="University Pathway Educational Consult">
+     <img
+      src={logoSrc}
+      alt="University Pathway Educational Consult"
+      width="300"
+      height="100"
+      loading="eager"
+      decoding="async"
+      onError={(event)=>{const image=event.currentTarget;if(!image.dataset.fallback){image.dataset.fallback='true';image.src='/logo/pathway-footer.png';}else{image.style.display='none';const fallback=image.parentElement?.querySelector('[data-logo-fallback]');if(fallback)fallback.style.display='block';}}}
+     />
+     <span data-logo-fallback style={{display:'none',fontWeight:900,letterSpacing:'.08em',fontSize:'18px',color:'#111a43',textAlign:'center'}}>UNIVERSITY PATHWAY<br/><small style={{fontSize:'10px',letterSpacing:'.18em'}}>EDUCATIONAL CONSULT</small></span>
+    </div>
     <h2 id="ops-login-title">Staff Sign In</h2>
     <p className="ops-login-intro">Access the University Pathway Admin Desk to manage admissions, programmes, students and more.</p>
     <form onSubmit={submit} className="ops-login-form">
      <label htmlFor="ops-login-email">Email address</label><input id="ops-login-email" required type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com"/>
      <label htmlFor="ops-login-password">Password</label>
      <div className="ops-login-password"><input id="ops-login-password" required type={showPassword?'text':'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} /><button type="button" aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'Hide':'Show'}</button></div>
-     {error&&<p role="alert" className="ops-login-error">{error}</p>}
-     <button className="ops-login-submit" disabled={busy} type="submit">{busy?'Verifying credentials…':'Sign In →'}</button>
+
+     <button className="ops-login-submit" disabled={busy} type="submit">{busy?'Signing in…':'Sign In →'}</button>
     </form>
-    <div className="ops-login-security"><strong>◇ Secure Staff Access</strong><p>For authorised UPEC staff only. Permissions are validated by the administration service.</p></div>
+    <div className="ops-login-security"><strong>◇ Secure Staff Access</strong><p>For authorised UPEC staff only. Only authorised staff can sign in here.</p></div>
    </section>
   </div>
  </main>;

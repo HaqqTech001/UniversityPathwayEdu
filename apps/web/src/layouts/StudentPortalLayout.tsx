@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   ChevronRight,
+  ChevronDown,
   ShieldCheck,
   ExternalLink,
   ChevronLeft,
@@ -38,6 +39,7 @@ export const STUDENT_PORTAL_NAV_ITEMS: PortalNavItem[] = [
   { id: 'documents', label: 'Documents', icon: FileText },
   { id: 'cbt', label: 'CBT Practice', icon: BookOpenCheck },
   { id: 'resources', label: 'Learning Resources', icon: BookOpen },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'notices', label: 'Notice Board', icon: Bell },
   { id: 'messages', label: 'Messages', icon: Mail },
   { id: 'payments', label: 'Payments', icon: CreditCard },
@@ -61,6 +63,7 @@ export default function StudentPortalLayout({
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   useEffect(() => {
     let mounted=true;
     const refresh=async()=>{const token=getStudentToken();if(!token)return;try{const data=await upecAuthApi.studentNotifications(token);if(mounted)setUnreadCount(data.notifications.filter(n=>!n.read).length);}catch{ /* notification access must never block portal navigation */ }};
@@ -68,6 +71,18 @@ export default function StudentPortalLayout({
     window.addEventListener('upec-notifications-changed',refresh);
     return()=>{mounted=false;window.clearInterval(timer);window.removeEventListener('upec-notifications-changed',refresh);};
   },[activeTab]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setProfileMenuOpen(false); };
+    const closeOnOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('[data-student-profile-menu]')) setProfileMenuOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('mousedown', closeOnOutside);
+    return () => { window.removeEventListener('keydown', closeOnEscape); document.removeEventListener('mousedown', closeOnOutside); };
+  }, [profileMenuOpen]);
 
   // Keyboard Escape listener & body scroll lock for mobile drawer
   useEffect(() => {
@@ -103,11 +118,11 @@ export default function StudentPortalLayout({
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-[#0b1a42] flex flex-col font-sans">
+    <div className="flex h-dvh max-h-dvh min-h-0 flex-col overflow-hidden bg-[#f4f7fb] font-sans text-[#0b1a42]">
       {/* =========================================================================
           COMPACT PORTAL TOP BAR
           ========================================================================= */}
-      <header className="sticky top-0 z-40 bg-[#08163b] text-white border-b border-[#0f2150] shadow-sm">
+      <header className="sticky top-0 z-40 shrink-0 bg-[#08163b] text-white border-b border-[#0f2150] shadow-sm">
         <div className="mx-auto flex min-h-[64px] items-center justify-between gap-3 px-3 py-2 sm:px-5 lg:min-h-[70px] lg:px-6">
           {/* Left: Hamburger & Institution Branding */}
           <div className="flex items-center gap-3">
@@ -144,43 +159,29 @@ export default function StudentPortalLayout({
 
           {/* Right: Notifications, Identity Card & Logout */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Notification Bell */}
-            <button
-              type="button"
-              onClick={() => handleSelectTab('notices')}
-              className="relative p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-200 transition-colors cursor-pointer"
-              title="Notifications"
-            >
+            {/* Notifications open the dedicated notification centre. */}
+            <button type="button" onClick={() => handleSelectTab('notifications')} aria-label="Open notifications" title="Notifications" className="relative inline-flex shrink-0 rounded-xl bg-white/5 p-2.5 text-slate-200 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0bb5b]">
               <Bell size={18} />
-              {unreadCount>0&&<span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-[#c62839] px-1 py-0.5 text-[10px] font-bold text-white" aria-label={`${unreadCount} unread notifications`}>{unreadCount>99?'99+':unreadCount}</span>}
+              {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#c62839] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#08163b]" aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
 
-            {/* Student Identity Pill */}
-            <div className="flex items-center gap-2.5 pl-2 border-l border-white/15">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#c62839] to-[#e84d60] text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-inner">
-                {currentUser?.biodata.firstName?.[0] || 'U'}
-                {currentUser?.biodata.surname?.[0] || 'P'}
-              </div>
-              <div className="hidden sm:block text-left text-xs leading-tight">
-                <p className="font-bold text-white truncate max-w-[130px]">
-                  {currentUser?.fullName || 'Student'}
-                </p>
-                <p className="text-[10px] text-slate-300 font-mono">
-                  {currentUser?.studentId || currentUser?.regNumber || 'Registration pending'}
-                </p>
-              </div>
+            {/* Student account menu: initials open the menu; sign-out is always last. */}
+            <div className="relative" data-student-profile-menu>
+              <button type="button" onClick={() => setProfileMenuOpen(value => !value)} aria-haspopup="menu" aria-expanded={profileMenuOpen} aria-label="Open student account menu" className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 p-1.5 text-white transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0bb5b] sm:px-3 sm:py-1.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-gradient-to-tr from-[#c62839] to-[#e84d60] text-xs font-extrabold text-white shadow-inner">{currentUser?.biodata.firstName?.[0] || 'U'}{currentUser?.biodata.surname?.[0] || 'P'}</span>
+                <span className="hidden max-w-[130px] text-left text-xs leading-tight sm:block"><span className="block truncate font-bold">{currentUser?.fullName || 'Student'}</span><span className="mt-0.5 block truncate text-[10px] font-mono text-slate-300">{currentUser?.studentId || currentUser?.regNumber || 'Registration pending'}</span></span>
+                <ChevronDown size={14} className="hidden text-slate-300 sm:block" />
+              </button>
+              {profileMenuOpen && <div role="menu" className="site-dropdown-enter absolute right-0 z-[60] mt-2 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white py-2 text-[#111A43] shadow-2xl">
+                <div className="border-b border-slate-100 px-4 py-3"><p className="truncate text-xs font-extrabold">{currentUser?.fullName || 'Student account'}</p><p className="mt-1 truncate text-[11px] text-slate-500">{currentUser?.email || 'Student portal account'}</p></div>
+                <div className="py-1 text-xs font-semibold">
+                  <button type="button" role="menuitem" onClick={() => {setProfileMenuOpen(false);handleSelectTab('profile');}} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-slate-700 transition hover:bg-slate-50"><User size={15} className="text-[#c62839]"/>My Profile</button>
+                  <button type="button" role="menuitem" onClick={() => {setProfileMenuOpen(false);handleSelectTab('settings');}} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-slate-700 transition hover:bg-slate-50"><Settings size={15} className="text-[#2563eb]"/>Account Settings</button>
+                  <button type="button" role="menuitem" onClick={() => {setProfileMenuOpen(false);onNavigate('/');}} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-slate-700 transition hover:bg-slate-50"><ExternalLink size={15} className="text-slate-500"/>Return to Public Website</button>
+                </div>
+                <div className="border-t border-slate-100 pt-1"><button type="button" role="menuitem" onClick={handleSignOut} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-extrabold text-[#c62839] transition hover:bg-red-50"><LogOut size={15}/>Sign Out</button></div>
+              </div>}
             </div>
-
-            {/* Logout Action */}
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/30 text-xs font-bold transition-colors cursor-pointer ml-1"
-              title="Sign Out of Portal"
-            >
-              <LogOut size={14} />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
           </div>
         </div>
       </header>
@@ -188,10 +189,10 @@ export default function StudentPortalLayout({
       {/* =========================================================================
           PORTAL SHELL: LEFT SIDEBAR / DRAWER + MAIN CONTENT AREA
           ========================================================================= */}
-      <div className="flex-1 flex relative">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* DESKTOP LEFT SIDEBAR */}
         <aside
-          className={`hidden lg:flex flex-col bg-[#0b1a42] text-white transition-all duration-300 border-r border-[#152a5e] shrink-0 sticky top-[70px] h-[calc(100vh-70px)] ${
+          className={`hidden lg:flex h-full min-h-0 flex-col bg-[#0b1a42] text-white transition-all duration-300 border-r border-[#152a5e] shrink-0 ${
             isDesktopCollapsed ? 'w-[76px]' : 'w-[248px] xl:w-[260px]'
           }`}
         >
@@ -364,7 +365,7 @@ export default function StudentPortalLayout({
         )}
 
         {/* DEDICATED MAIN CONTENT AREA */}
-        <main className="app-scroll-refresh min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8">
+        <main className={activeTab === 'messages' ? "app-scroll-refresh flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0" : "app-scroll-refresh min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-4 sm:px-5 sm:py-6 lg:px-6 lg:py-7 xl:px-8"}>
           {children}
         </main>
       </div>

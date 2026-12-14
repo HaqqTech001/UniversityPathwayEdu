@@ -40,6 +40,12 @@ export default function LearningResourcesTabView({
   currentUser,
   onNavigateTab,
 }: LearningResourcesTabViewProps) {
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRefreshRevision(value => value + 1);
+    window.addEventListener('upec-app-pull-refresh', refresh);
+    return () => window.removeEventListener('upec-app-pull-refresh', refresh);
+  }, [refreshRevision]);
   const [searchQuery, setSearchQuery] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');

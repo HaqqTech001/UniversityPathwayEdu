@@ -426,8 +426,8 @@ export default function ResourcesPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-16 sm:py-20">
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/resources_hero.jpg"
-            alt="University Pathway Library and Study Resource Centre"
+            src="https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=2200"
+            alt="Students preparing for examinations with laptops in a library"
             className="w-full h-full object-cover object-center opacity-30"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#08163b] via-[#08163b]/95 to-[#08163b]/60" />

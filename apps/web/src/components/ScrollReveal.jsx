@@ -1,7 +1,7 @@
 import React, {useEffect,useRef,useState} from 'react';
 
 /** Accessible, once-only scroll reveals with visible fallback for reduced motion. */
-export default function ScrollReveal({children,from='up',delay=0,className='',as:Tag='div',threshold=0.08,once=true}){
+export default function ScrollReveal({children,from='up',delay=0,className='',as:Tag='div',threshold=0.08,once=false}){
  const ref=useRef(null);
  const [visible,setVisible]=useState(false);
  const [reduced,setReduced]=useState(()=>typeof window!=='undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true);
@@ -22,7 +22,7 @@ export default function ScrollReveal({children,from='up',delay=0,className='',as
   observer.observe(el);
   return()=>observer.disconnect();
  },[threshold,once,reduced]);
- const offsets={left:'translate3d(-32px,0,0)',right:'translate3d(32px,0,0)',down:'translate3d(0,-24px,0)',scale:'translate3d(0,16px,0) scale(.97)',up:'translate3d(0,28px,0)'};
+ const offsets={left:'translate3d(-48px,0,0)',right:'translate3d(48px,0,0)',down:'translate3d(0,-32px,0)',scale:'translate3d(0,18px,0) scale(.96)',up:'translate3d(0,32px,0)'};
  const show=visible||reduced;
  return <Tag ref={ref} className={className} data-reveal={from} style={{
   opacity:show?1:0,

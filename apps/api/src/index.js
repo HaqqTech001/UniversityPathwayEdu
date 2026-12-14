@@ -1,8 +1,9 @@
-import {handleBachsWebhook} from './bachs-payments.js';
+import {handleBachsWebhook,studentBachsPayments,staffBachsPayments} from './bachs-payments.js';
 import {queueMonthlyPaymentReminders} from './payment-reminders.js';
 import educationNews from './education-news.js';
-import {queueExamReminders,processEmailOutbox} from './notification-worker.js';
+import {queueExamReminders,processEmailOutbox,processPushOutbox} from './notification-worker.js';
 import publicBlog from './public-blog.js';
+import {siteContentPublic} from './site-content.js';
 import 'dotenv/config';
 import express from 'express';
 import localAuth from './local-auth.js';
@@ -38,10 +39,13 @@ app.use((req,res,next)=>{
  next();
 });
 app.use('/api/blog',publicBlog);
+app.use('/api/site-content',siteContentPublic);
 app.use('/api/news',educationNews);
 app.use('/api/auth',localAuth);
 app.use('/api/student',studentPortal);
+app.use('/api/student/finance/bachs',studentBachsPayments);
 app.use('/api/staff',staffPortal);
+app.use('/api/staff/finance/bachs',staffBachsPayments);
 app.post('/api/internal/notifications/process',async(req,res)=>{
  const expected=process.env.NOTIFICATION_WORKER_SECRET;
  const token=req.headers.authorization;
@@ -54,7 +58,10 @@ app.post('/api/internal/notifications/process',async(req,res)=>{
   try{paymentReminders=await queueMonthlyPaymentReminders();}
   catch(error){console.error('Payment reminder queue unavailable:',error);paymentReminders={queued:0,skipped:true};}
   const delivery=await processEmailOutbox();
-  res.json({reminders,paymentReminders,delivery});
+  let pushDelivery={configured:false,claimed:0,sent:0,failed:0};
+  try{pushDelivery=await processPushOutbox();}
+  catch(error){console.error('Browser push delivery worker failed:',error);pushDelivery={configured:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY),claimed:0,sent:0,failed:0,error:'Push delivery worker failed'};}
+  res.json({reminders,paymentReminders,delivery,pushDelivery});
  }catch(error){console.error('Notification worker failed',error);res.status(503).json({error:'Notification worker unavailable'});}
 });
 app.get('/health',(_req,res)=>res.json({status:'ok',service:'upec-api'}));

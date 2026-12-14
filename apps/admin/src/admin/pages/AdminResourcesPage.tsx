@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { startUpecProcessing } from '../../utils/upecProcessing';
 import {
   BookOpen, FileText, Video, Globe, ClipboardList, Search, Plus, Upload,
-  Eye, RefreshCw, X, CheckCircle2, AlertCircle, Loader2, Filter, Download, ExternalLink,
+  Eye, X, CheckCircle2, AlertCircle, Loader2, Filter, Download, ExternalLink,
 } from 'lucide-react';
 
 type ResourceType = 'document' | 'video' | 'website' | 'exercise';
@@ -85,7 +86,6 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [programmes, setProgrammes] = useState<Programme[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -110,9 +110,8 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  const load = useCallback(async (quiet = false) => {
-    if (quiet) setRefreshing(true);
-    else setLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     setError('');
     try {
       const [resourceData, catalogue] = await Promise.all([
@@ -131,11 +130,11 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       setError(err instanceof Error ? err.message : 'Unable to load learning resources.');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const refresh=()=>{void load();};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[load]);
 
   const loadMoreResources = async () => {
     if (loadingMoreResources || !hasMoreResources) return;
@@ -209,6 +208,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
     if (!form.subjectId) { setError('Choose the subject this resource belongs to.'); return; }
     if (!editingResource && uploadMode === 'file' && !file) { setError('Choose a file to upload.'); return; }
     if (uploadMode === 'file' && file && file.size > FILE_LIMIT) { setError('The selected file exceeds the 8 MB upload limit.'); return; }
+    const processing = startUpecProcessing(editingResource ? 'Saving your learning resource changes…' : 'Uploading and saving the learning resource…');
     setSaving(true);
     setError('');
     setNotice('');
@@ -262,18 +262,20 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       }
       resetUpload();
       if (!editingResource) notify('Learning resource saved as a draft. Review it before publishing.');
-      await load(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save this resource.');
     } finally {
       setSaving(false);
       setUploadStep('');
+      processing.end();
     }
   };
 
   const changeDownloadPermission = async (resource: Resource) => {
     if (statusBusyId) return;
     const nextValue = !resource.allow_downloads;
+    const processing = startUpecProcessing('Updating student download permissions…');
     setStatusBusyId(resource.id);
     setError('');
     try {
@@ -289,6 +291,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       setError(err instanceof Error ? err.message : 'Unable to update download permission.');
     } finally {
       setStatusBusyId(null);
+      processing.end();
     }
   };
 
@@ -296,6 +299,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
     if (statusBusyId) return;
     const nextStatus: ResourceStatus = resource.status === 'published' ? 'draft' : 'published';
     if (nextStatus === 'published' && !window.confirm('Publish this resource? Approved students will be able to access it.')) return;
+    const processing = startUpecProcessing(nextStatus === 'published' ? 'Publishing the learning resource for students…' : 'Updating learning resource availability…');
     setStatusBusyId(resource.id);
     setError('');
     try {
@@ -304,11 +308,12 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
         body: JSON.stringify({ status: nextStatus }),
       });
       notify(nextStatus === 'published' ? 'Resource published for eligible students.' : 'Resource moved back to draft.');
-      await load(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update resource status.');
     } finally {
       setStatusBusyId(null);
+      processing.end();
     }
   };
 
@@ -337,6 +342,7 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       return;
     }
     if (!window.confirm('Permanently delete "' + resource.title + '" and its stored file, if any? This cannot be undone.')) return;
+    const processing = startUpecProcessing('Deleting the selected learning resource…');
     setDeletingId(resource.id);
     setError('');
     try {
@@ -345,11 +351,12 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
       notify(result.storageCleanupPending
         ? 'Draft deleted, but its stored file needs administrator cleanup.'
         : 'Draft resource deleted.', result.storageCleanupPending ? 'error' : 'success');
-      await load(true);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete this resource.');
     } finally {
       setDeletingId(null);
+      processing.end();
     }
   };
 
@@ -377,13 +384,13 @@ export default function AdminResourcesPage({ canPublish = false }: { canPublish?
 
   return (
     <div className="min-w-0 space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-extrabold text-[#111A43] sm:text-2xl">Learning Resources</h1><p className="mt-1 text-xs text-slate-500">Manage study documents, lessons and practice materials.</p></div><div className="flex gap-2"><button type="button" onClick={()=>void load(true)} disabled={refreshing} className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600"><RefreshCw size={16} className={refreshing?'animate-spin':''}/></button><button type="button" onClick={()=>{setError('');setUploadOpen(true)}} className="inline-flex items-center gap-2 rounded-xl bg-[#C62839] px-4 py-2.5 text-xs font-bold text-white"><Plus size={15}/>Upload resource</button></div></header>
+      <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-extrabold text-[#111A43] sm:text-2xl">Learning Resources</h1><p className="mt-1 text-xs text-slate-500">Manage study documents, lessons and practice materials.</p></div><div className="flex gap-2"><button type="button" onClick={()=>{setError('');setUploadOpen(true)}} className="inline-flex items-center gap-2 rounded-xl bg-[#C62839] px-4 py-2.5 text-xs font-bold text-white"><Plus size={15}/>Upload resource</button></div></header>
       {error&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}{notice&&<div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[{label:'All resources',value:resources.length,icon:<BookOpen size={17}/>,tone:'text-[#111A43] bg-[#111A43]/[0.07]'},{label:'Published',value:publishedCount,icon:<CheckCircle2 size={17}/>,tone:'text-emerald-700 bg-emerald-50'},{label:'Drafts',value:draftCount,icon:<FileText size={17}/>,tone:'text-amber-700 bg-amber-50'},{label:'External links',value:linkCount,icon:<Globe size={17}/>,tone:'text-blue-700 bg-blue-50'}].map(item=><article key={item.label} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm"><span className={'flex h-10 w-10 items-center justify-center rounded-xl '+item.tone}>{item.icon}</span><div><p className="text-2xl font-black leading-none text-[#111A43]">{item.value}</p><p className="mt-1 text-[11px] font-semibold text-slate-500">{item.label}</p></div></article>)}</section>
       <section className="flex items-center gap-2"><label className="relative min-w-0 flex-1"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a document, lesson or subject…" className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-[#111A43] focus:ring-2 focus:ring-[#111A43]/10"/></label><button type="button" onClick={()=>setFilterOpen(true)} aria-label="Filter resources" className="relative flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#111A43]"><Filter size={17}/><span className="hidden sm:inline">Filters</span>{(programmeFilter!=='all'||subjectFilter!=='all'||typeFilter!=='all'||statusFilter!=='all')&&<i className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#C62839]"/>}</button></section>
-      <section className="space-y-3"><div className="flex items-center justify-between"><div><h2 className="text-sm font-extrabold text-[#111A43]">Resource library</h2><p className="mt-0.5 text-[11px] text-slate-500">{filtered.length} matching resources</p></div><span className="text-[10px] text-slate-400">Select a card for details</span></div>
-      {loading?<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{[1,2,3,4,5,6].map(n=><div key={n} className="h-52 animate-pulse rounded-2xl bg-slate-100"/>)}</div>:pageItems.length===0?<div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center"><BookOpen size={28} className="mx-auto text-slate-300"/><p className="mt-3 text-sm font-bold text-slate-700">{resources.length?'No matching resources':'Your resource library is empty'}</p><p className="mt-1 text-xs text-slate-500">Try changing your search or filters, or upload a resource.</p></div>:<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{pageItems.map(resource=>{const subject=subjectMap.get(resource.subject_id);const programme=getProgramme(resource);const ext=resource.storage_path?.split('.').pop()?.toUpperCase()||'LINK';return <button key={resource.id} type="button" onClick={()=>setSelectedId(resource.id)} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#111A43]/20"><div className={'relative flex h-36 items-center justify-center '+(resource.resource_type==='video'?'bg-gradient-to-br from-[#111A43] to-[#354779]':resource.resource_type==='exercise'?'bg-gradient-to-br from-amber-50 to-orange-100':resource.resource_type==='website'?'bg-gradient-to-br from-sky-50 to-blue-100':'bg-gradient-to-br from-slate-100 to-slate-200')}>{resource.resource_type==='document'?<div className="h-[108px] w-[82px] -rotate-2 rounded-md border border-slate-200 bg-white p-2.5 shadow-xl transition group-hover:rotate-0"><div className="flex justify-between border-b border-slate-100 pb-2"><span className="h-1.5 w-8 rounded bg-[#C62839]"/><span className="text-[7px] font-black text-slate-400">{ext}</span></div><div className="mt-3 space-y-2"><span className="block h-1 rounded bg-slate-200"/><span className="block h-1 w-4/5 rounded bg-slate-200"/><span className="block h-1 rounded bg-slate-200"/><span className="block h-1 w-2/3 rounded bg-slate-100"/></div></div>:<span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/85 text-[#111A43] shadow">{typeIcon(resource.resource_type)}</span>}<span className={'absolute left-3 top-3 rounded-md px-2 py-1 text-[9px] font-bold '+(resource.status==='published'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800')}>{resource.status}</span><span className="absolute bottom-3 right-3 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-slate-600">{typeLabel(resource.resource_type)}</span></div><div className="p-3.5"><h3 className="line-clamp-2 min-h-10 text-xs font-extrabold leading-5 text-[#111A43] group-hover:text-[#C62839]">{resource.title}</h3><p className="mt-1 line-clamp-2 min-h-8 text-[10px] leading-4 text-slate-500">{resource.description||'No summary provided.'}</p><div className="mt-2 border-t border-slate-100 pt-2"><p className="truncate text-[10px] font-bold text-slate-600">{subject?.name||'Subject unavailable'}</p><div className="mt-1 flex justify-between gap-2 text-[9px] text-slate-400"><span className="truncate">{programme?.name||'Programme'}</span><span className="shrink-0">{formatDate(resource.created_at)}</span></div></div></div></button>})}</div>}
-      {!loading&&filtered.length>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] text-slate-500"><span>Showing {(page-1)*pageSize+1}–{Math.min(page*pageSize,filtered.length)} of {filtered.length}</span><div className="flex items-center gap-2"><select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))} className="rounded-lg border border-slate-200 px-2 py-1.5"><option value={15}>15 / page</option><option value={30}>30 / page</option><option value={50}>50 / page</option></select><button type="button" disabled={page<=1} onClick={()=>setPage(v=>Math.max(1,v-1))} className="rounded-lg border px-3 py-1.5 disabled:opacity-40">Previous</button><span>{page}/{pageCount}</span><button type="button" disabled={page>=pageCount} onClick={()=>setPage(v=>Math.min(pageCount,v+1))} className="rounded-lg border px-3 py-1.5 disabled:opacity-40">Next</button></div></div>}
+      <section className="flex min-h-[360px] max-h-[min(72dvh,820px)] min-w-0 flex-col gap-3 overflow-hidden"><div className="shrink-0 flex items-center justify-between"><div><h2 className="text-sm font-extrabold text-[#111A43]">Resource library</h2><p className="mt-0.5 text-[11px] text-slate-500">{filtered.length} matching resources</p></div><span className="text-[10px] text-slate-400">Select a card for details</span></div>
+      {loading?<div className="min-h-0 flex-1 grid grid-cols-2 gap-3 overflow-y-auto overscroll-contain sm:grid-cols-3 xl:grid-cols-4">{[1,2,3,4,5,6].map(n=><div key={n} className="h-52 animate-pulse rounded-2xl bg-slate-100"/>)}</div>:pageItems.length===0?<div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center"><BookOpen size={28} className="mx-auto text-slate-300"/><p className="mt-3 text-sm font-bold text-slate-700">{resources.length?'No matching resources':'Your resource library is empty'}</p><p className="mt-1 text-xs text-slate-500">Try changing your search or filters, or upload a resource.</p></div>:<div className="min-h-0 flex-1 grid grid-cols-2 content-start gap-3 overflow-y-auto overscroll-contain sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{pageItems.map(resource=>{const subject=subjectMap.get(resource.subject_id);const programme=getProgramme(resource);const ext=resource.storage_path?.split('.').pop()?.toUpperCase()||'LINK';return <button key={resource.id} type="button" onClick={()=>setSelectedId(resource.id)} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#111A43]/20"><div className={'relative flex h-36 items-center justify-center '+(resource.resource_type==='video'?'bg-gradient-to-br from-[#111A43] to-[#354779]':resource.resource_type==='exercise'?'bg-gradient-to-br from-amber-50 to-orange-100':resource.resource_type==='website'?'bg-gradient-to-br from-sky-50 to-blue-100':'bg-gradient-to-br from-slate-100 to-slate-200')}>{resource.resource_type==='document'?<div className="h-[108px] w-[82px] -rotate-2 rounded-md border border-slate-200 bg-white p-2.5 shadow-xl transition group-hover:rotate-0"><div className="flex justify-between border-b border-slate-100 pb-2"><span className="h-1.5 w-8 rounded bg-[#C62839]"/><span className="text-[7px] font-black text-slate-400">{ext}</span></div><div className="mt-3 space-y-2"><span className="block h-1 rounded bg-slate-200"/><span className="block h-1 w-4/5 rounded bg-slate-200"/><span className="block h-1 rounded bg-slate-200"/><span className="block h-1 w-2/3 rounded bg-slate-100"/></div></div>:<span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/85 text-[#111A43] shadow">{typeIcon(resource.resource_type)}</span>}<span className={'absolute left-3 top-3 rounded-md px-2 py-1 text-[9px] font-bold '+(resource.status==='published'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800')}>{resource.status}</span><span className="absolute bottom-3 right-3 rounded-md bg-white/90 px-2 py-1 text-[9px] font-bold text-slate-600">{typeLabel(resource.resource_type)}</span></div><div className="p-3.5"><h3 className="line-clamp-2 min-h-10 text-xs font-extrabold leading-5 text-[#111A43] group-hover:text-[#C62839]">{resource.title}</h3><p className="mt-1 line-clamp-2 min-h-8 text-[10px] leading-4 text-slate-500">{resource.description||'No summary provided.'}</p><div className="mt-2 border-t border-slate-100 pt-2"><p className="truncate text-[10px] font-bold text-slate-600">{subject?.name||'Subject unavailable'}</p><div className="mt-1 flex justify-between gap-2 text-[9px] text-slate-400"><span className="truncate">{programme?.name||'Programme'}</span><span className="shrink-0">{formatDate(resource.created_at)}</span></div></div></div></button>})}</div>}
+      {!loading&&filtered.length>0&&<div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] text-slate-500"><span>Showing {(page-1)*pageSize+1}–{Math.min(page*pageSize,filtered.length)} of {filtered.length}</span><div className="flex items-center gap-2"><select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))} className="rounded-lg border border-slate-200 px-2 py-1.5"><option value={15}>15 / page</option><option value={30}>30 / page</option><option value={50}>50 / page</option></select><button type="button" disabled={page<=1} onClick={()=>setPage(v=>Math.max(1,v-1))} className="rounded-lg border px-3 py-1.5 disabled:opacity-40">Previous</button><span>{page}/{pageCount}</span><button type="button" disabled={page>=pageCount} onClick={()=>setPage(v=>Math.min(pageCount,v+1))} className="rounded-lg border px-3 py-1.5 disabled:opacity-40">Next</button></div></div>}
       {hasMoreResources&&<div className="text-center"><button type="button" onClick={()=>void loadMoreResources()} disabled={loadingMoreResources} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#111A43]">{loadingMoreResources?'Loading…':'Load more resources'}</button></div>}</section>
       {filterOpen&&<div className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/50 p-3" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setFilterOpen(false)}}><section role="dialog" aria-modal="true" aria-labelledby="resource-filter-title" className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h2 id="resource-filter-title" className="text-sm font-extrabold text-[#111A43]">Filter resources</h2><p className="mt-1 text-[11px] text-slate-500">Select the entries to display.</p></div><button type="button" onClick={()=>setFilterOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={17}/></button></div><div className="grid gap-3 p-5 sm:grid-cols-2"><label className="text-xs font-bold text-slate-700">Programme<select value={programmeFilter} onChange={e=>{setProgrammeFilter(e.target.value);setSubjectFilter('all')}} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal"><option value="all">All programmes</option>{programmes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label className="text-xs font-bold text-slate-700">Subject<select value={subjectFilter} onChange={e=>setSubjectFilter(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal"><option value="all">All subjects</option>{subjects.filter(x=>programmeFilter==='all'||x.programme_id===programmeFilter).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label className="text-xs font-bold text-slate-700">Type<select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal"><option value="all">All types</option><option value="document">Documents</option><option value="video">Videos</option><option value="website">Websites</option><option value="exercise">Exercises</option></select></label><label className="text-xs font-bold text-slate-700">Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option></select></label></div><div className="flex items-center justify-between border-t border-slate-100 px-5 py-4"><button type="button" onClick={()=>{setProgrammeFilter('all');setSubjectFilter('all');setTypeFilter('all');setStatusFilter('all')}} className="text-xs font-bold text-[#C62839]">Reset filters</button><button type="button" onClick={()=>setFilterOpen(false)} className="rounded-xl bg-[#111A43] px-5 py-2.5 text-xs font-bold text-white">Show {filtered.length} resources</button></div></section></div>}
       {selected&&<div className="fixed inset-0 z-[94] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-3 sm:p-5" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedId(null)}}><section role="dialog" aria-modal="true" aria-labelledby="resource-detail-title" className="my-auto grid w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl md:grid-cols-[0.85fr_1.15fr]"><div className="flex min-h-48 items-center justify-center bg-gradient-to-br from-[#111A43] to-[#354779] p-7"><div className="w-full max-w-[210px] rounded-xl bg-white p-5 text-[#111A43] shadow-xl"><div className="flex justify-between border-b border-slate-100 pb-3 text-[9px] font-black uppercase tracking-wider"><span className="text-[#C62839]">Learning material</span><span className="text-slate-400">{typeLabel(selected.resource_type)}</span></div><div className="py-5"><div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100">{typeIcon(selected.resource_type)}</div><h3 className="break-words text-sm font-extrabold">{selected.title}</h3><p className="mt-2 line-clamp-4 text-[10px] leading-4 text-slate-500">{selected.description||'Learning resource'}</p></div><p className="border-t border-slate-100 pt-3 text-[8px] font-bold uppercase tracking-widest text-slate-400">Learning library</p></div></div><div className="min-w-0 p-5 sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-extrabold uppercase tracking-widest text-[#C62839]">Resource details</p><h2 id="resource-detail-title" className="mt-2 break-words text-lg font-extrabold text-[#111A43]">{selected.title}</h2></div><button type="button" onClick={()=>setSelectedId(null)} aria-label="Close details" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{selected.description||'No summary has been added.'}</p><dl className="mt-5 grid grid-cols-2 gap-4 border-y border-slate-100 py-4 text-xs"><div><dt className="text-[10px] text-slate-400">Subject</dt><dd className="mt-1 font-bold text-slate-700">{activeSubject?.name||'Unavailable'}</dd></div><div><dt className="text-[10px] text-slate-400">Programme</dt><dd className="mt-1 font-bold text-slate-700">{activeProgramme?.name||'Unavailable'}</dd></div><div><dt className="text-[10px] text-slate-400">Upload date</dt><dd className="mt-1 font-bold text-slate-700">{formatDate(selected.created_at)}</dd></div><div><dt className="text-[10px] text-slate-400">Status</dt><dd className="mt-1 font-bold capitalize text-slate-700">{selected.status}</dd></div></dl><div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3"><div><p className="text-xs font-bold text-[#111A43]">Allow student access / downloads</p><p className="mt-0.5 text-[10px] text-slate-500">{selected.allow_downloads ? 'Students can open and download this resource.' : 'Students cannot open or download this resource while this is off.'}</p></div><button type="button" role="switch" aria-checked={selected.allow_downloads} disabled={statusBusyId===selected.id} onClick={()=>void changeDownloadPermission(selected)} className={'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-50 '+(selected.allow_downloads?'bg-emerald-600':'bg-slate-300')}><span className={'inline-block h-5 w-5 rounded-full bg-white shadow transition '+(selected.allow_downloads?'translate-x-6':'translate-x-1')}/><span className="sr-only">Allow student downloads</span></button></div><div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={()=>void openResource(selected)} disabled={openingId===selected.id} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#111A43] px-4 py-3 text-xs font-bold text-white disabled:opacity-50">{openingId===selected.id?<Loader2 size={14} className="animate-spin"/>:selected.resource_type==='document'?<Download size={15}/>:<ExternalLink size={15}/>} {selected.resource_type==='document'?'Download document':'Open resource'}</button>{selected.status==='draft'&&<button type="button" onClick={()=>editResource(selected)} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-700">Edit</button>}{canPublish&&<button type="button" onClick={()=>void changeStatus(selected)} disabled={statusBusyId===selected.id} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-700">{selected.status==='published'?'Unpublish':'Publish'}</button>}{selected.status==='draft'&&<button type="button" onClick={()=>void deleteResource(selected)} disabled={deletingId===selected.id} className="rounded-xl border border-rose-200 px-4 py-3 text-xs font-bold text-rose-700">{deletingId===selected.id?'Deleting…':'Delete'}</button>}</div><p className="mt-4 text-[10px] leading-4 text-slate-400">Student access requires publication and this download permission to be enabled.</p></div></section></div>}

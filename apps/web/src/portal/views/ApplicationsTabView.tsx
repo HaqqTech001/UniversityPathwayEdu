@@ -15,7 +15,7 @@ import {
   FileText,
   Printer,
   ShieldCheck,
-  RefreshCw,
+  X,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import StudentApplicationRegister from '../StudentApplicationRegister';
@@ -100,30 +100,48 @@ export default function ApplicationsTabView({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setShowRegisterNew(!showRegisterNew)}
+            onClick={() => setShowRegisterNew(true)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <FileText size={14} />
-            <span>{showRegisterNew ? 'Hide Registration' : '+ New Application'}</span>
+            <span>+ New Application</span>
           </button>
         </div>
       </div>
 
       {showRegisterNew && (
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-sm animate-in fade-in">
-          <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100 mb-4">
-            <div>
-              <h2 className="text-base font-bold text-[#111A43]">New Programme Application</h2>
-              <p className="mt-1 text-xs text-slate-500">Complete your application, acknowledge the conduct rules and upload payment evidence before submission.</p>
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-[#081638]/75 px-3 py-4 backdrop-blur-sm sm:items-center sm:px-6 sm:py-8"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowRegisterNew(false);
+              setConductAccepted(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-application-wizard-title"
+            className="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/70 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:max-h-[calc(100dvh-4rem)] sm:rounded-[26px]"
+          >
+          <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-[#e3e8f1] bg-white/95 px-5 py-4 backdrop-blur sm:px-7">
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#c62839]">Admissions · Application wizard</p>
+              <h2 id="new-application-wizard-title" className="mt-1 text-lg font-black tracking-tight text-[#111A43] sm:text-xl">New Programme Application</h2>
+              <p className="mt-1 hidden text-xs text-slate-500 sm:block">Follow each step to complete your application and submit your payment evidence.</p>
             </div>
             <button
               type="button"
+              aria-label="Close application wizard"
               onClick={() => { setShowRegisterNew(false); setConductAccepted(false); }}
-              className="text-xs font-bold text-slate-400 hover:text-slate-600"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-[#c62839] hover:bg-red-50 hover:text-[#c62839]"
             >
-              Close
+              <X size={18}/>
             </button>
-          </div>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           {!currentUser.profileCompleted ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Complete your student biodata first.</p>
@@ -155,6 +173,8 @@ export default function ApplicationsTabView({
           <div className="mt-6 border-t border-slate-100 pt-5">
             <StudentApplicationRegister />
           </div>
+          </div>
+          </section>
         </div>
       )}
 

@@ -89,6 +89,7 @@ export default function NoticeBoardTabView({
       await upecAuthApi.markNotificationRead(token,notice.id);
       setNotices(prev=>prev.map(item=>item.id===notice.id?{...item,isRead:true}:item));
       setSelectedNotice(prev=>prev?.id===notice.id?{...prev,isRead:true}:prev);
+      window.dispatchEvent(new Event('upec-notifications-changed'));
     }catch(error){setNoticeError(error instanceof Error?error.message:'Could not save read status.');}
   };
   const markAllAsRead = async () => {
@@ -245,7 +246,7 @@ export default function NoticeBoardTabView({
                   <div className="mt-3 flex items-center justify-between">
                     <button
                       type="button"
-                      onClick={() => setSelectedNotice(notice)}
+                      onClick={() => {setSelectedNotice(notice);void markNoticeRead(notice);}}
                       className="text-xs font-bold text-[#c62839] hover:underline cursor-pointer"
                     >
                       Read Details →

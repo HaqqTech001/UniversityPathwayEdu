@@ -110,8 +110,8 @@ export default function AdmissionsPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-16 sm:py-20">
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/admissions_hero.jpg"
-            alt="University Pathway Admissions"
+            src="https://images.pexels.com/photos/7176132/pexels-photo-7176132.jpeg?auto=compress&cs=tinysrgb&w=2200"
+            alt="African students focused on learning and taking notes"
             className="w-full h-full object-cover object-[70%_center] opacity-35 lg:opacity-50"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#08163b] via-[#08163b]/95 to-[#08163b]/40" />

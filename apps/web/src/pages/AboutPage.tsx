@@ -32,8 +32,8 @@ export default function AboutPage({ onNavigate }: PageProps) {
       <section className="relative isolate bg-[#08163b] text-white overflow-hidden py-20 sm:py-28">
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/about_hero.jpg"
-            alt="University Pathway Students"
+            src="https://images.pexels.com/photos/6281827/pexels-photo-6281827.jpeg?auto=compress&cs=tinysrgb&w=2200"
+            alt="African students learning in a classroom"
             className="w-full h-full object-cover object-[75%_center] opacity-35 lg:opacity-45"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#08163b] via-[#08163b]/95 to-[#08163b]/50" />
@@ -308,7 +308,7 @@ export default function AboutPage({ onNavigate }: PageProps) {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid md:grid-cols-2 gap-8">
             {[
               {
                 title: 'Modern Classrooms',
@@ -319,11 +319,6 @@ export default function AboutPage({ onNavigate }: PageProps) {
                 title: 'Resource Centre',
                 desc: 'Extensive library of verified past question compilations, syllabus breakdowns, and revision texts.',
                 image: '/images/resource_centre.jpg',
-              },
-              {
-                title: 'Conducive Atmosphere',
-                desc: 'A calm, dedicated academic space in Ilorin, Kwara State that eliminates outside distractions.',
-                image: '/images/campus_atmosphere.jpg',
               },
             ].map((facility) => (
               <div key={facility.title} className="bg-white/5 backdrop-blur-md rounded-3xl overflow-hidden border border-white/10 shadow-2xl flex flex-col group hover:border-[#f0bb5b]/50 transition-all">
@@ -380,13 +375,13 @@ export default function AboutPage({ onNavigate }: PageProps) {
             {
               name: 'Student Support Lead',
               role: 'Counselling & Student Affairs',
-              image: '/images/student_support.jpg',
+              image: null,
               desc: 'Provides career pathway guidance, university application advisory, and pastoral care for every enrolled scholar.',
             },
           ].map((leader) => (
             <div key={leader.role} className="bg-white rounded-3xl p-8 border border-slate-200/90 text-center shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col items-center">
               <div className="w-32 h-32 mx-auto rounded-full overflow-hidden border-4 border-slate-100 shadow-lg mb-6">
-                <img src={leader.image} alt={leader.role} className="w-full h-full object-cover" />
+                {leader.image ? <img src={leader.image} alt={leader.role} className="w-full h-full object-cover" /> : <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#111A43] to-[#263d75] text-3xl font-black text-[#f7f8fc]" aria-label="Staff portrait not yet provided">SP</div>}
               </div>
               <h3 className="font-serif text-xl font-extrabold text-[#0b1a42]">{leader.name}</h3>
               <p className="text-xs font-bold text-[#c62839] uppercase tracking-wider mt-1">{leader.role}</p>

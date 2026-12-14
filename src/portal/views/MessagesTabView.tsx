@@ -43,6 +43,12 @@ export default function MessagesTabView({
   currentUser,
   onNavigateTab,
 }: MessagesTabViewProps) {
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRefreshRevision(value => value + 1);
+    window.addEventListener('upec-app-pull-refresh', refresh);
+    return () => window.removeEventListener('upec-app-pull-refresh', refresh);
+  }, []);
   const [activeThreadId, setActiveThreadId] = useState('admissions');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -135,7 +141,7 @@ export default function MessagesTabView({
         }
       })
       .catch(() => {});
-  }, [currentUser.fullName]);
+  }, [currentUser.fullName, refreshRevision]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

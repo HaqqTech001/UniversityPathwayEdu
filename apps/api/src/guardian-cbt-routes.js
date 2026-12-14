@@ -1,6 +1,6 @@
 import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
-import {queueEmail} from './notification-worker.js';
+import {queueEmail,queuePush} from './notification-worker.js';
 const router=Router();
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 router.post('/:id/notify-guardians',wrap(async(req,res)=>{
@@ -53,7 +53,10 @@ router.post('/:id/notify-guardians',wrap(async(req,res)=>{
   const body=mode==='performance'?'Your recorded score for '+exam.data.title+' is '+attempt.score+' out of '+attempt.total_questions+'.':mode==='attendance'?'Your participation in '+exam.data.title+' has been recorded as '+(attempt.submitted_at?'submitted':'started')+'.':'Your assessment '+exam.data.title+' is scheduled to open '+exam.data.opens_at+'.';
   const saved=await db.from('upec_cbt_student_notifications').upsert({student_account_id:studentId,assessment_id:exam.data.id,notification_key:'cbt:'+exam.data.id+':'+mode+':'+(attempt?.submitted_at||attempt?.started_at||'schedule'),title,body},{onConflict:'student_account_id,notification_key',ignoreDuplicates:true}).select('student_account_id');
   if(saved.error)throw saved.error;
-  if((saved.data||[]).length>0) studentsNotified++;
+  if((saved.data||[]).length>0){
+   studentsNotified++;
+   await queuePush({key:'cbt:'+exam.data.id+':'+mode+':'+(attempt?.submitted_at||attempt?.started_at||'schedule')+':'+studentId,to:studentId,title,body,url:'/student/portal#cbt',data:{type:'examination',assessmentId:exam.data.id}});
+  }
  }
  for(const guardian of guardians.data||[]){
   const result=scores.get(guardian.student_account_id);

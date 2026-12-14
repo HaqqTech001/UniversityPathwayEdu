@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import AdminPortalApp from './admin/AdminPortalApp';
+import { notifyPortal } from './components/PortalToasts';
 
 // Admin-owned sign-in and staff API client; no source imports from apps/ops.
 // @ts-ignore -- login remains a small JSX component.
@@ -55,9 +56,9 @@ export default function AdminApp() {
   // Apply one authentication boundary to every admin module, including pages
   // that call fetch directly instead of going through staffRequest.
   useEffect(() => {
-    const nativeFetch = window.fetch.bind(window);
+    const nativeFetch = window.fetch;
     const guardedFetch: typeof window.fetch = async (input, init) => {
-      const response = await nativeFetch(input, init);
+      const response = await nativeFetch.call(window, input, init);
       const requestUrl = typeof input === 'string'
         ? input
         : input instanceof URL
@@ -73,6 +74,7 @@ export default function AdminApp() {
       return response;
     };
     const handleSessionExpired = () => {
+      notifyPortal('warning', 'Your session has expired. Please sign in again.');
       clearAdminSession();
       setProfile(null);
       setChecking(false);
@@ -87,7 +89,8 @@ export default function AdminApp() {
 
   useEffect(() => {
     if (getStaffToken()) {
-      void verifyStaffSession();
+      window.dispatchEvent(new CustomEvent('upec-processing-start', { detail: { message: 'Restoring your secure Admin Desk session…' } }));
+      void verifyStaffSession().finally(() => window.dispatchEvent(new Event('upec-processing-end')));
     } else {
       setChecking(false);
     }
@@ -100,16 +103,15 @@ export default function AdminApp() {
     // Stay on the standalone admin origin and show its existing login again.
   };
 
+  // Keep the old plain white centered spinner out of the admin experience.
+  // AppInteractionShell displays the branded animated processing overlay while
+  // this authentication check is running.
   if (checking) {
-    return (
-      <main className="min-h-screen grid place-items-center bg-[#F7F8FC] text-[#111A43]">
-        <p>Verifying staff access…</p>
-      </main>
-    );
+    return <div className="min-h-screen bg-[#08163B]" aria-hidden="true" />;
   }
 
   if (!profile) {
-    return <StaffLogin onSuccess={verifyStaffSession} logoSrc="/logo/pathway-footer.png" />;
+    return <StaffLogin onSuccess={verifyStaffSession} logoSrc="/logo/pathway-header.png" />;
   }
 
   return (
