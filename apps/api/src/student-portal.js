@@ -601,7 +601,7 @@ router.post('/applications',wrap(async(req,res)=>{
  if(formData.declarationAccepted!==true)return res.status(400).json({error:'You must confirm the accuracy of your application before submission.'});
  if(formData.universityPreferences!==undefined&&(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2)))return res.status(400).json({error:'Provide valid institution and course preferences, or leave them blank.'});
  if(!Array.isArray(formData.selectedSubjects)||formData.selectedSubjects.length<0||formData.selectedSubjects.length>8||formData.selectedSubjects.some(x=>typeof x!=='string'||!x.trim()||x.length>100))return res.status(400).json({error:'Select valid subject preferences.'});
- const canDeferSubjects=['IJMB','WAEC'].includes(programme.toUpperCase());
+ const canDeferSubjects=['IJMB','WAEC','OLEVEL','JAMB','UTME'].includes(programme.toUpperCase());
  if(!canDeferSubjects&&formData.selectedSubjects.length===0)return res.status(400).json({error:'Select your programme subjects.'});
  const programmeRecord=await db.from('upec_academic_programmes').select('id').eq('code',programme).eq('active',true).maybeSingle();
  if(programmeRecord.error)throw programmeRecord.error;
@@ -609,7 +609,7 @@ router.post('/applications',wrap(async(req,res)=>{
  const subjectRecords=await db.from('upec_academic_subjects').select('code').eq('programme_id',programmeRecord.data.id).eq('active',true);
  if(subjectRecords.error)throw subjectRecords.error;
  const available=new Set((subjectRecords.data||[]).map(x=>x.code));
- if(available.size===0&&(!canDeferSubjects||formData.selectedSubjects.length>0))return res.status(409).json({error:'Subject choices for this programme have not been configured by UPEC.'});
+ if(formData.selectedSubjects.length>0&&available.size===0)return res.status(409).json({error:'Subject choices for this programme have not been configured by UPEC.'});
  if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose distinct subjects approved for the selected programme.'});
  const combos=await db.from('upec_subject_combinations').select('subject_codes').eq('programme_id',programmeRecord.data.id).eq('active',true);
  if(combos.error)throw combos.error;
@@ -634,7 +634,7 @@ router.patch('/applications/:id/subjects',wrap(async(req,res)=>{
  const existing=await db.from('local_student_applications').select('id,programme,status,form_data,subjects').eq('id',req.params.id).eq('account_id',req.actor.sub).maybeSingle();
  if(existing.error)throw existing.error;
  if(!existing.data)return res.status(404).json({error:'Application not found.'});
- if(!['IJMB','WAEC'].includes(existing.data.programme.toUpperCase())||['rejected'].includes(existing.data.status))return res.status(409).json({error:'Subject selection cannot be updated for this application.'});
+ if(!['IJMB','WAEC','OLEVEL','JAMB','UTME'].includes(existing.data.programme.toUpperCase())||['rejected'].includes(existing.data.status))return res.status(409).json({error:'Subject selection cannot be updated for this application.'});
  if(Array.isArray(existing.data.subjects)&&existing.data.subjects.length)return res.status(409).json({error:'Subjects already selected; contact admissions to request a change.'});
  const programmeRecord=await db.from('upec_academic_programmes').select('id').eq('code',existing.data.programme).maybeSingle();
  if(programmeRecord.error)throw programmeRecord.error;if(!programmeRecord.data)return res.status(409).json({error:'Programme not configured.'});
