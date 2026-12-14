@@ -17,6 +17,10 @@ where not exists (
  select 1 from public.upec_academic_programmes p where p.code=v.code
 );
 
+-- Extramural Lessons is the only confirmed additional service offering.
+-- Preserve historic consultation records, but do not advertise it as a separate active service.
+update public.upec_service_catalogue set active=false,updated_at=now() where code='educational_consultation';
+
 -- Extramural requests are not confirmed bookings until quoted, paid and scheduled.
 alter table public.upec_service_catalogue
  add column if not exists offerings jsonb not null default '[]'::jsonb;
@@ -138,3 +142,14 @@ begin
  return new;
 end
 $function$;
+
+drop trigger if exists upec_exam_verified_audit_trigger on public.upec_exam_registrations;
+create trigger upec_exam_verified_audit_trigger
+ before update of status on public.upec_exam_registrations
+ for each row execute function public.upec_audit_exam_verification();
+
+revoke all on function public.upec_audit_exam_verification() from public,anon,authenticated;
+grant execute on function public.upec_audit_exam_verification() to service_role;
+
+alter table public.upec_exam_registration_audit enable row level security;
+revoke all on public.upec_exam_registration_audit from anon,authenticated;
