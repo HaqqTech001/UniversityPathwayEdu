@@ -748,6 +748,195 @@ router.get('/services/catalogue',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_service_catalogue').select('code,name,description,allow_online,allow_physical,fee_ngn,offerings').eq('active',true).order('name');
  if(error)throw error;res.json({services:data||[]});
 }));
+router.post('/services/requests/:id/payment/upload-url',wrap(async(req,res)=>{
+ const id=req.params.id,{mimeType,sizeBytes}=req.body||{};
+ if(!validUuid(id)||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, PNG or JPG receipt up to 5 MB.'});
+ const {data:request,error}=await db.from('upec_service_requests').select('id,payment_status,fee_amount_ngn').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!request)return res.status(404).json({error:'Service request not found.'});
+ if(!['awaiting_payment','rejected'].includes(request.payment_status)||!Number(request.fee_amount_ngn))return res.status(409).json({error:'UPEC must issue a fee quotation before payment evidence can be submitted.'});
+ const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ const path=req.actor.sub+'/services/'+id+'/'+crypto.randomUUID()+'.'+ext;
+ const {data,error:uploadError}=await db.storage.from('upec-service-payment').createSignedUploadUrl(path);
+ if(uploadError)throw uploadError;res.json({path,signedUrl:data.signedUrl});
+}));
+router.post('/services/requests/:id/payment/confirm',wrap(async(req,res)=>{
+ const id=req.params.id,{path,mimeType}=req.body||{},parts=typeof path==='string'?path.split('/'):[],ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ if(!validUuid(id)||parts.length!==4||parts[0]!==req.actor.sub||parts[1]!=='services'||parts[2]!==id||!new RegExp('^[0-9a-f-]{36}\\\\.'+ext+'
+ const {data,error}=await db.from('upec_hostel_requests').select('id,application_id,status,staff_note,accommodation_detail,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(50);
+ if(error)throw error;res.json({requests:data||[]});
+}));
+router.post('/profile/photo/upload-url',wrap(async(req,res)=>{
+ const {mimeType,sizeBytes}=req.body||{};
+ if(!['image/jpeg','image/png'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<=0||sizeBytes>5242880)return res.status(400).json({error:'Upload a JPG or PNG photograph no larger than 5 MB.'});
+ const ext=mimeType==='image/png'?'png':'jpg';
+ const path=req.actor.sub+'/'+Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;
+ const {data,error}=await db.storage.from('upec-student-photos').createSignedUploadUrl(path);
+ if(error)throw error;res.json({path,signedUrl:data.signedUrl,mimeType});
+}));
+router.post('/profile/photo/confirm',wrap(async(req,res)=>{
+ const {path,mimeType}=req.body||{};
+ if(typeof path!=='string'||!path.startsWith(req.actor.sub+'/')||!['image/jpeg','image/png'].includes(mimeType))return res.status(400).json({error:'Invalid photograph upload.'});
+ const objectName=path.split('/').pop();
+ const {data:list,error:listError}=await db.storage.from('upec-student-photos').list(req.actor.sub,{search:objectName,limit:20});
+ if(listError)throw listError;
+ const file=(list||[]).find(x=>x.name===objectName);
+ if(!file||Number(file.metadata?.size)<=0||Number(file.metadata?.size)>5242880)return res.status(409).json({error:'Photograph was not uploaded successfully.'});
+ const {error}=await db.from('upec_student_photos').upsert({student_account_id:req.actor.sub,storage_path:path,mime_type:mimeType,uploaded_at:new Date().toISOString()});
+ if(error)throw error;res.json({saved:true});
+}));
+router.get('/profile/photo',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_student_photos').select('storage_path').eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!data)return res.json({url:null});
+ const url=await db.storage.from('upec-student-photos').createSignedUrl(data.storage_path,300);
+ if(url.error)throw url.error;res.json({url:url.data.signedUrl});
+}));
+router.get('/applications/:id/documents',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_application_documents').select('id,document_type,original_filename,review_status,review_note,created_at').eq('student_account_id',req.actor.sub).eq('application_id',req.params.id).order('created_at',{ascending:false});
+ if(error)throw error;res.json({documents:data||[]});
+}));
+router.get('/documents/:id/view',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid document ID.'});
+ const {data,error}=await db.from('upec_application_documents').select('storage_path').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Document not found.'});
+ const signed=await db.storage.from('upec-application-documents').createSignedUrl(data.storage_path,120);
+ if(signed.error)throw signed.error;
+ res.json({url:signed.data.signedUrl});
+}));
+router.post('/applications/:id/documents/upload-url',wrap(async(req,res)=>{
+ const {mimeType,sizeBytes}=req.body||{};
+ const app=await db.from('local_student_applications').select('id').eq('id',req.params.id).eq('account_id',req.actor.sub).maybeSingle();
+ if(app.error)throw app.error;if(!app.data)return res.status(404).json({error:'Application not found.'});
+ if(!['application/pdf','image/jpeg','image/png'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, JPG or PNG up to 5 MB.'});
+ const suffix=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ const path=req.actor.sub+'/'+req.params.id+'/'+crypto.randomUUID()+'.'+suffix;
+ const {data,error}=await db.storage.from('upec-application-documents').createSignedUploadUrl(path);
+ if(error)throw error;res.json({signedUrl:data.signedUrl,path});
+}));
+router.post('/applications/:id/documents/confirm',wrap(async(req,res)=>{
+ const {path,mimeType,documentType,filename}=req.body||{};
+ if(typeof path!=='string'||!path.startsWith(req.actor.sub+'/'+req.params.id+'/')||!['application/pdf','image/jpeg','image/png'].includes(mimeType)||!['academic_result','certificate','identification','other'].includes(documentType)||typeof filename!=='string'||!filename.trim()||filename.length>180)return res.status(400).json({error:'Invalid document metadata.'});
+ const app=await db.from('local_student_applications').select('id').eq('id',req.params.id).eq('account_id',req.actor.sub).maybeSingle();
+ if(app.error)throw app.error;if(!app.data)return res.status(404).json({error:'Application not found.'});
+ const parts=path.split('/');const {data:files,error:storageError}=await db.storage.from('upec-application-documents').list(parts.slice(0,-1).join('/'),{search:parts.at(-1),limit:10});
+ if(storageError)throw storageError;const file=(files||[]).find(x=>x.name===parts.at(-1)),size=Number(file?.metadata?.size);
+ if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Upload incomplete or oversized.'});
+ const {data,error}=await db.from('upec_application_documents').insert({application_id:req.params.id,student_account_id:req.actor.sub,document_type:documentType,storage_path:path,original_filename:filename.trim(),mime_type:mimeType,file_size_bytes:size}).select('id,review_status').single();
+ if(error)throw error;res.status(201).json({document:data});
+}));
+router.post('/support/attachments/upload-url',wrap(async(req,res)=>{
+ const {name,mimeType,sizeBytes}=req.body||{};
+ const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','video/mp4':'mp4'};
+ if(typeof name!=='string'||!name.trim()||name.length>180||!Object.hasOwn(types,mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>20971520)return res.status(400).json({error:'Choose a JPG, PNG, WebP, PDF or MP4 file up to 20 MB.'});
+ const path=req.actor.sub+'/'+crypto.randomUUID()+'.'+types[mimeType];
+ const {data,error}=await db.storage.from('upec-support-chat').createSignedUploadUrl(path);
+ if(error)throw error;
+ res.json({path,uploadUrl:data.signedUrl,token:data.token});
+}));
+const supportFiles=async messages=>{
+ if(!messages.length)return messages;
+ const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',messages.map(m=>m.id)).order('position');
+ if(error)throw error;
+ return messages.map(m=>({...m,attachments:(data||[]).filter(f=>f.message_id===m.id)}));
+};
+router.get('/support/messages',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.actor.sub).order('created_at',{ascending:true}).limit(200);
+ if(error)throw error;res.json({messages:await supportFiles(data||[])});
+}));
+router.get('/support/attachments/:messageId',wrap(async(req,res)=>{
+ const {data:message,error}=await db.from('upec_support_messages').select('id,attachment_path,attachment_mime').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!message?.attachment_path)return res.status(404).json({error:'Attachment not found.'});
+ const {data,error:signError}=await db.storage.from('upec-support-chat').createSignedUrl(message.attachment_path,3600);
+ if(signError)throw signError;
+ res.json({url:data.signedUrl,mimeType:message.attachment_mime||null,expiresInSeconds:3600});
+}));
+router.get('/support/files/:fileId',wrap(async(req,res)=>{
+ const {data:file,error}=await db.from('upec_support_attachments').select('storage_path,message_id').eq('id',req.params.fileId).maybeSingle();
+ if(error)throw error;if(!file)return res.status(404).json({error:'File not found.'});
+ const {data:message,error:ownerError}=await db.from('upec_support_messages').select('id').eq('id',file.message_id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(ownerError)throw ownerError;if(!message)return res.status(404).json({error:'File not found.'});
+ const {data,error:signError}=await db.storage.from('upec-support-chat').createSignedUrl(file.storage_path,3600);
+ if(signError)throw signError;res.json({url:data.signedUrl});
+}));
+router.post('/support/messages',wrap(async(req,res)=>{
+ const {body='',attachments=[]}=req.body||{};
+ if(typeof body!=='string'||body.length>3000||!Array.isArray(attachments)||attachments.length>10||(!body.trim()&&!attachments.length))return res.status(400).json({error:'Enter a message or select up to 10 files.'});
+ const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','video/mp4':'mp4'};
+ const files=[];
+ for(const f of attachments){
+  if(!f||typeof f.path!=='string'||f.path.split('/').length!==2||!f.path.startsWith(req.actor.sub+'/')||!Object.hasOwn(types,f.mime)||!f.path.endsWith('.'+types[f.mime])||typeof f.name!=='string'||!f.name.trim()||f.name.length>180||!Number.isInteger(f.size)||f.size<1||f.size>20971520||files.some(v=>v.storage_path===f.path))return res.status(400).json({error:'Invalid file in attachment group.'});
+  const {data:stored,error:storageError}=await db.storage.from('upec-support-chat').list(req.actor.sub,{search:f.path.split('/')[1]});
+  if(storageError)throw storageError;
+  if(!(stored||[]).some(v=>v.name===f.path.split('/')[1]&&Number(v.metadata?.size)===f.size))return res.status(400).json({error:'Upload every selected file before sending.'});
+  files.push({storage_path:f.path,file_name:f.name,mime_type:f.mime,size_bytes:f.size,position:files.length});
+ }
+ const {data:message,error}=await db.from('upec_support_messages').insert({student_account_id:req.actor.sub,author_account_id:req.actor.sub,author_role:'student',body:body.trim()}).select('id,author_role,body,created_at').single();
+ if(error)throw error;
+ if(files.length){const {error:fileError}=await db.from('upec_support_attachments').insert(files.map(file=>({...file,message_id:message.id})));if(fileError){await db.from('upec_support_messages').delete().eq('id',message.id);throw fileError;}}
+ res.status(201).json({message:(await supportFiles([message]))[0]});
+}));
+router.get('/exam-registrations',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_exam_registrations').select('id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,verified_at').eq('student_account_id',req.actor.sub).order('exam_year',{ascending:false}).limit(50);
+ if(error)throw error;res.json({registrations:data||[]});
+}));
+
+router.get('/finance/registration-receipts',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_registration_payment_evidence').select('id,invoice_id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
+ if(error)throw error;res.json({receipts:data||[]});
+}));
+router.get('/finance/registration-receipts/:id/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data,error}=await db.from('upec_registration_payment_evidence').select('storage_path,mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Receipt not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-application-payment').createSignedUrl(data.storage_path,60);
+ if(previewError)throw previewError;
+ res.json({url:preview.signedUrl,mimeType:data.mime_type,expiresInSeconds:60});
+}));
+router.post('/finance/registration-receipts/upload-url',wrap(async(req,res)=>{
+ const {invoiceId,mimeType,sizeBytes,amountNgn,bankReference}=req.body||{};
+ if(!/^[0-9a-f-]{36}$/i.test(invoiceId||''))return res.status(400).json({error:'Select a valid registration invoice.'});
+ if(!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, JPG or PNG receipt up to 5 MB.'});
+ if(!Number.isFinite(amountNgn)||amountNgn<=0||typeof bankReference!=='string'||bankReference.trim().length<3||bankReference.trim().length>120)return res.status(400).json({error:'Enter the transferred amount and bank reference.'});
+ const {data:invoice,error:invoiceError}=await db.from('upec_registration_invoices').select('id,fee_amount_ngn,amount_paid_ngn,status').eq('id',invoiceId).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(invoiceError)throw invoiceError;if(!invoice||invoice.status==='paid'||amountNgn>Number(invoice.fee_amount_ngn)-Number(invoice.amount_paid_ngn))return res.status(409).json({error:'Invoice is unavailable or the transfer exceeds its outstanding balance.'});
+ const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg',path=req.actor.sub+'/registration/'+crypto.randomUUID()+'.'+ext;
+ const {data,error}=await db.storage.from('upec-application-payment').createSignedUploadUrl(path);
+ if(error)throw error;res.json({path,signedUrl:data.signedUrl});
+}));
+router.post('/finance/registration-receipts/confirm',wrap(async(req,res)=>{
+ const {invoiceId,path,mimeType,amountNgn,bankReference}=req.body||{},parts=typeof path==='string'?path.split('/'):[],suffix=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ if(!/^[0-9a-f-]{36}$/i.test(invoiceId||'')||parts.length!==3||parts[0]!==req.actor.sub||parts[1]!=='registration'||!/^[-0-9a-f]{36}\.(pdf|png|jpg)$/i.test(parts[2])||!parts[2].endsWith('.'+suffix)||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isFinite(amountNgn)||amountNgn<=0||typeof bankReference!=='string'||bankReference.trim().length<3||bankReference.trim().length>120)return res.status(400).json({error:'Invalid registration receipt submission.'});
+ const {data:invoice,error:invoiceError}=await db.from('upec_registration_invoices').select('id,fee_amount_ngn,amount_paid_ngn,status').eq('id',invoiceId).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(invoiceError)throw invoiceError;if(!invoice||invoice.status==='paid'||amountNgn>Number(invoice.fee_amount_ngn)-Number(invoice.amount_paid_ngn))return res.status(409).json({error:'Invoice is unavailable or the transfer exceeds its outstanding balance.'});
+ const {data:files,error:storageError}=await db.storage.from('upec-application-payment').list(req.actor.sub+'/registration',{search:parts[2],limit:10});
+ if(storageError)throw storageError;const file=(files||[]).find(x=>x.name===parts[2]),size=Number(file?.metadata?.size);
+ if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Receipt upload incomplete or oversized.'});
+ const {data,error}=await db.from('upec_registration_payment_evidence').insert({student_account_id:req.actor.sub,invoice_id:invoiceId,storage_path:path,mime_type:mimeType,file_size_bytes:size,transfer_amount_ngn:amountNgn,bank_reference:bankReference.trim()}).select('id,review_status,created_at').single();
+ if(error?.code==='23505')return res.status(409).json({error:'This receipt or bank reference has already been submitted.'});if(error)throw error;
+ res.status(201).json({receipt:data});
+}));
+
+export default router;
+,'i').test(parts[3])||!['application/pdf','image/png','image/jpeg'].includes(mimeType))return res.status(400).json({error:'Invalid payment evidence upload.'});
+ const {data:request,error}=await db.from('upec_service_requests').select('id,payment_status,fee_amount_ngn').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!request)return res.status(404).json({error:'Service request not found.'});
+ if(!['awaiting_payment','rejected'].includes(request.payment_status)||!Number(request.fee_amount_ngn))return res.status(409).json({error:'This request is not awaiting payment.'});
+ const {data:files,error:storageError}=await db.storage.from('upec-service-payment').list(req.actor.sub+'/services/'+id,{search:parts[3],limit:10});
+ if(storageError)throw storageError;const file=(files||[]).find(x=>x.name===parts[3]),size=Number(file?.metadata?.size);
+ if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Receipt upload is incomplete or exceeds 5 MB.'});
+ const {data,error:updateError}=await db.from('upec_service_requests').update({payment_status:'evidence_submitted',payment_reference:null,payment_evidence_path:path,payment_evidence_mime_type:mimeType,payment_evidence_size_bytes:size,payment_evidence_uploaded_at:new Date().toISOString(),payment_verified_by:null,payment_verified_at:null,updated_at:new Date().toISOString()}).eq('id',id).eq('student_account_id',req.actor.sub).select('id,payment_status').maybeSingle();
+ if(updateError)throw updateError;if(!data)return res.status(409).json({error:'Payment state changed. Refresh and try again.'});
+ res.json({request:data});
+}));
+router.get('/services/requests/:id/payment/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid request ID.'});
+ const {data,error}=await db.from('upec_service_requests').select('payment_evidence_path,payment_evidence_mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!data?.payment_evidence_path)return res.status(404).json({error:'Payment evidence not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-service-payment').createSignedUrl(data.payment_evidence_path,60);
+ if(previewError)throw previewError;res.json({url:preview.signedUrl,mimeType:data.payment_evidence_mime_type,expiresInSeconds:60});
+}));
 router.get('/hostel/requests',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_hostel_requests').select('id,application_id,status,staff_note,accommodation_detail,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(50);
  if(error)throw error;res.json({requests:data||[]});
