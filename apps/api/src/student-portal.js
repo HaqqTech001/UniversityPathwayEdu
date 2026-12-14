@@ -761,7 +761,7 @@ router.post('/services/requests/:id/payment/upload-url',wrap(async(req,res)=>{
 }));
 router.post('/services/requests/:id/payment/confirm',wrap(async(req,res)=>{
  const id=req.params.id,{path,mimeType}=req.body||{},parts=typeof path==='string'?path.split('/'):[],ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
- if(!validUuid(id)||parts.length!==4||parts[0]!==req.actor.sub||parts[1]!=='services'||parts[2]!==id||!/^[0-9a-f-]{36}$/i.test(parts[3].replace(/\\.(pdf|png|jpg)$/i,''))||!parts[3].endsWith('.'+ext)||!['application/pdf','image/png','image/jpeg'].includes(mimeType))return res.status(400).json({error:'Invalid payment evidence upload.'});
+ if(!validUuid(id)||parts.length!==4||parts[0]!==req.actor.sub||parts[1]!=='services'||parts[2]!==id||!/^[0-9a-f-]{36}\\.(pdf|png|jpg)$/i.test(parts[3])||!parts[3].endsWith('.'+ext)||!['application/pdf','image/png','image/jpeg'].includes(mimeType))return res.status(400).json({error:'Invalid payment evidence upload.'});
  const {data:request,error}=await db.from('upec_service_requests').select('id,payment_status,fee_amount_ngn').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;if(!request)return res.status(404).json({error:'Service request not found.'});
  if(!['awaiting_payment','rejected'].includes(request.payment_status)||!Number(request.fee_amount_ngn))return res.status(409).json({error:'This request is not awaiting payment.'});
