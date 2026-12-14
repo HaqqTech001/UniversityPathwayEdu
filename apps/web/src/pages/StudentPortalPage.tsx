@@ -86,6 +86,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'messages',
     'payments',
     'services',
+    'exam-registrations',
     'settings',
   ];
   const tabFromHash = () => {
@@ -469,6 +470,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
             TAB 9: PAYMENTS (4 Metric Cards, Subtabs, Approved Accounts & Upload Evidence)
             ========================================================================= */}
         {dashboardTab === 'services' && <AdditionalServices />}
+        {dashboardTab === 'exam-registrations' && <StudentExamRegistrations />}
 
         {dashboardTab === 'payments' && (
           <PaymentsTabView
