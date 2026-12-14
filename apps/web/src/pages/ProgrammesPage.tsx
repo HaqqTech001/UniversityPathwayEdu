@@ -20,80 +20,61 @@ interface PageProps {
 }
 
 export default function ProgrammesPage({ onNavigate }: PageProps) {
-  const [activeTab, setActiveTab] = useState<'all' | 'jamb' | 'olevel' | 'alevel' | 'international'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'ijmb' | 'olevel' | 'jamb' | 'extramural'>('all');
 
+  // UPEC's public catalogue contains only its four confirmed offerings.
   const programmes = [
     {
-      id: 'jamb',
-      category: 'jamb',
-      title: 'JAMB (UTME) Coaching',
-      badge: 'Examination Preparation',
-      icon: GraduationCap,
-      badgeColor: 'bg-[#c62839]',
-      image: 'https://images.pexels.com/photos/35571660/pexels-photo-35571660.jpeg?auto=compress&cs=tinysrgb&w=1800',
-      description: 'Comprehensive coaching for the Unified Tertiary Matriculation Examination with experienced tutors, extensive past questions analysis, and computerized mock testing.',
-      highlights: [
-        'Complete UTME syllabus breakdown and mastery',
-        'Weekly computerized CBT simulations with instant timing analysis',
-        'Use of English drills & subject combinations (Sciences, Arts, Commercial)',
-        'Morning, afternoon and evening sessions advertised Monday–Saturday; confirm current availability with the centre',
-      ],
-      duration: '1 Month, 3 Months, or Full Session (up to exam date)',
+      id: 'ijmb',
+      category: 'ijmb',
+      title: 'IJMB Programme',
+      badge: 'Advanced Level Preparation',
+      icon: Landmark,
+      badgeColor: 'bg-[#d5a75b]',
+      image: 'https://images.pexels.com/photos/6684358/pexels-photo-6684358.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      description: 'Prepare for the Interim Joint Matriculation Board examination through structured subject teaching, guided study and examination practice.',
+      highlights: ['IJMB subject-combination guidance', 'Structured classroom teaching and academic support', 'Past-question practice and mock assessments', 'Guidance on Direct Entry progression'],
+      duration: 'Academic session; confirm current schedule with admissions',
       feeInfo: 'Current fees are provided by the admissions office.',
     },
     {
       id: 'olevel',
       category: 'olevel',
-      title: 'O’Level Programmes (WAEC, NECO, NABTEB)',
-      badge: 'Secondary Examinations',
+      title: "O'Level Preparation",
+      badge: 'Secondary Examination Preparation',
       icon: BookOpen,
       badgeColor: 'bg-[#0b1a42]',
       image: 'https://images.pexels.com/photos/6683675/pexels-photo-6683675.jpeg?auto=compress&cs=tinysrgb&w=1800',
-      description: 'Intensive academic preparation for Senior Secondary Certificate Examinations (SSCE) across WAEC (May/June & Nov/Dec GCE), NECO, and technical NABTEB exams.',
-      highlights: [
-        'WAEC, NECO and NABTEB preparation for SSCE and GCE candidates',
-        'Practical laboratory science demonstrations & theory workshops',
-        'Continuous assessment and mock exam conditions',
-        'Morning (9 AM–1 PM) and evening (4 PM–7 PM) coaching times advertised; confirm the current timetable',
-      ],
-      duration: '3 Months, 6 Months, or Full Academic Year',
+      description: 'Structured preparation and subject support for candidates preparing for O’Level examinations.',
+      highlights: ['WAEC, NECO and other configured O’Level preparation', 'Subject-focused lessons and revision', 'Practical and theory preparation where applicable', 'Continuous assessment and mock examinations'],
+      duration: 'Available study periods are confirmed by admissions',
       feeInfo: 'Current fees are provided by the admissions office.',
     },
     {
-      id: 'alevel',
-      category: 'alevel',
-      title: 'A’Level Programmes (JUPEB & IJMB)',
-      badge: 'Advanced Pathways',
-      icon: Landmark,
-      badgeColor: 'bg-[#d5a75b]',
-      image: 'https://images.pexels.com/photos/6684358/pexels-photo-6684358.jpeg?auto=compress&cs=tinysrgb&w=1800',
-      description: 'Prestigious advanced-level interim joint matriculation programmes that qualify successful candidates for Direct Entry (200 Level) admission into Nigerian universities without JAMB UTME.',
-      highlights: [
-        'Accredited curriculum for JUPEB and IJMB syllabi',
-        '3 advanced subject combinations tailored to university faculty requirements',
-        'Experienced university-level lecturers and examiners',
-        'Direct Entry (DE) university admission counselling and processing guidance',
-      ],
-      duration: '9 to 10 Months (Full Academic Session)',
-      feeInfo: 'Current fees are provided by the admissions office.',
-    },
-    {
-      id: 'international',
-      category: 'international',
-      title: 'International Examinations (IELTS, TOEFL, SAT, GRE)',
-      badge: 'Global Opportunities',
-      icon: Globe2,
+      id: 'jamb',
+      category: 'jamb',
+      title: 'JAMB (UTME) Coaching',
+      badge: 'University Entrance Preparation',
+      icon: GraduationCap,
       badgeColor: 'bg-[#c62839]',
-      image: 'https://images.pexels.com/photos/5940710/pexels-photo-5940710.jpeg?auto=compress&cs=tinysrgb&w=2200',
-      description: 'Specialised tutorial courses for international study, scholarship testing, English proficiency certifications, and postgraduate admissions in North America, UK, Europe, and beyond.',
-      highlights: [
-        'IELTS (Academic & General Training) 4-skill mastery (Listening, Reading, Writing, Speaking)',
-        'TOEFL iBT computerized testing strategy drills',
-        'SAT Math & Evidence-Based Reading score maximisation',
-        'GRE & GMAT quantitative reasoning and analytical writing tutorials',
-      ],
-      duration: '4 to 8 Weeks intensive modular bootcamps',
+      image: 'https://images.pexels.com/photos/35571660/pexels-photo-35571660.jpeg?auto=compress&cs=tinysrgb&w=1800',
+      description: 'Prepare for the Unified Tertiary Matriculation Examination with subject-focused teaching, past-question analysis and CBT practice.',
+      highlights: ['UTME subject-combination guidance', 'Complete syllabus coverage and revision', 'Past-question practice and mock CBT', 'Progress monitoring and examination strategies'],
+      duration: 'Session and coaching options confirmed by admissions',
       feeInfo: 'Current fees are provided by the admissions office.',
+    },
+    {
+      id: 'extramural',
+      category: 'extramural',
+      title: 'Extramural Lessons',
+      badge: 'Flexible Academic Support',
+      icon: Users,
+      badgeColor: 'bg-[#111A43]',
+      image: 'https://images.pexels.com/photos/5940710/pexels-photo-5940710.jpeg?auto=compress&cs=tinysrgb&w=2200',
+      description: 'Request additional lessons or academic consultation with flexible coaching arrangements, subject to tutor and centre availability.',
+      highlights: ['Online or physical coaching options', 'Choose from available lesson offerings', 'Preferred session and schedule requests', 'Booking confirmation and fee details from UPEC'],
+      duration: 'Arranged according to the selected service',
+      feeInfo: 'Fees depend on the selected service and arrangement.',
     },
   ];
 
@@ -158,10 +139,10 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
           <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
             {[
               { id: 'all', label: 'All Programmes' },
-              { id: 'jamb', label: 'JAMB (UTME)' },
-              { id: 'olevel', label: 'O’Level' },
-              { id: 'alevel', label: 'A’Level' },
-              { id: 'international', label: 'International Exams' },
+              { id: 'ijmb', label: 'IJMB' },
+              { id: 'olevel', label: "O'Level" },
+              { id: 'jamb', label: 'JAMB' },
+              { id: 'extramural', label: 'Extramural Lessons' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -237,7 +218,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => { window.sessionStorage.setItem('upec_selected_programme', item.title); onNavigate('/apply'); }}
+                        onClick={() => { if (item.id === 'extramural') { onNavigate('/student/portal#services'); return; } window.sessionStorage.setItem('upec_selected_programme', item.title); onNavigate('/apply'); }}
                         className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#b01f30] text-white text-xs sm:text-sm font-bold shadow-md transition-all"
                       >
                         Apply Now <ArrowRight size={14} />
