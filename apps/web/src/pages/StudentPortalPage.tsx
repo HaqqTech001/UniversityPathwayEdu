@@ -347,7 +347,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><span className="rounded-xl bg-[#fff1df] p-2.5 text-[#bf791d]"><FileText size={22}/></span><span className="text-xs font-semibold text-slate-500">Application status</span></div>
-                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':applicationProgress.some(item=>item.status==='completed')?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
+                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.length===0?(currentUser.application?.status?.replace(/_/g,' ')||'Not started'):applicationProgress.filter(item=>item.status==='not_completed').length>0?'Not completed':'Completed'}</h2>
+                {applicationProgress.length>1&&<p className="mt-2 text-xs text-slate-500">{applicationProgress.filter(item=>item.status==='completed').length} completed · {applicationProgress.filter(item=>item.status==='not_completed').length} not completed</p>}
                 <p className="mt-2 text-xs text-slate-500">Reference: {currentUser.application?.referenceNumber||'Not issued'}</p>
                 <button type="button" onClick={()=>selectPortalTab('applications')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View application <ArrowRight size={15}/></button>
               </article>
