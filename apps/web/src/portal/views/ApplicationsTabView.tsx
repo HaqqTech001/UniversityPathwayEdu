@@ -187,7 +187,7 @@ export default function ApplicationsTabView({
         </div>
       )}
 
-      <StudentApplicationRegister onStartApplication={startNewApplication} />
+      <StudentApplicationRegister studentId={currentUser.id} onStartApplication={startNewApplication} />
 
       {/* Main Grid: Left (Current application & details), Right (Deadlines, Actions & Updates) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
