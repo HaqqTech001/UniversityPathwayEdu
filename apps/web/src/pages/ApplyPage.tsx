@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   Info,
+  Users,
 } from 'lucide-react';
 import ScrollReveal from '../components/ScrollReveal';
 
