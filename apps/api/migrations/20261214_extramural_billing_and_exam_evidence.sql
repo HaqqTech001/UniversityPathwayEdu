@@ -99,7 +99,8 @@ begin
   from public.upec_application_payment_evidence e
   where e.application_id=p_application_id and e.student_account_id=v_account
   order by e.created_at desc limit 1 for update;
-  if v_receipt_status is distinct from 'approved' then
+  -- Finance's existing application-receipt endpoint stores the DB state as 'verified'.
+  if v_receipt_status is distinct from 'verified' then
    raise exception 'Application payment receipt must be approved by Finance before admission approval' using errcode='23514';
   end if;
  end if;
