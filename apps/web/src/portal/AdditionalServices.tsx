@@ -19,7 +19,7 @@ export default function AdditionalServices(){
   try{
    const token=getStudentToken();if(!token)throw Error('Sign in to continue.');
    const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
-   const root=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+   const root=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
    const url=await fetch(root+'/api/student/services/requests/'+request.id+'/payment/upload-url',{method:'POST',headers,body:JSON.stringify({mimeType:file.type,sizeBytes:file.size})});
    const upload=await url.json();if(!url.ok)throw Error(upload.error||'Unable to prepare receipt upload.');
    const sent=await fetch(upload.signedUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});
