@@ -9,7 +9,6 @@ import StudentPhotoUpload from '../portal/StudentPhotoUpload';
 import AdditionalServices from '../portal/AdditionalServices';
 import StudentApplicationRegister from '../portal/StudentApplicationRegister';
 import StudentHostelRequests from '../portal/StudentHostelRequests';
-import ExtraServices from '../portal/ExtraServices';
 import CommonApplicationForm from '../portal/CommonApplicationForm';
 import ConductAcknowledgement from '../portal/ConductAcknowledgement';
 import StudentMonthlyFees from '../portal/StudentMonthlyFees';
@@ -86,6 +85,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'notices',
     'messages',
     'payments',
+    'services',
     'settings',
   ];
   const tabFromHash = () => {
@@ -468,6 +468,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 9: PAYMENTS (4 Metric Cards, Subtabs, Approved Accounts & Upload Evidence)
             ========================================================================= */}
+        {dashboardTab === 'services' && <AdditionalServices />}
+
         {dashboardTab === 'payments' && (
           <PaymentsTabView
             currentUser={currentUser}
