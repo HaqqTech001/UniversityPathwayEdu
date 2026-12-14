@@ -581,7 +581,7 @@ router.post('/applications',wrap(async(req,res)=>{
  const evidence=await db.from('upec_application_payment_evidence').select('id,application_id').eq('id',evidenceId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(evidence.error)throw evidence.error;
  if(!evidence.data||evidence.data.application_id)return res.status(409).json({error:'A valid, unused payment receipt is required.'});
- if(!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose online or physical coaching before submitting your application.'});
+ if(formData.coachingMode!==undefined&&!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose a valid coaching mode.'});
  const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at').eq('account_id',req.actor.sub).maybeSingle();
  if(profileError)throw profileError;
  if(!profile?.completed_at)return res.status(409).json({error:'Complete your student biodata before submitting an application.'});
@@ -597,9 +597,9 @@ router.post('/applications',wrap(async(req,res)=>{
  const requiredText=['guardianName','guardianPhone','emergencyContactName','emergencyContactPhone','sponsorName','sponsorPhone'];
  for(const field of requiredText){if(typeof formData[field]!=='string'||formData[field].trim().length<2||formData[field].length>200)return res.status(400).json({error:'Complete required application field: '+field});}
  if(!['yes','no'].includes(formData.hostelInterest))return res.status(400).json({error:'Please indicate whether hostel accommodation is required.'});
- if(!Array.isArray(formData.educationHistory)||formData.educationHistory.length<1||formData.educationHistory.length>8||formData.educationHistory.some(x=>!x||typeof x.school!=='string'||!x.school.trim()||typeof x.qualification!=='string'||!x.qualification.trim()))return res.status(400).json({error:'At least one valid education history record is required.'});
+ if(!Array.isArray(formData.educationHistory)||formData.educationHistory.length>8||formData.educationHistory.some(x=>!x||typeof x.school!=='string'||!x.school.trim()||typeof x.qualification!=='string'||!x.qualification.trim())||(formData.hasGraduatedSecondary===true&&formData.educationHistory.length<1))return res.status(400).json({error:'Provide valid education history for completed qualifications.'});
  if(formData.declarationAccepted!==true)return res.status(400).json({error:'You must confirm the accuracy of your application before submission.'});
- if(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length<1||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2))return res.status(400).json({error:'Provide at least one valid institution and intended course.'});
+ if(formData.universityPreferences!==undefined&&(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2)))return res.status(400).json({error:'Provide valid institution and course preferences, or leave them blank.'});
  if(!Array.isArray(formData.selectedSubjects)||formData.selectedSubjects.length<0||formData.selectedSubjects.length>8||formData.selectedSubjects.some(x=>typeof x!=='string'||!x.trim()||x.length>100))return res.status(400).json({error:'Select valid subject preferences.'});
  const canDeferSubjects=['IJMB','WAEC'].includes(programme.toUpperCase());
  if(!canDeferSubjects&&formData.selectedSubjects.length===0)return res.status(400).json({error:'Select your programme subjects.'});
