@@ -334,7 +334,7 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
  if(error){
   if(error.code==='42501')return res.status(403).json({error:'Review permission denied.'});
   if(/not found/i.test(error.message))return res.status(404).json({error:'Application not found.'});
-  if(/invalid status|reason required/i.test(error.message))return res.status(409).json({error:error.message});
+  if(/invalid status|reason required|payment must be verified/i.test(error.message))return res.status(409).json({error:error.message});
   throw error;
  }
  if(!data?.length)return res.status(409).json({error:'Review could not be completed.'});
@@ -749,10 +749,11 @@ router.get('/finance/monthly-receipts',permit('finance.manage'),wrap(async(req,r
  const limit=Math.min(200,Math.max(1,Number.parseInt(String(req.query.limit||'100'),10)||100));
  const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
  let query=db.from('upec_monthly_payment_evidence').select('id,student_account_id,monthly_fee_id,review_status,created_at,mime_type,file_size_bytes',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:false});
- if(status!=='all')query=query.eq('review_status',status);
+ if(status!=='all')query=query.eq('review_status',status==='approved'?'verified':status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- res.json({receipts:data||[],total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
+ const receipts=(data||[]).map(row=>({...row,review_status:row.review_status==='verified'?'approved':row.review_status}));
+ res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/monthly-receipts/:id/preview',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
@@ -801,13 +802,15 @@ router.get('/finance/application-receipts/:id/preview',permit('finance.manage'),
 }));
 router.patch('/finance/application-receipts/:id/review',permit('finance.manage'),wrap(async(req,res)=>{
  const id=req.params.id;
- const status=req.body?.status;
+ const requestedStatus=req.body?.status;
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid receipt ID.'});
- if(!['approved','rejected'].includes(status))return res.status(400).json({error:'Review status must be approved or rejected.'});
- const {data,error}=await db.from('upec_application_payment_evidence').update({review_status:status}).eq('id',id).eq('review_status','pending').select('id,review_status').maybeSingle();
+ if(!['approved','verified','rejected'].includes(requestedStatus))return res.status(400).json({error:'Review status must be approved or rejected.'});
+ // The database contract uses "verified"; "approved" remains the finance UI/API label.
+ const reviewStatus=requestedStatus==='approved'?'verified':requestedStatus;
+ const {data,error}=await db.from('upec_application_payment_evidence').update({review_status:reviewStatus}).eq('id',id).eq('review_status','pending').select('id,review_status').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'Receipt not found or already reviewed.'});
- res.json({receipt:data});
+ res.json({receipt:{...data,review_status:data.review_status==='verified'?'approved':data.review_status}});
 }));
 router.get('/finance/bank-account',permit('finance.manage'),wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_bank_accounts').select('id,bank_name,account_number,account_name,is_active,updated_at').order('updated_at',{ascending:false}).limit(20);
