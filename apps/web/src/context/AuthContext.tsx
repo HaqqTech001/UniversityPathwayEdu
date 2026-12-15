@@ -157,6 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Purge prior user session and storage to prevent any cross-account data lingering
       sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_CACHE_KEY);
       sessionStorage.removeItem('upec_selected_programme');
       setCurrentUser(null);
       const result=await upecAuthApi.login(identifier.trim(),pass);
@@ -203,6 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void unlinkBrowserPushIdentity().catch(()=>{});
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_CACHE_KEY);
     sessionStorage.removeItem('upec_selected_programme');
     setCurrentUser(null);
   };
