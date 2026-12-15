@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   ExternalLink,
   ChevronLeft,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
@@ -51,6 +52,7 @@ interface StudentPortalLayoutProps {
   onTabChange: (tabId: string) => void;
   onNavigate: (path: string) => void;
   children: React.ReactNode;
+  lockedTabs?: string[];
 }
 
 export default function StudentPortalLayout({
@@ -58,6 +60,7 @@ export default function StudentPortalLayout({
   onTabChange,
   onNavigate,
   children,
+  lockedTabs = [],
 }: StudentPortalLayoutProps) {
   const { currentUser, logout } = useAuth();
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -218,6 +221,7 @@ export default function StudentPortalLayout({
             {STUDENT_PORTAL_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const isLocked = lockedTabs.includes(item.id);
               return (
                 <button
                   key={item.id}
@@ -234,6 +238,7 @@ export default function StudentPortalLayout({
                   {!isDesktopCollapsed && (
                     <>
                       <span className="flex-1 text-left truncate">{item.label}</span>
+                      {isLocked && <Lock size={13} className="shrink-0 text-[#f0bb5b]" aria-label="Approval required" />}
                       {item.badge && (
                         <span
                           className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
@@ -309,6 +314,7 @@ export default function StudentPortalLayout({
                 {STUDENT_PORTAL_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
+                  const isLocked = lockedTabs.includes(item.id);
                   return (
                     <button
                       key={item.id}
@@ -322,6 +328,7 @@ export default function StudentPortalLayout({
                     >
                       <Icon size={18} className="shrink-0" />
                       <span className="flex-1 text-left">{item.label}</span>
+                      {isLocked && <Lock size={13} className="shrink-0 text-[#f0bb5b]" aria-label="Approval required" />}
                       {item.badge && (
                         <span
                           className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${
