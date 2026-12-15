@@ -652,7 +652,7 @@ export default function StudentSupportChat() {
         )}
       </div>
 
-      {editingMessageId && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md" onMouseDown={event=>{if(event.target===event.currentTarget&&!sending){setEditingMessageId('');setEditDraft('');}}}}>
+      {editingMessageId && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md" onMouseDown={event=>{if(event.target===event.currentTarget&&!sending){setEditingMessageId('');setEditDraft('');}}}>
         <section role="dialog" aria-modal="true" aria-labelledby="student-edit-message-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_30px_100px_rgba(15,23,42,0.35)]">
           <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 id="student-edit-message-title" className="text-sm font-bold text-[#111A43]">Edit message</h2><p className="mt-1 text-xs text-slate-500">Your message is in focus. The conversation behind it is paused.</p></div><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} aria-label="Close editor" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={17}/></button></header>
           <form onSubmit={event=>{event.preventDefault();const target=messages.find(item=>item.id===editingMessageId);if(target)void editMessage(target);}} className="p-5">
