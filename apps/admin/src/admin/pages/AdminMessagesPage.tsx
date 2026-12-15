@@ -322,8 +322,7 @@ export default function AdminMessagesPage() {
 
                 <div className="mt-1 flex items-center justify-end gap-2">
                   {message.deleted_at ? <span className={`text-[10px] italic ${message.author_role==='staff'?'text-slate-300':'text-slate-400'}`}>This message was deleted</span> : <>
-                    <time className={`text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</time>
-                    {message.edited_at&&<span className={`text-[10px] italic ${message.author_role==='staff'?'text-slate-300':'text-slate-400'}`}>Edited</span>}
+                    <time className={`text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{message.edited_at ? 'Edited ' + dateLabel(message.edited_at) : dateLabel(message.created_at)}</time>
                     {message.author_role==='staff'&&<div className="relative">
                       <button type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={activeMessageMenu===message.id} onClick={()=>setActiveMessageMenu(current=>current===message.id?'':message.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"><MoreVertical size={16}/></button>
                       {activeMessageMenu===message.id&&<div role="menu" className="absolute right-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
