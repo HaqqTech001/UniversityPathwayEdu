@@ -899,7 +899,9 @@ router.post('/support/attachments/upload-url',wrap(async(req,res)=>{
 }));
 const supportFiles=async messages=>{
  if(!messages.length)return messages;
- const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',messages.filter(m=>!m.deleted_at).map(m=>m.id)).order('position');
+ const activeIds=messages.filter(m=>!m.deleted_at).map(m=>m.id);
+ if(!activeIds.length)return messages.map(m=>({...m,attachments:[]}));
+ const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',activeIds).order('position');
  if(error)throw error;
  return messages.map(m=>({...m,attachments:(data||[]).filter(f=>f.message_id===m.id)}));
 };
@@ -927,9 +929,9 @@ router.delete('/support/messages/:messageId',wrap(async(req,res)=>{
  res.json({deleted:true,id:message.id,deleted_at:message.deleted_at});
 }));
 router.get('/support/attachments/:messageId',wrap(async(req,res)=>{
- const {data:message,error}=await db.from('upec_support_messages').select('id,attachment_path,attachment_mime').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:message,error}=await db.from('upec_support_messages').select('id,attachment_path,attachment_mime,deleted_at').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;
- if(!message?.attachment_path)return res.status(404).json({error:'Attachment not found.'});
+ if(!message?.attachment_path||message.deleted_at)return res.status(404).json({error:'Attachment not found.'});
  const {data,error:signError}=await db.storage.from('upec-support-chat').createSignedUrl(message.attachment_path,3600);
  if(signError)throw signError;
  res.json({url:data.signedUrl,mimeType:message.attachment_mime||null,expiresInSeconds:3600});
