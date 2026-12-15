@@ -78,7 +78,7 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [applicantSignatureDate,setApplicantSignatureDate]=useState('');
  const [declarationChecks,setDeclarationChecks]=useState([false,false,false,false,false]);
  const previousCategory=useRef(applicationCategory);
- useEffect(()=>{if(previousCategory.current===applicationCategory)return;previousCategory.current=applicationCategory;setSession('');setDuration('');setUtmeDepartment('');setSsceDepartment('');setSelectedSubjects(['']);},[applicationCategory]);
+ useEffect(()=>{if(!draftRestored){previousCategory.current=applicationCategory;return;}if(previousCategory.current===applicationCategory)return;previousCategory.current=applicationCategory;setSession('');setDuration('');setUtmeDepartment('');setSsceDepartment('');setSelectedSubjects(['']);},[applicationCategory,draftRestored]);
  useEffect(()=>{if(!currentUser)return;const b=currentUser.biodata;setGuardianName(v=>v||b.guardianName||'');setGuardianPhone(v=>v||b.guardianPhone||'');setGuardianRelationship(v=>v||b.guardianRelationship||'');setGuardianAddress(v=>v||b.guardianAddress||'');setEmergencyContactName(v=>v||b.guardianName||'');setEmergencyContactPhone(v=>v||b.guardianPhone||'');setHasGraduatedSecondary(Boolean(b.previousSchool));setEducationHistory(rows=>rows.length===1&&!rows[0].school&&b.previousSchool?[{school:b.previousSchool,qualification:'',completionYear:''}]:rows);},[currentUser]);
  useEffect(()=>{const token=getStudentToken();if(!token){setProgrammesLoading(false);return;}let active=true;void fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student/admissions/programmes',{headers:{Authorization:'Bearer '+token}}).then(async r=>{if(!r.ok)throw Error('Could not load available programmes');return r.json();}).then(d=>{if(!active)return;const options:{code:string;name:string}[]=d.programmes||[];setProgrammes(options);if(selectedProgrammeCode){setProgramme(options.some(p=>p.code===selectedProgrammeCode)?selectedProgrammeCode:'');return;}if(selectedJourney){const target=selectedJourney.toUpperCase();const aliases:Record<string,string[]>={JAMB:['JAMB'],OLEVEL:['OLEVEL'],IJMB:['IJMB']};const category=target.includes('JAMB')||target.includes('UTME')?'JAMB':target.includes('O’LEVEL')||target.includes("O'LEVEL")||target.includes('O-LEVEL')?'OLEVEL':target.includes('IJMB')?'IJMB':'';const matches=options.filter(p=>{const code=p.code.toUpperCase();const name=p.name.toUpperCase();return category?(aliases[category]||[]).some(keyword=>code===keyword||name.includes(keyword)):code.length>=3&&target.includes(code);});if(matches.length===1)setProgramme(matches[0].code);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setProgrammesLoading(false);});return()=>{active=false;};},[selectedJourney,selectedProgrammeCode]);
  const [universityPreferences,setUniversityPreferences]=useState([{institution:'',course:''}]);
@@ -91,7 +91,6 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [paymentStep,setPaymentStep]=useState(false);
  const [draftRestored,setDraftRestored]=useState(false);
  const [draftSavedAt,setDraftSavedAt]=useState('');
- const draftKey=`upec_application_draft:${currentUser?.id||'anonymous'}:${typeof window!=='undefined'?window.sessionStorage.getItem('upec_active_application_draft')||'pending':'pending'}`;
  // Restore the exact in-progress wizard, including the last step, after reload or modal close.
  useEffect(()=>{
   if(!currentUser?.id||typeof window==='undefined')return;
@@ -158,12 +157,6 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
    window.dispatchEvent(new Event('upec:application-progress-changed'));
   }catch(error){console.warn('Application draft could not be saved locally:',error);}
  },[draftRestored,currentUser?.id,programme,session,coachingMode,guardianName,guardianPhone,guardianRelationship,guardianOccupation,guardianWorkplace,guardianEmail,guardianAlternatePhone,guardianAddress,emergencyRelationship,emergencyAlternatePhone,emergencyWorkplace,emergencyAddress,emergencyContactName,emergencyContactPhone,sponsorName,sponsorPhone,educationHistory,hasGraduatedSecondary,currentSchool,currentClass,currentSchoolAddress,duration,utmeDepartment,ssceDepartment,guardianConsent,guardianSignature,guardianSignatureDate,applicantSignature,applicantSignatureDate,declarationChecks,universityPreferences,selectedSubjects,hostelInterest,paymentEvidenceId,reviewing,paymentStep]);
- useEffect(()=>{
-  if(typeof window==='undefined')return;
-  const saveOnExit=()=>{const activeId=window.sessionStorage.getItem('upec_active_application_draft');if(!activeId||!currentUser?.id)return;};
-  window.addEventListener('pagehide',saveOnExit);
-  return()=>window.removeEventListener('pagehide',saveOnExit);
- },[currentUser?.id]);
  const uploadPaymentReceipt=async()=>{if(!paymentReceipt)return;const processing=startUpecProcessing('Securely uploading and verifying your application payment proof…');setUploadingReceipt(true);setError('');try{
  if(!['application/pdf','image/png','image/jpeg'].includes(paymentReceipt.type)||paymentReceipt.size>5242880||!paymentReceipt.size)throw Error('Choose a PDF, PNG or JPG receipt under 5 MB.');
  const token=getStudentToken();if(!token)throw Error('Sign in again.');
