@@ -10,8 +10,6 @@ const normalizeSignatureName=(value:string)=>value.normalize('NFKC').trim().repl
 export default function CommonApplicationForm({selectedProgrammeCode=''}:{selectedProgrammeCode?:string}={}){
  const {refreshStudent,currentUser}=useAuth();
  const applicantFullName=[currentUser?.biodata.firstName,currentUser?.biodata.otherNames,currentUser?.biodata.surname].filter(Boolean).join(' ').trim()||currentUser?.fullName||'';
- const guardianSignatureMatches=Boolean(guardianName.trim())&&normalizeSignatureName(guardianSignature)===normalizeSignatureName(guardianName);
- const applicantSignatureMatches=Boolean(applicantFullName.trim())&&normalizeSignatureName(applicantSignature)===normalizeSignatureName(applicantFullName);
  const [programme,setProgramme]=useState(selectedProgrammeCode),[session,setSession]=useState('');
  const [selectedJourney] = useState(() => typeof window === 'undefined' ? '' : window.sessionStorage.getItem('upec_selected_programme') || '');
  const [paymentEvidenceId,setPaymentEvidenceId]=useState(''),[paymentReceipt,setPaymentReceipt]=useState<File|null>(null),[uploadingReceipt,setUploadingReceipt]=useState(false);
@@ -26,6 +24,8 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [availableSubjects,setAvailableSubjects]=useState<{code:string;name:string}[]>([]);
  const [combinations,setCombinations]=useState<{id:string;name:string;subject_codes:string[]}[]>([]);
  const [guardianName,setGuardianName]=useState(''),[guardianPhone,setGuardianPhone]=useState('');
+ const guardianSignatureMatches=Boolean(guardianName.trim())&&normalizeSignatureName(guardianSignature)===normalizeSignatureName(guardianName);
+ const applicantSignatureMatches=Boolean(applicantFullName.trim())&&normalizeSignatureName(applicantSignature)===normalizeSignatureName(applicantFullName);
  const [guardianRelationship,setGuardianRelationship]=useState('');
  const [guardianOccupation,setGuardianOccupation]=useState('');
  const [guardianWorkplace,setGuardianWorkplace]=useState('');
