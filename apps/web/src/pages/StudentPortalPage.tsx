@@ -192,6 +192,18 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
   const isAdmitted=currentUser?.application?.status==='approved';
+  const latestServerApplication=serverApplications[0];
+  const normalizeApplicationStatus=(status?:string)=>{
+    if(!status)return 'Not started';
+    if(['approved','action_required','rejected','under_review'].includes(status))return status.replace(/_/g,' ');
+    return 'under review';
+  };
+  const hasSubmittedApplication=serverApplications.length>0||Boolean(currentUser?.application&&currentUser.application.status!=='draft');
+  const dashboardApplicationStatus=latestServerApplication
+    ? normalizeApplicationStatus(latestServerApplication.status)
+    : currentUser?.application ? normalizeApplicationStatus(currentUser.application.status)
+    : applicationProgress.length>0 ? 'Not completed' : 'Not started';
+
   const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
   const [accessRetry,setAccessRetry]=useState(0);
   const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
@@ -382,7 +394,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     <h1 className="mt-1 break-words text-xl font-black tracking-tight text-[#111A43] sm:text-[28px]">{currentUser.fullName}</h1>
                     <p className="mt-2 text-xs font-medium text-[#435779] sm:text-sm">{currentUser.biodata.targetExam || 'Programme not selected'}</p>
                     <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${isAdmitted?'bg-emerald-100 text-emerald-800':currentUser.application?'bg-amber-100 text-amber-800':'bg-white/90 text-[#244274]'}`}>
-                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{applicationProgress.length>0?(applicationProgress.some(item=>item.status==='not_completed')?'Not completed':'Completed'):serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Application not started'}
+                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{dashboardApplicationStatus}
                     </span>
                   </div>
                 </div>
@@ -423,12 +435,12 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     {[
                       {label:'Account',done:true},
                       {label:'Profile',done:currentUser.profileCompleted},
-                      {label:'Application',done:serverApplications.length>0||!!currentUser.application},
+                      {label:'Application',done:hasSubmittedApplication},
                       {label:'Review & Status',done:isAdmitted}
                     ].map((step,index)=><div key={step.label} className="flex min-w-0 flex-col items-center text-center">
                       <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${step.done?'bg-[#14a376] text-white':'bg-[#eef1f7] text-[#69738a]'}`}>{step.done?<Check size={18}/>:index+1}</span>
                       <span className="mt-3 text-xs font-bold text-[#111A43]">{step.label}</span>
-                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.done?'Completed':'Pending'}</span>
+                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.label==='Application'&&step.done?'Submitted':step.label==='Review & Status'&&hasSubmittedApplication&&!isAdmitted?'Under Review':step.done?'Completed':'Pending'}</span>
                     </div>)}
                   </div>
                 </section>
