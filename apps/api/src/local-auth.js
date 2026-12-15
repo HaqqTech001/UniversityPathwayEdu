@@ -252,7 +252,7 @@ router.post('/login',wrap(async(req,res)=>{
   }
 
   res.json({
-    token:signToken({sub:account.id,role:'student'}),
+    token:signToken({sub:account.id,role:'student'},req.body?.rememberMe===true?7*24*60*60:60*60),
     user:{
       id:account.id,
       studentId:studentId || null,
