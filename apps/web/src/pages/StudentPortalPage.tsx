@@ -198,7 +198,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     if(!isAuthenticated||!currentUser?.id){setStudentAccess('restricted');return;}
     const token=getStudentToken();if(!token){setStudentAccess('error');return;}
     const controller=new AbortController();setStudentAccess('checking');
-    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
     fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
       .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Unable to verify student access.');return data;})
       .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
