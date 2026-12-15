@@ -194,7 +194,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const isAdmitted=currentUser?.application?.status==='approved';
   const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
   const [accessRetry,setAccessRetry]=useState(0);
-  const protectedStudentTab=['cbt','resources'].includes(dashboardTab);
+  const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
   React.useEffect(()=>{
     if (!protectedStudentTab) return;
     if (!isAuthenticated || !currentUser?.id) { setStudentAccess('restricted'); return; }
@@ -338,7 +338,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
-      lockedTabs={studentAccess === 'approved' ? [] : ['cbt','resources']}
+      lockedTabs={studentAccess === 'approved' ? [] : ['documents','cbt','resources']}
     >
       <div className="relative min-h-full">
       {protectedStudentTab && studentAccess !== 'approved' ? (
@@ -492,7 +492,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 4: DOCUMENTS & SLIPS (Filter Tabs, Upload Zone, Guidelines)
             ========================================================================= */}
-        {dashboardTab === 'documents' && (
+        {dashboardTab === 'documents' && studentAccess === 'approved' && (
           <DocumentsTabView
             currentUser={currentUser}
             onNavigateTab={selectPortalTab}
