@@ -754,6 +754,27 @@ router.get('/support/conversations',supportAccess,wrap(async(req,res)=>{
  const byId=new Map((accounts||[]).map(a=>[a.id,a]));
  res.json({conversations:latest.map(m=>({student_account_id:m.student_account_id,body:m.body,created_at:m.created_at,author_role:m.author_role,student:byId.get(m.student_account_id)||null}))});
 }));
+router.patch('/support/conversations/:studentId/:messageId',supportAccess,wrap(async(req,res)=>{
+ const body=typeof req.body?.body==='string'?req.body.body.trim():'';
+ if(!uuid(req.params.studentId)||!uuid(req.params.messageId)||!body||body.length>3000)return res.status(400).json({error:'Message text must contain 1–3000 characters.'});
+ const {data,error}=await db.from('upec_support_messages').update({body}).eq('id',req.params.messageId).eq('student_account_id',req.params.studentId).eq('author_account_id',req.actor.sub).eq('author_role','staff').select('id,author_role,body,created_at').maybeSingle();
+ if(error)throw error;if(!data)return res.status(404).json({error:'Your message could not be found or is no longer editable.'});
+ res.json({message:data});
+}));
+router.delete('/support/conversations/:studentId/:messageId',supportAccess,wrap(async(req,res)=>{
+ if(!uuid(req.params.studentId)||!uuid(req.params.messageId))return res.status(400).json({error:'Invalid message reference.'});
+ const {data:message,error}=await db.from('upec_support_messages').select('id').eq('id',req.params.messageId).eq('student_account_id',req.params.studentId).eq('author_account_id',req.actor.sub).eq('author_role','staff').maybeSingle();
+ if(error)throw error;if(!message)return res.status(404).json({error:'Your message could not be found or is already deleted.'});
+ const {data:files,error:fileError}=await db.from('upec_support_attachments').select('storage_path').eq('message_id',message.id);
+ if(fileError)throw fileError;
+ const {error:deleteFilesError}=await db.from('upec_support_attachments').delete().eq('message_id',message.id);
+ if(deleteFilesError)throw deleteFilesError;
+ const {error:deleteMessageError}=await db.from('upec_support_messages').delete().eq('id',message.id).eq('student_account_id',req.params.studentId).eq('author_account_id',req.actor.sub);
+ if(deleteMessageError)throw deleteMessageError;
+ const paths=(files||[]).map(file=>file.storage_path).filter(Boolean);
+ if(paths.length){const {error:storageError}=await db.storage.from('upec-support-chat').remove(paths);if(storageError)console.error('Support attachment cleanup failed:',storageError);}
+ res.json({deleted:true,id:message.id});
+}));
 router.get('/support/conversations/:studentId',supportAccess,wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.studentId))return res.status(400).json({error:'Invalid student ID.'});
  const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.params.studentId).order('created_at',{ascending:true}).limit(200);
