@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { upecAuthApi, UpecApiError } from '../lib/upecAuthApi';
 import {linkBrowserPushIdentity,unlinkBrowserPushIdentity} from '../lib/onesignal';
 const TOKEN_KEY='upec_student_token';
+const USER_CACHE_KEY='upec_student_session_profile';
 export const getStudentToken=()=>localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY);
 
 export interface Biodata {
@@ -93,8 +94,21 @@ const mapApplication = (row: any): ApplicationRecord | null => row ? ({
 }) : null;
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<StudentUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<StudentUser | null>(() => {
+    if(!getStudentToken())return null;
+    try{const cached=localStorage.getItem(USER_CACHE_KEY);if(!cached)return null;const user=JSON.parse(cached) as StudentUser;return user&&typeof user.id==='string'&&typeof user.fullName==='string'&&typeof user.email==='string'?user:null;}catch{return null;}
+  });
   const [ready, setReady] = useState(false);
+  const cacheUser=(user:StudentUser)=>{
+    const safeUser:StudentUser={id:user.id,studentId:user.studentId||'',regNumber:user.regNumber||'',fullName:user.fullName,email:user.email,phone:user.phone,
+      isEmailVerified:user.isEmailVerified,profileCompleted:user.profileCompleted,biodataEditAllowed:user.biodataEditAllowed,
+      programmeChangeAllowed:user.programmeChangeAllowed,biodata:emptyBiodata(user.email,user.fullName,user.phone),
+      application:user.application?{id:user.application.id,referenceNumber:user.application.referenceNumber,programme:user.application.programme,
+        session:user.application.session,studyCenter:user.application.studyCenter,chosenSubjects:user.application.chosenSubjects||[],
+        submittedAt:user.application.submittedAt,status:user.application.status,cbtEnrolled:user.application.cbtEnrolled,
+        paymentStatus:user.application.paymentStatus}:null};
+    try{localStorage.setItem(USER_CACHE_KEY,JSON.stringify(safeUser));}catch{}
+  };
   const fromDashboard=(result:any):StudentUser=>{
     const a=result.user,b=result.biodata,app=result.application;
     return {
@@ -117,13 +131,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if(!token){setCurrentUser(null);return false;}
     for(let attempt=0;attempt<3;attempt++){
       try{
-        setCurrentUser(fromDashboard(await upecAuthApi.dashboard(token)));
+        const user=fromDashboard(await upecAuthApi.dashboard(token));
+        setCurrentUser(user);
+        cacheUser(user);
         return true;
       }catch(error){
         if(error instanceof UpecApiError&&error.status===401){
           sessionStorage.removeItem(TOKEN_KEY);
           localStorage.removeItem(TOKEN_KEY);
           setCurrentUser(null);
+          localStorage.removeItem(USER_CACHE_KEY);
           return false;
         }
         if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,700*(attempt+1)));
@@ -148,12 +165,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const dashboardLoaded=await refresh();
       if(!getStudentToken())return {success:false,error:'Your login session could not be verified. Please sign in again.'};
       if(!dashboardLoaded&&result.user){
-        setCurrentUser({
+        const fallbackUser:StudentUser={
           id:result.user.id,studentId:result.user.studentId||'',regNumber:'',
           fullName:result.user.fullName,email:result.user.email,phone:result.user.phone,
           isEmailVerified:true,profileCompleted:false,biodataEditAllowed:false,programmeChangeAllowed:false,
           biodata:emptyBiodata(result.user.email,result.user.fullName,result.user.phone),application:null
-        });
+        };
+        setCurrentUser(fallbackUser);
+        cacheUser(fallbackUser);
         window.setTimeout(()=>{void refresh();},2000);
       }
       return {success:true};
