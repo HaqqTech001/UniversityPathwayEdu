@@ -90,7 +90,7 @@ app.use((err,req,res,next)=>{
  console.error(err);
  const raw=String(err?.message||'')+' '+String(err?.details||'')+' '+String(err?.cause?.message||'');
  const networkFailure=/fetch failed|ConnectTimeoutError|UND_ERR_CONNECT_TIMEOUT|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i.test(raw);
- if(networkFailure)return res.status(503).json({error:'We couldn't confirm that action. Please refresh and check its status before trying again.',code:'DATABASE_CONNECTION_UNAVAILABLE',retryable:true});
+ if(networkFailure)return res.status(503).json({error:"We couldn't confirm that action. Please refresh and check its status before trying again.",code:'DATABASE_CONNECTION_UNAVAILABLE',retryable:true});
  const status=err?.status>=400&&err.status<500?err.status:500;
  res.status(status).json({error:status===500?'Internal server error':err.message});
 });
