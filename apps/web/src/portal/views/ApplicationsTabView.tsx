@@ -3,6 +3,8 @@ import {
   FileCheck,
   CheckCircle2,
   Clock,
+  Sparkles,
+  ShieldCheck,
   AlertCircle,
   ChevronRight,
   Download,
@@ -186,7 +188,22 @@ export default function ApplicationsTabView({
               <button type="button" onClick={() => onNavigateTab('profile')} className="mt-3 rounded-lg bg-[#111A43] px-4 py-2 font-bold text-white">Complete biodata</button>
             </div>
           ) : photoStatus === 'checking' || photoStatus === 'idle' ? (
-            <p role="status" className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Checking your required profile photograph…</p>
+            <div role="status" aria-live="polite" className="relative isolate overflow-hidden rounded-[26px] border border-[#dce4ef] bg-white px-6 py-12 text-center shadow-[0_18px_48px_rgba(17,26,67,.09)] sm:px-10 sm:py-16">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-[#f5e9eb] blur-3xl"/>
+              <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 -left-16 size-64 rounded-full bg-[#e9eefb] blur-3xl"/>
+              <div className="relative mx-auto grid size-24 place-items-center">
+                <span className="absolute inset-0 animate-ping rounded-full border border-[#c62839]/20"/>
+                <span className="absolute inset-2 animate-spin rounded-full border-[3px] border-transparent border-t-[#c62839] border-r-[#d5a75b]"/>
+                <span className="grid size-16 place-items-center rounded-[22px] bg-[#111A43] text-[#f2ca7b] shadow-lg shadow-[#111A43]/20"><GraduationCap size={30}/></span>
+                <span className="absolute -right-1 top-1 grid size-8 place-items-center rounded-full border-2 border-white bg-emerald-500 text-white shadow"><ShieldCheck size={15}/></span>
+              </div>
+              <p className="relative mt-7 text-[10px] font-extrabold uppercase tracking-[.22em] text-[#c62839]">UPEC · Admissions</p>
+              <h3 className="relative mt-2 text-xl font-black tracking-tight text-[#111A43] sm:text-2xl">Preparing your application workspace</h3>
+              <p className="relative mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">We're securely checking your student profile and getting the application form ready. This will only take a moment.</p>
+              <div className="relative mx-auto mt-7 flex max-w-sm items-center justify-center gap-2 rounded-full border border-[#e4eaf3] bg-[#f8faff] px-4 py-2.5 text-xs font-semibold text-[#34446f]"><Sparkles size={15} className="text-[#c62839]"/> Verifying your profile photograph</div>
+              <div className="relative mx-auto mt-5 h-1.5 max-w-sm overflow-hidden rounded-full bg-[#e9edf5]"><span className="block h-full w-1/3 animate-[upec-loading-bar_1.5s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-[#c62839] to-[#d5a75b]"/></div>
+              <p className="relative mt-3 text-[11px] text-slate-400">Please keep this window open while we finish checking.</p>
+            </div>
           ) : photoStatus === 'missing' ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Upload your recent, clear profile photograph.</p>
