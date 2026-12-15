@@ -566,7 +566,7 @@ router.post('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
 router.patch('/assessments/:id/status',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
  const id=req.params.id,status=req.body?.status;
  if(!uuid(id)||!['draft','published','closed'].includes(status))return res.status(400).json({error:'Invalid assessment status request.'});
- const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status').eq('id',id).maybeSingle();
+ const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status,restricted').eq('id',id).maybeSingle();
  if(lookupError)throw lookupError;
  if(!assessment)return res.status(404).json({error:'Assessment not found.'});
  if(status==='published'){
