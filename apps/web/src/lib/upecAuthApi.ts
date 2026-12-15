@@ -67,8 +67,8 @@ export const upecAuthApi = {
     post<{message:string; studentId?: string}>('/verify', { email, code, purpose: 'signup' }),
   resend: (email: string, purpose: 'signup' | 'recovery') =>
     post<{message:string}>('/resend', { email, identifier: email, purpose }),
-  login: (identifier: string, password: string) =>
-    post<LoginResult>('/login', { identifier, email: identifier, password }),
+  login: (identifier: string, password: string, rememberMe = false) =>
+    post<LoginResult>('/login', { identifier, email: identifier, password, rememberMe }),
   resolveIdentifier: (identifier: string, password?: string) =>
     post<{resolved?: boolean; email?: string; validFormat?: boolean; type?: string}>('/resolve-identifier', { identifier, password }),
   recover: (email: string) =>
