@@ -123,8 +123,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const result=await upecAuthApi.login(identifier.trim(),pass);
       sessionStorage.removeItem(TOKEN_KEY);
       localStorage.setItem(TOKEN_KEY,result.token);
-      await refresh();
-      if(!getStudentToken())return {success:false,error:'Unable to verify your session. Please try again.'};
+      const dashboardLoaded=await refresh();
+      if(!getStudentToken())return {success:false,error:'Your login session could not be verified. Please sign in again.'};
+      if(!dashboardLoaded&&result.user){
+        setCurrentUser({
+          id:result.user.id,studentId:result.user.studentId||'',regNumber:'',
+          fullName:result.user.fullName,email:result.user.email,phone:result.user.phone,
+          isEmailVerified:true,profileCompleted:false,biodataEditAllowed:false,programmeChangeAllowed:false,
+          biodata:emptyBiodata(result.user.email,result.user.fullName,result.user.phone),application:null
+        });
+        window.setTimeout(()=>{void refresh();},2000);
+      }
       return {success:true};
     }
     catch(error){return {success:false,error:error instanceof Error?error.message:'Sign in failed'};}
