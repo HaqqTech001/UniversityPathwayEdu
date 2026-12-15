@@ -24,7 +24,7 @@ router.get('/access',wrap(async(req,res)=>{
 }));
 // An account holder is an applicant until at least one programme application is approved.
 // Restrict learning, examinations and accommodation to admitted students at API level.
-const admissionOnly=/^\/(?:practice(?:\/|$)|assessments(?:\/|$)|assessment-results(?:\/|$)|learning\/resources(?:\/|$)|hostel(?:\/|$)|documents(?:\/|$)|messages(?:\/|$)|support(?:\/messages|\/attachments)(?:\/|$)|applications\/[^/]+\/documents(?:\/|$))/;
+const admissionOnly=/^\/(?:practice(?:\/|$)|assessments(?:\/|$)|assessment-results(?:\/|$)|learning\/resources(?:\/|$)|hostel(?:\/|$)|documents(?:\/|$)|documents\/[^/]+\/view(?:\/|$)|messages(?:\/|$)|support(?:\/messages|\/attachments)(?:\/|$)|applications\/[^/]+\/documents(?:\/|$))/;
 router.use(async(req,res,next)=>{
  if(!admissionOnly.test(req.path))return next();
  try{
