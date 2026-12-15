@@ -1,7 +1,7 @@
 import StudentBankInstructions from './StudentBankInstructions';
 import AdditionalServices from './AdditionalServices';
 import {notifyPortal} from '../components/PortalToasts';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {UploadCloud,X,FileText} from 'lucide-react';
 import './CommonApplicationForm.css';
 import {getStudentToken,useAuth} from '../context/AuthContext';
@@ -77,7 +77,8 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const applicantSignatureMatches=Boolean(applicantFullName.trim())&&normalizeSignatureName(applicantSignature)===normalizeSignatureName(applicantFullName);
  const [applicantSignatureDate,setApplicantSignatureDate]=useState('');
  const [declarationChecks,setDeclarationChecks]=useState([false,false,false,false,false]);
- useEffect(()=>{setSession('');setDuration('');setUtmeDepartment('');setSsceDepartment('');setSelectedSubjects(['']);},[applicationCategory]);
+ const previousCategory=useRef(applicationCategory);
+ useEffect(()=>{if(previousCategory.current===applicationCategory)return;previousCategory.current=applicationCategory;setSession('');setDuration('');setUtmeDepartment('');setSsceDepartment('');setSelectedSubjects(['']);},[applicationCategory]);
  useEffect(()=>{if(!currentUser)return;const b=currentUser.biodata;setGuardianName(v=>v||b.guardianName||'');setGuardianPhone(v=>v||b.guardianPhone||'');setGuardianRelationship(v=>v||b.guardianRelationship||'');setGuardianAddress(v=>v||b.guardianAddress||'');setEmergencyContactName(v=>v||b.guardianName||'');setEmergencyContactPhone(v=>v||b.guardianPhone||'');setHasGraduatedSecondary(Boolean(b.previousSchool));setEducationHistory(rows=>rows.length===1&&!rows[0].school&&b.previousSchool?[{school:b.previousSchool,qualification:'',completionYear:''}]:rows);},[currentUser]);
  useEffect(()=>{const token=getStudentToken();if(!token){setProgrammesLoading(false);return;}let active=true;void fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student/admissions/programmes',{headers:{Authorization:'Bearer '+token}}).then(async r=>{if(!r.ok)throw Error('Could not load available programmes');return r.json();}).then(d=>{if(!active)return;const options:{code:string;name:string}[]=d.programmes||[];setProgrammes(options);if(selectedProgrammeCode){setProgramme(options.some(p=>p.code===selectedProgrammeCode)?selectedProgrammeCode:'');return;}if(selectedJourney){const target=selectedJourney.toUpperCase();const aliases:Record<string,string[]>={JAMB:['JAMB'],OLEVEL:['OLEVEL'],IJMB:['IJMB']};const category=target.includes('JAMB')||target.includes('UTME')?'JAMB':target.includes('O’LEVEL')||target.includes("O'LEVEL")||target.includes('O-LEVEL')?'OLEVEL':target.includes('IJMB')?'IJMB':'';const matches=options.filter(p=>{const code=p.code.toUpperCase();const name=p.name.toUpperCase();return category?(aliases[category]||[]).some(keyword=>code===keyword||name.includes(keyword)):code.length>=3&&target.includes(code);});if(matches.length===1)setProgramme(matches[0].code);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setProgrammesLoading(false);});return()=>{active=false;};},[selectedJourney,selectedProgrammeCode]);
  const [universityPreferences,setUniversityPreferences]=useState([{institution:'',course:''}]);
@@ -88,6 +89,81 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[reference,setReference]=useState('');
  const [reviewing,setReviewing]=useState(false);
  const [paymentStep,setPaymentStep]=useState(false);
+ const [draftRestored,setDraftRestored]=useState(false);
+ const [draftSavedAt,setDraftSavedAt]=useState('');
+ const draftKey=`upec_application_draft:${currentUser?.id||'anonymous'}:${typeof window!=='undefined'?window.sessionStorage.getItem('upec_active_application_draft')||'pending':'pending'}`;
+ // Restore the exact in-progress wizard, including the last step, after reload or modal close.
+ useEffect(()=>{
+  if(!currentUser?.id||typeof window==='undefined')return;
+  const activeId=window.sessionStorage.getItem('upec_active_application_draft');
+  if(!activeId){setDraftRestored(true);return;}
+  const key=`upec_application_draft:${currentUser.id}:${activeId}`;
+  try{
+   const raw=window.localStorage.getItem(key);
+   if(raw){
+    const d=JSON.parse(raw);
+    if(d&&typeof d==='object'){
+     if(typeof d.programme==='string')setProgramme(d.programme);
+     if(typeof d.session==='string')setSession(d.session);
+     if(typeof d.coachingMode==='string')setCoachingMode(d.coachingMode);
+     for(const [field,setter] of [
+      ['guardianName',setGuardianName],['guardianPhone',setGuardianPhone],['guardianRelationship',setGuardianRelationship],
+      ['guardianOccupation',setGuardianOccupation],['guardianWorkplace',setGuardianWorkplace],['guardianEmail',setGuardianEmail],
+      ['guardianAlternatePhone',setGuardianAlternatePhone],['guardianAddress',setGuardianAddress],
+      ['emergencyRelationship',setEmergencyRelationship],['emergencyAlternatePhone',setEmergencyAlternatePhone],
+      ['emergencyWorkplace',setEmergencyWorkplace],['emergencyAddress',setEmergencyAddress],
+      ['emergencyContactName',setEmergencyContactName],['emergencyContactPhone',setEmergencyContactPhone],
+      ['sponsorName',setSponsorName],['sponsorPhone',setSponsorPhone],['currentSchool',setCurrentSchool],
+      ['currentClass',setCurrentClass],['currentSchoolAddress',setCurrentSchoolAddress],['duration',setDuration],
+      ['utmeDepartment',setUtmeDepartment],['ssceDepartment',setSsceDepartment],['guardianSignature',setGuardianSignature],
+      ['guardianSignatureDate',setGuardianSignatureDate],['applicantSignature',setApplicantSignature],
+      ['applicantSignatureDate',setApplicantSignatureDate],['hostelInterest',setHostelInterest]
+     ] as Array<[string,(value:any)=>void]>){if(typeof d[field]==='string')setter(d[field]);}
+     if(typeof d.hasGraduatedSecondary==='boolean')setHasGraduatedSecondary(d.hasGraduatedSecondary);
+     if(typeof d.guardianConsent==='boolean')setGuardianConsent(d.guardianConsent);
+     if(Array.isArray(d.declarationChecks))setDeclarationChecks(d.declarationChecks.slice(0,5).map(Boolean));
+     if(Array.isArray(d.educationHistory)&&d.educationHistory.length)setEducationHistory(d.educationHistory);
+     if(Array.isArray(d.universityPreferences)&&d.universityPreferences.length)setUniversityPreferences(d.universityPreferences);
+     if(Array.isArray(d.selectedSubjects))setSelectedSubjects(d.selectedSubjects);
+     if(typeof d.paymentEvidenceId==='string')setPaymentEvidenceId(d.paymentEvidenceId);
+     if(typeof d.reviewing==='boolean')setReviewing(d.reviewing);
+     if(typeof d.paymentStep==='boolean')setPaymentStep(d.paymentStep);
+     if(typeof d.savedAt==='string')setDraftSavedAt(d.savedAt);
+    }
+   }
+  }catch(error){console.warn('Saved application draft could not be restored:',error);}
+  finally{setDraftRestored(true);}
+ },[currentUser?.id]);
+ // Persist on every field/state change, not only when Next or Submit is clicked.
+ useEffect(()=>{
+  if(!draftRestored||!currentUser?.id||typeof window==='undefined')return;
+  const activeId=window.sessionStorage.getItem('upec_active_application_draft');
+  if(!activeId)return;
+  const savedAt=new Date().toISOString();
+  const payload={
+   programme,session,coachingMode,guardianName,guardianPhone,guardianRelationship,guardianOccupation,guardianWorkplace,
+   guardianEmail,guardianAlternatePhone,guardianAddress,emergencyRelationship,emergencyAlternatePhone,emergencyWorkplace,
+   emergencyAddress,emergencyContactName,emergencyContactPhone,sponsorName,sponsorPhone,educationHistory,hasGraduatedSecondary,
+   currentSchool,currentClass,currentSchoolAddress,duration,utmeDepartment,ssceDepartment,guardianConsent,guardianSignature,
+   guardianSignatureDate,applicantSignature,applicantSignatureDate,declarationChecks,universityPreferences,selectedSubjects,
+   hostelInterest,paymentEvidenceId,reviewing,paymentStep,savedAt
+  };
+  try{
+   window.localStorage.setItem(`upec_application_draft:${currentUser.id}:${activeId}`,JSON.stringify(payload));
+   setDraftSavedAt(savedAt);
+   const progressKey=`upec_application_progress:${currentUser.id}`;
+   const progress=JSON.parse(window.localStorage.getItem(progressKey)||'[]');
+   const entry=Array.isArray(progress)?progress.find((item:any)=>item?.id===activeId):null;
+   if(entry){entry.status='not_completed';entry.updatedAt=savedAt;window.localStorage.setItem(progressKey,JSON.stringify(progress));}
+   window.dispatchEvent(new Event('upec:application-progress-changed'));
+  }catch(error){console.warn('Application draft could not be saved locally:',error);}
+ },[draftRestored,currentUser?.id,programme,session,coachingMode,guardianName,guardianPhone,guardianRelationship,guardianOccupation,guardianWorkplace,guardianEmail,guardianAlternatePhone,guardianAddress,emergencyRelationship,emergencyAlternatePhone,emergencyWorkplace,emergencyAddress,emergencyContactName,emergencyContactPhone,sponsorName,sponsorPhone,educationHistory,hasGraduatedSecondary,currentSchool,currentClass,currentSchoolAddress,duration,utmeDepartment,ssceDepartment,guardianConsent,guardianSignature,guardianSignatureDate,applicantSignature,applicantSignatureDate,declarationChecks,universityPreferences,selectedSubjects,hostelInterest,paymentEvidenceId,reviewing,paymentStep]);
+ useEffect(()=>{
+  if(typeof window==='undefined')return;
+  const saveOnExit=()=>{const activeId=window.sessionStorage.getItem('upec_active_application_draft');if(!activeId||!currentUser?.id)return;};
+  window.addEventListener('pagehide',saveOnExit);
+  return()=>window.removeEventListener('pagehide',saveOnExit);
+ },[currentUser?.id]);
  const uploadPaymentReceipt=async()=>{if(!paymentReceipt)return;const processing=startUpecProcessing('Securely uploading and verifying your application payment proof…');setUploadingReceipt(true);setError('');try{
  if(!['application/pdf','image/png','image/jpeg'].includes(paymentReceipt.type)||paymentReceipt.size>5242880||!paymentReceipt.size)throw Error('Choose a PDF, PNG or JPG receipt under 5 MB.');
  const token=getStudentToken();if(!token)throw Error('Sign in again.');
@@ -119,7 +195,7 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  } catch { /* Server application remains submitted even if local progress display cannot update. */ }
  if(json.warning)notifyPortal('warning',json.warning,10000);window.sessionStorage.removeItem('upec_selected_programme');window.dispatchEvent(new Event('upec:application-submitted'));await refreshStudent();notifyPortal('success','Application submitted successfully. Reference: '+json.application.reference_number,8000);
  }catch(e){const message=e instanceof Error?e.message:'Submission failed';setError(message);notifyPortal('error',message,7000);}finally{setBusy(false);processing.end();}};
- return programme==='EXTRAMURAL' ? <section className="space-y-4"><div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-bold text-[#111A43]">Extramural Lessons</h2><p className="mt-1 text-sm text-slate-600">This is a separate service enrolment, not an admission application.</p></div><button type="button" onClick={()=>setProgramme('')} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-[#111A43]">Back to programme types</button></div><AdditionalServices/></section> : <section className="upec-application-form space-y-5 rounded-[26px] border border-[#dce4ef] bg-white p-5 shadow-[0_15px_40px_rgba(17,26,67,.07)] sm:p-7" aria-labelledby="application-form-title"><div><span className="upec-application-form__eyebrow">UNIVERSITY PATHWAY · ADMISSIONS</span><h2 id="application-form-title" className="mt-2 font-serif text-2xl font-bold text-[#111A43]">Programme Application</h2><p className="mt-1 text-sm text-slate-600">One student account can apply to multiple programmes. Supply complete, accurate details for each new application.</p>{selectedJourney&&!reference&&<p role="status" className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-[#111A43]">You came from: <strong>{selectedJourney}</strong>. Confirm the exact approved programme below before continuing.</p>}</div>
+ return programme==='EXTRAMURAL' ? <section className="space-y-4"><div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-bold text-[#111A43]">Extramural Lessons</h2><p className="mt-1 text-sm text-slate-600">This is a separate service enrolment, not an admission application.</p></div><button type="button" onClick={()=>setProgramme('')} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-[#111A43]">Back to programme types</button></div><AdditionalServices/></section> : <section className="upec-application-form space-y-5 rounded-[26px] border border-[#dce4ef] bg-white p-5 shadow-[0_15px_40px_rgba(17,26,67,.07)] sm:p-7" aria-labelledby="application-form-title"><div><span className="upec-application-form__eyebrow">UNIVERSITY PATHWAY · ADMISSIONS</span><h2 id="application-form-title" className="mt-2 font-serif text-2xl font-bold text-[#111A43]">Programme Application</h2><p className="mt-1 text-sm text-slate-600">One student account can apply to multiple programmes. Supply complete, accurate details for each new application.</p><p className="mt-2 text-xs font-medium text-emerald-700" role="status">{!draftRestored?'Restoring your saved application…':draftSavedAt?'Draft saved automatically':'Your application draft is being saved as you type.'}</p>{selectedJourney&&!reference&&<p role="status" className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-[#111A43]">You came from: <strong>{selectedJourney}</strong>. Confirm the exact approved programme below before continuing.</p>}</div>
  {reference?<p className="rounded-xl bg-emerald-50 p-4 text-emerald-900" role="status">Application submitted. Reference: <strong>{reference}</strong>. Your programme registration number will be issued only if admission is approved.</p>:paymentStep?<section className="grid gap-5 rounded-2xl border border-[#dce4ef] bg-[#f7f8fc] p-5"><div><p className="text-xs font-bold uppercase tracking-wider text-[#c62839]">Final step</p><h3 className="mt-2 text-xl font-bold text-[#111A43]">Application Form Fee & Payment Proof</h3><p className="mt-2 text-sm text-slate-600">Pay the official form fee using the approved account below, then upload a readable receipt. Your application cannot be submitted without successfully uploaded payment evidence.</p></div><StudentBankInstructions/>
  <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
   <span className="block text-sm font-bold text-[#111A43]">Payment proof</span>
