@@ -6,6 +6,7 @@ import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
 import {buildStudentJambProgramme} from './jamb-catalogue.js';
+import {queuePush} from './notification-worker.js';
 const router=Router();
 router.use(requireRole('student'));
 router.use(async(req,res,next)=>{
@@ -683,6 +684,23 @@ router.post('/applications',wrap(async(req,res)=>{
    return res.status(202).json({application:data,warning:'Application saved, but accommodation request could not be recorded. Contact admissions with your application reference.',requiresStaffReview:true});
   }
  }
+ // Notify every active admissions-capable staff member. Notification delivery is
+ // best-effort and must never roll back a successfully submitted application.
+ try{
+  const staff=await db.from('local_staff_members').select('account_id,role,permissions').eq('active',true).limit(500);
+  if(staff.error)throw staff.error;
+  const recipients=(staff.data||[]).filter(member=>['super_admin','admin','admissions_officer'].includes(member.role)||(member.permissions||[]).includes('applications.read'));
+  if(recipients.length){
+   const fullName=String((await db.from('local_accounts').select('full_name').eq('id',req.actor.sub).maybeSingle()).data?.full_name||'A student');
+   const key='application-submitted:'+data.id;
+   const rows=recipients.map(member=>({staff_account_id:member.account_id,notification_key:key,category:'application',title:'New programme application submitted',body:fullName+' submitted a '+programme+' application for '+academic_session+'. Reference: '+data.reference_number+'.',action_url:'/admin#applications'}));
+   const saved=await db.from('upec_staff_notifications').upsert(rows,{onConflict:'staff_account_id,notification_key',ignoreDuplicates:true});
+   if(saved.error)throw saved.error;
+   for(const member of recipients){
+    try{await queuePush({key:'staff-'+key+':'+member.account_id,to:member.account_id,title:'New application submitted',body:fullName+' submitted a '+programme+' application.',url:'/admin#notifications',data:{type:'application',applicationId:data.id}});}catch(pushError){console.warn('Staff application push could not be queued:',pushError?.message||'delivery unavailable');}
+   }
+  }
+ }catch(notificationError){console.error('Application submitted but staff notification could not be recorded:',notificationError?.message||'notification unavailable');}
  res.status(201).json({application:data});
 }));
 router.patch('/applications/:id/subjects',wrap(async(req,res)=>{
