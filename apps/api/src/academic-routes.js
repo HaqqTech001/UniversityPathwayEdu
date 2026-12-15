@@ -598,10 +598,8 @@ router.patch('/assessments/:id/status',grant('super_admin','admin','cbt_manager'
     if(accounts.error)throw accounts.error;
     for(const account of accounts.data||[]){
      const key='assessment-published:'+id+':'+account.id;
-     try{
-      await queuePush({key,to:account.id,title:'New examination available',body:'"'+data.title+'" is now published. Sign in to view its instructions and schedule.',url:'/student/portal#cbt',data:{type:'examination',assessmentId:id}});
-      if(account.email)await queueEmail({key,to:account.email,subject:'New examination available — '+data.title+' | UPEC',text:'A new examination, "'+data.title+'", is now published for eligible students. Sign in to your University Pathway student portal to review its instructions and schedule.'});
-     }catch(deliveryError){console.warn('Assessment publication alert could not be queued for a student:',deliveryError?.message||'delivery unavailable');}
+     try{await queuePush({key,to:account.id,title:'New examination available',body:'"'+data.title+'" is now published. Sign in to view its instructions and schedule.',url:'/student/portal#cbt',data:{type:'examination',assessmentId:id}});}catch(pushError){console.warn('Assessment push alert could not be queued:',pushError?.message||'delivery unavailable');}
+     if(account.email){try{await queueEmail({key,to:account.email,subject:'New examination available — '+data.title+' | UPEC',text:'A new examination, "'+data.title+'", is now published for eligible students. Sign in to your University Pathway student portal to review its instructions and schedule.'});}catch(emailError){console.warn('Assessment email could not be queued:',emailError?.message||'delivery unavailable');}}
     }
    }
   }catch(notificationError){console.error('Assessment published but student notification fan-out was incomplete:',notificationError?.message||'notification unavailable');}
