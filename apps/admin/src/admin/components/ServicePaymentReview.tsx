@@ -4,7 +4,7 @@ type Row={id:string;student_account_id:string;service_code:string;delivery_mode:
 const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(n);
 export default function ServicePaymentReview(){
  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[amounts,setAmounts]=useState<Record<string,string>>({}),[notes,setNotes]=useState<Record<string,string>>({}),[references,setReferences]=useState<Record<string,string>>({}),[busy,setBusy]=useState('');
- const root=(import.meta.env.VITE_API_URL||'').replace(/\\/$/,'')+'/api/staff';
+ const root=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/staff';
  const headers=()=>{const token=sessionStorage.getItem('upec_admin_session');if(!token)throw Error('Your staff session has expired. Sign in again.');return {Authorization:'Bearer '+token,'Content-Type':'application/json'};};
  const load=useCallback(async()=>{setLoading(true);setError('');try{const response=await fetch(root+'/finance/service-requests',{headers:headers()});const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load service payment requests.');setRows(data.requests||[]);}catch(e){setError(e instanceof Error?e.message:'Unable to load requests.');}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);
