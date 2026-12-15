@@ -6,7 +6,7 @@ import {UploadCloud,X,FileText} from 'lucide-react';
 import './CommonApplicationForm.css';
 import {getStudentToken,useAuth} from '../context/AuthContext';
 import {startUpecProcessing} from '../lib/upecProcessing';
-const normalizeSignatureName=(value:string)=>value.normalize('NFKC').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+const normalizeSignatureName=(value:string)=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
 export default function CommonApplicationForm({selectedProgrammeCode=''}:{selectedProgrammeCode?:string}={}){
  const {refreshStudent,currentUser}=useAuth();
  const applicantFullName=[currentUser?.biodata.firstName,currentUser?.biodata.otherNames,currentUser?.biodata.surname].filter(Boolean).join(' ').trim()||currentUser?.fullName||'';
