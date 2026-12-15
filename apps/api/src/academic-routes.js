@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express, {Router} from 'express';
 import {inflateRawSync} from 'node:zlib';
 import {supabaseAdmin as db} from './db.js';
-import {queuePush} from './notification-worker.js';
+import {queueEmail,queuePush} from './notification-worker.js';
 import {jambCombinationPayload,validateJambCombination,validateJambVerification,validateJambProgrammeVerification,validateJambEntryRequirements,validateJambProgrammeDiscovery} from './jamb-catalogue.js';
 
 const router=Router();
@@ -548,6 +548,17 @@ router.post('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
   if(settingsError)throw settingsError;
   return res.status(409).json({error:'Assessment settings could not be saved. Please retry.'});
  }
+ // Persist a staff alert for newly created assessments (including drafts).
+ try{
+  const staff=await db.from('local_staff_members').select('account_id,role,permissions').eq('active',true).limit(500);
+  if(staff.error)throw staff.error;
+  const recipients=(staff.data||[]).filter(member=>['super_admin','admin','cbt_manager'].includes(member.role)||(member.permissions||[]).includes('cbt.manage'));
+  if(recipients.length){
+   const rows=recipients.map(member=>({staff_account_id:member.account_id,notification_key:'assessment-created:'+data,category:'examination',title:'New examination created',body:'The examination "'+title.trim()+'" has been created as a draft. Review and publish it when ready.',action_url:'/admin#examinations'}));
+   const saved=await db.from('upec_staff_notifications').upsert(rows,{onConflict:'staff_account_id,notification_key',ignoreDuplicates:true});
+   if(saved.error)throw saved.error;
+  }
+ }catch(notificationError){console.warn('Assessment created but staff notification could not be recorded:',notificationError?.message||'notification unavailable');}
  res.status(201).json({assessmentId:data});
 }));
 // Publication is reserved for assessment managers. Re-check every linked
@@ -555,7 +566,7 @@ router.post('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
 router.patch('/assessments/:id/status',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
  const id=req.params.id,status=req.body?.status;
  if(!uuid(id)||!['draft','published','closed'].includes(status))return res.status(400).json({error:'Invalid assessment status request.'});
- const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status').eq('id',id).maybeSingle();
+ const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status,restricted').eq('id',id).maybeSingle();
  if(lookupError)throw lookupError;
  if(!assessment)return res.status(404).json({error:'Assessment not found.'});
  if(status==='published'){
@@ -569,6 +580,30 @@ router.patch('/assessments/:id/status',grant('super_admin','admin','cbt_manager'
  const {data,error}=await db.from('upec_assessments').update({status}).eq('id',id).eq('status',assessment.status).select('id,title,status').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'Assessment changed. Refresh before updating.'});
+ if(status==='published'&&assessment.status!=='published'){
+  try{
+   let audience=[];
+   if(assessment.restricted){
+    const assigned=await db.from('upec_assessment_eligibility').select('student_account_id').eq('assessment_id',id).limit(501);
+    if(assigned.error)throw assigned.error;
+    audience=[...new Set((assigned.data||[]).map(row=>row.student_account_id))];
+   }else{
+    const admitted=await db.from('local_student_applications').select('account_id').eq('status','approved').limit(1001);
+    if(admitted.error)throw admitted.error;
+    audience=[...new Set((admitted.data||[]).map(row=>row.account_id).filter(Boolean))];
+   }
+   if(audience.length>1000)throw Error('Notification audience exceeds the safe delivery limit.');
+   if(audience.length){
+    const accounts=await db.from('local_accounts').select('id,email').in('id',audience).not('verified_at','is',null);
+    if(accounts.error)throw accounts.error;
+    for(const account of accounts.data||[]){
+     const key='assessment-published:'+id+':'+account.id;
+     try{await queuePush({key,to:account.id,title:'New examination available',body:'"'+data.title+'" is now published. Sign in to view its instructions and schedule.',url:'/student/portal#cbt',data:{type:'examination',assessmentId:id}});}catch(pushError){console.warn('Assessment push alert could not be queued:',pushError?.message||'delivery unavailable');}
+     if(account.email){try{await queueEmail({key,to:account.email,subject:'New examination available — '+data.title+' | UPEC',text:'A new examination, "'+data.title+'", is now published for eligible students. Sign in to your University Pathway student portal to review its instructions and schedule.'});}catch(emailError){console.warn('Assessment email could not be queued:',emailError?.message||'delivery unavailable');}}
+    }
+   }
+  }catch(notificationError){console.error('Assessment published but student notification fan-out was incomplete:',notificationError?.message||'notification unavailable');}
+ }
  res.json({assessment:data});
 }));
 router.patch('/assessments/:id/schedule',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{

@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 const EmojiPicker = lazy(() => import('emoji-picker-react'));
 import {
-  AlertCircle, FileText, Image as ImageIcon, LockKeyhole, MessageCircle,
-  Paperclip, Send, ShieldCheck, Smile, Video, X,
+  AlertCircle, FastForward, FileText, Image as ImageIcon, LoaderCircle, LockKeyhole,
+  MessageCircle, MoreVertical, Paperclip, Pencil, Rewind, Send, ShieldCheck, Smile, Trash2, Video, X,
 } from 'lucide-react';
 import { getStudentToken } from '../context/AuthContext';
 
@@ -13,6 +13,8 @@ type Message = {
   author_role: string;
   body: string;
   created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
   attachment_path?: string;
   attachment_name?: string;
   attachment_mime?: string;
@@ -52,37 +54,22 @@ function formatFileSize(bytes: number) {
 function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
-  const [previewReady, setPreviewReady] = useState(false);
-  const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [mediaError, setMediaError] = useState(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultMuted = false;
+    video.muted = false;
+    video.volume = 1;
+  }, [src]);
 
-  const timeLabel = (seconds: number) => {
-    if (!Number.isFinite(seconds)) return '0:00';
-    const total = Math.floor(seconds);
-    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
-  };
-  const togglePlayback = () => {
+  const seekBy = (seconds: number) => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) {
-      setStarted(true);
-      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
-    } else video.pause();
-  };
-  const toggleMute = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = !video.muted;
-    setMuted(video.muted);
-  };
-  const toggleFullscreen = () => {
-    const frame = frameRef.current;
-    if (!frame) return;
-    if (document.fullscreenElement) void document.exitFullscreen?.();
-    else void frame.requestFullscreen?.();
+    const target = video.currentTime + seconds;
+    video.currentTime = Math.max(0, Number.isFinite(video.duration) ? Math.min(video.duration, target) : target);
   };
 
   return (
@@ -90,54 +77,46 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
       <video
         ref={videoRef}
         src={src}
+        controls
         playsInline
-        muted={muted}
         preload="auto"
+        onLoadStart={() => { setLoading(true); setMediaError(false); }}
+        onWaiting={() => setLoading(true)}
+        onStalled={() => setLoading(true)}
         // Do not seek during initial load: signed MP4 streams can stall while
         // the browser negotiates a byte-range request. Let the first frame decode naturally.
-        onLoadedData={() => setPreviewReady(true)}
-        onCanPlay={() => setPreviewReady(true)}
-        onError={() => setPreviewReady(false)}
-        onSeeked={() => setPreviewReady(true)}
-        onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
-        onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
-        onPlay={() => { setStarted(true); setPlaying(true); }}
+        onLoadedData={() => setLoading(false)}
+        onCanPlay={() => setLoading(false)}
+        onError={() => { setLoading(false); setMediaError(true); }}
+        onSeeking={() => setLoading(true)}
+        onSeeked={() => setLoading(false)}
+        onPlaying={() => setLoading(false)}
+        onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         aria-label={label}
         className="absolute inset-0 h-full w-full bg-[#10182b] object-cover"
       />
-      {!previewReady && !started && <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)]" />}
-      {!started && (
-        <button type="button" onClick={togglePlayback} aria-label="Play video" className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/35 via-transparent to-black/10 transition hover:from-black/50">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/70 bg-white/95 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.3)] transition group-hover:scale-105">
-            <span className="ml-1 block h-0 w-0 border-y-[9px] border-y-transparent border-l-[13px] border-l-[#111A43]" />
+      {loading && !mediaError && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            <LoaderCircle size={13} className="animate-spin" /> {playing ? 'Buffering video…' : 'Loading video…'}
           </span>
+        </div>
+      )}
+      {mediaError && (
+        <div role="alert" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 bg-black/45 text-xs font-semibold text-white">
+          <AlertCircle size={16} /> Video could not be loaded
+        </div>
+      )}
+      <div className="absolute left-3 top-3 z-30 flex items-center gap-1.5">
+        <button type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <Rewind size={13} /> 10s
         </button>
-      )}
-      {started && (
-        <>
-          {!playing && (
-            <button type="button" onClick={togglePlayback} aria-label="Resume video" className="absolute inset-0 z-10 flex items-center justify-center bg-black/15">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#111A43] shadow-lg">
-                <span className="ml-1 h-0 w-0 border-y-[8px] border-y-transparent border-l-[12px] border-l-[#111A43]" />
-              </span>
-            </button>
-          )}
-          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3 pb-2.5 pt-8" onClick={event => event.stopPropagation()}>
-            <input type="range" min={0} max={Math.max(duration, 0.1)} step="0.1" value={Math.min(currentTime, duration || 0)} aria-label="Seek video" onChange={event => { if (videoRef.current) videoRef.current.currentTime = Number(event.target.value); }} className="mb-1.5 h-1 w-full cursor-pointer accent-white" />
-            <div className="flex items-center gap-3">
-              <button type="button" onClick={togglePlayback} aria-label={playing ? 'Pause video' : 'Play video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">
-                {playing ? <span className="flex gap-1"><i className="h-3.5 w-1 rounded-sm bg-white" /><i className="h-3.5 w-1 rounded-sm bg-white" /></span> : <span className="ml-0.5 h-0 w-0 border-y-[6px] border-y-transparent border-l-[9px] border-l-white" />}
-              </button>
-              <span className="min-w-[76px] text-[10px] font-medium tabular-nums text-white/90">{timeLabel(currentTime)} / {timeLabel(duration)}</span>
-              <span className="flex-1" />
-              <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute video' : 'Mute video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">{muted ? '♪̸' : '♪'}</button>
-              <button type="button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">⛶</button>
-            </div>
-          </div>
-        </>
-      )}
+        <button type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <FastForward size={13} /> 10s
+        </button>
+      </div>
     </div>
   );
 }
@@ -147,6 +126,11 @@ export default function StudentSupportChat() {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [groupPreviews, setGroupPreviews] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState('');
+  const [editingMessageId, setEditingMessageId] = useState('');
+  const [activeMessageMenu, setActiveMessageMenu] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Message | null>(null);
+  const historyScrollTop = useRef(0);
+  const [editDraft, setEditDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const [uploadedFiles, setUploadedFiles] = useState<Map<File, Upload>>(new Map());
@@ -162,6 +146,7 @@ export default function StudentSupportChat() {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const emojiRef = useRef<HTMLDivElement | null>(null);
   const historyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (!editingMessageId && historyRef.current) historyRef.current.scrollTop = historyScrollTop.current; }, [editingMessageId]);
   const mounted = useRef(true);
   const stickToBottom = useRef(true);
   const previewRequests = useRef(new Set<string>());
@@ -347,7 +332,7 @@ export default function StudentSupportChat() {
   }, [groupedFiles, groupPreviews, fetchPreview]);
 
   const openAttachment = async (id: string, grouped = false) => {
-    let url = grouped ? groupPreviews[id] : previews[id];
+    let url: string | undefined = grouped ? groupPreviews[id] : previews[id];
     if (!url) {
       setError('Preparing attachment… select it again in a moment.');
       url = await fetchPreview(id, grouped) || undefined;
@@ -361,6 +346,40 @@ export default function StudentSupportChat() {
       return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const editMessage = async (message: Message) => {
+    const body = editDraft.trim();
+    if (!body || sending) return;
+    const token = getStudentToken();
+    if (!token) { setError('Sign in again to edit messages.'); return; }
+    setSending(true); setError('');
+    try {
+      const response = await fetch(base + '/api/student/support/messages/' + encodeURIComponent(message.id), {
+        method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to edit this message.');
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, ...data.message } : item));
+      setEditingMessageId(''); setEditDraft(''); setActiveMessageMenu('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to edit message.'); }
+    finally { setSending(false); }
+  };
+
+  const deleteMessage = async (message: Message) => {
+    if (sending) return;
+    const token = getStudentToken();
+    if (!token) { setError('Sign in again to delete messages.'); return; }
+    setSending(true); setError('');
+    try {
+      const response = await fetch(base + '/api/student/support/messages/' + encodeURIComponent(message.id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to delete this message.');
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, body: '', deleted_at: data.deleted_at || new Date().toISOString(), edited_at: null, attachments: [], attachment_path: undefined, attachment_name: undefined, attachment_mime: undefined, attachment_size: undefined } : item));
+      setDeleteTarget(null); setActiveMessageMenu('');
+      setEditingMessageId(''); setEditDraft('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete message.'); }
+    finally { setSending(false); }
   };
 
   const selectFiles = (selected: File[]) => {
@@ -561,10 +580,10 @@ export default function StudentSupportChat() {
                     )}
                     <div className={'flex min-w-0 max-w-[94%] flex-col ' + (hasMedia ? 'w-full sm:max-w-[min(78%,760px)]' : 'sm:max-w-[84%]') + ' ' + (isStudent ? 'items-end' : 'items-start')}>
                       <span className="mb-1.5 px-1 text-[10px] font-semibold text-[#7c879a]">{isStudent ? 'You' : 'Student Support'}</span>
-                      <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
+                      <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'w-full p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
                         ? 'rounded-br-[6px] bg-[#111A43] text-white'
                         : 'rounded-bl-[6px] border border-[#e7ebf2] bg-white text-[#26334c]')}>
-                        {message.body && (
+                        {message.deleted_at ? <p className="px-3.5 py-3 text-xs italic text-slate-400">This message was deleted</p> : message.body && (
                           <p className={'whitespace-pre-wrap break-words text-[13px] leading-[1.7] [overflow-wrap:anywhere] sm:text-sm ' + (hasMedia ? 'px-3.5 py-3 sm:px-4' : '')}>
                             {message.body.split(/(https?:\/\/\S+)/g).map((part, partIndex) =>
                               part.startsWith('https://') || part.startsWith('http://')
@@ -573,7 +592,7 @@ export default function StudentSupportChat() {
                             )}
                           </p>
                         )}
-                        {message.attachments && message.attachments.length > 0 && (
+                        {!message.deleted_at && message.attachments && message.attachments.length > 0 && (
                           <div className={(message.body ? 'mt-3 ' : '') + 'flex w-full min-w-0 flex-col items-stretch gap-3'}>
                             {message.attachments.map(file => (
                               <div key={file.id} className="w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]">
@@ -596,7 +615,7 @@ export default function StudentSupportChat() {
                             ))}
                           </div>
                         )}
-                        {message.attachment_path && (
+                        {!message.deleted_at && message.attachment_path && (
                           <div className={(message.body || message.attachments?.length ? 'mt-3 ' : '') + 'w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]'}>
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
                               <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
@@ -612,7 +631,18 @@ export default function StudentSupportChat() {
                           </div>
                         )}
                       </div>
-                      <time className="mt-1.5 px-1 text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
+                      <div className="mt-1 flex items-center justify-end gap-2 px-1">
+                        {message.deleted_at ? <span className="text-[10px] italic text-[#98a1b1]">This message was deleted</span> : <>
+                          <time className="text-[10px] text-[#98a1b1]" dateTime={message.edited_at || message.created_at}>{message.edited_at ? 'Edited ' + formatMessageTime(message.edited_at) : formatMessageTime(message.created_at)}</time>
+                          {isStudent && <div className="relative">
+                            <button type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={activeMessageMenu===message.id} onClick={()=>setActiveMessageMenu(current=>current===message.id?'':message.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#7b8496] transition hover:bg-slate-100 hover:text-[#111A43]"><MoreVertical size={16}/></button>
+                            {activeMessageMenu===message.id && <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                              <button type="button" role="menuitem" onClick={()=>{historyScrollTop.current=historyRef.current?.scrollTop||0;setEditingMessageId(message.id);setEditDraft(message.body);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#C62839] hover:bg-rose-50"><Pencil size={14}/> Edit</button>
+                              <button type="button" role="menuitem" onClick={()=>{setDeleteTarget(message);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50"><Trash2 size={14}/> Delete</button>
+                            </div>}
+                          </div>}
+                        </>}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -622,6 +652,21 @@ export default function StudentSupportChat() {
         )}
       </div>
 
+      {editingMessageId && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md" onMouseDown={event=>{if(event.target===event.currentTarget&&!sending){setEditingMessageId('');setEditDraft('');}}}>
+        <section role="dialog" aria-modal="true" aria-labelledby="student-edit-message-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_30px_100px_rgba(15,23,42,0.35)]">
+          <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 id="student-edit-message-title" className="text-sm font-bold text-[#111A43]">Edit message</h2><p className="mt-1 text-xs text-slate-500">Your message is in focus. The conversation behind it is paused.</p></div><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} aria-label="Close editor" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={17}/></button></header>
+          <form onSubmit={event=>{event.preventDefault();const target=messages.find(item=>item.id===editingMessageId);if(target)void editMessage(target);}} className="p-5">
+            <textarea autoFocus maxLength={3000} rows={6} value={editDraft} onChange={event=>setEditDraft(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-[#F7F8FC] p-4 text-sm leading-6 text-slate-800 outline-none transition focus:border-[#C62839] focus:ring-4 focus:ring-[#C62839]/10"/>
+            <div className="mt-4 flex items-center justify-between"><span className="text-[11px] text-slate-400">{editDraft.length}/3000</span><div className="flex gap-2"><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="submit" disabled={!editDraft.trim()||sending} className="rounded-xl bg-[#C62839] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#ad2030] disabled:opacity-50">{sending?'Saving…':'Save changes'}</button></div></div>
+          </form>
+        </section>
+      </div>}
+      {deleteTarget && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" role="presentation">
+        <div role="dialog" aria-modal="true" aria-labelledby="student-delete-message-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+          <h2 id="student-delete-message-title" className="text-base font-bold text-[#111A43]">Delete this message?</h2><p className="mt-2 text-sm text-slate-600">The message will remain in the conversation as a deleted-message notice.</p>
+          <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={sending} onClick={()=>setDeleteTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" disabled={sending} onClick={()=>void deleteMessage(deleteTarget)} className="rounded-xl bg-[#C62839] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{sending?'Deleting…':'Delete message'}</button></div>
+        </div>
+      </div>}
       {files.length > 0 && (
         <div className="shrink-0 border-t border-[#edf0f5] bg-white px-3 pt-3 sm:px-5">
           <div className="mx-auto max-w-[900px]">
@@ -705,9 +750,11 @@ export default function StudentSupportChat() {
               <button
                 type="submit"
                 disabled={sending || (!draft.trim() && !files.length)}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#c62839] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none sm:px-4 sm:text-sm"
+                aria-label={uploadProgress === 'uploading' ? 'Uploading attachments' : uploadProgress === 'sending' || sending ? 'Sending message' : 'Send message'}
+                title={uploadProgress === 'uploading' ? 'Uploading attachments' : uploadProgress === 'sending' || sending ? 'Sending message' : 'Send message'}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#c62839] text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none"
               >
-                <span>{uploadProgress === 'uploading' ? 'Uploading ' + uploadedCount + '/' + files.length : uploadProgress === 'sending' ? 'Sending…' : sending ? 'Sending…' : 'Send'}</span>
+                <span className="sr-only">{uploadProgress === 'uploading' ? 'Uploading ' + uploadedCount + '/' + files.length : uploadProgress === 'sending' ? 'Sending…' : sending ? 'Sending…' : 'Send'}</span>
                 <Send size={14} />
               </button>
             </div>

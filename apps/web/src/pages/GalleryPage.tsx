@@ -18,7 +18,7 @@ const categories=['All','Student life','Learning spaces','Academic preparation',
 
 function GalleryMedia({item, className = ''}:{item:GalleryItem;className?:string}) {
   if (item.videoSrc) return <video className={className} src={item.videoSrc} poster={item.src} muted playsInline loop autoPlay preload="metadata" />;
-  return <img src={item.src} alt={item.title} loading="lazy" decoding="async" className={className} />;
+  return <img src={item.src} alt={item.title} loading="lazy" decoding="async" className={className + ' gallery-featured-image'} />;
 }
 
 export default function GalleryPage(){
@@ -93,7 +93,14 @@ export default function GalleryPage(){
 
  const featured=allItems[activeSlide]||allItems[0]||{src:'',title:'',category:'',caption:'',tag:'',icon:Camera,tone:'blue' as const};
  const FeaturedIcon=featured?.icon||Camera;
- return <main className="min-h-screen overflow-x-clip bg-[#f7f8fc]">
+ return <main className="min-h-screen overflow-x-clip bg-[#f7f8fc]"><style>{`
+.gallery-featured-media .gallery-featured-image{transform:scale(1);transform-origin:center}.gallery-featured-media-active .gallery-featured-image{animation:gallery-ken-burns 5.2s ease-out forwards}
+@keyframes gallery-ken-burns{from{transform:scale(1)}to{transform:scale(1.3)}}
+.gallery-light-sweep{z-index:2;pointer-events:none;opacity:0;background:linear-gradient(108deg,transparent 0%,rgba(255,255,255,0) 35%,rgba(255,255,255,.42) 49%,rgba(255,255,255,.08) 54%,transparent 68%);transform:translateX(-120%);mix-blend-mode:screen}
+.gallery-light-sweep-active{animation:gallery-flash-reveal 1.05s ease-in-out both}
+@keyframes gallery-flash-reveal{0%{opacity:0;transform:translateX(-120%)}18%{opacity:1}78%{opacity:.8}100%{opacity:0;transform:translateX(120%)}}
+@media(prefers-reduced-motion:reduce){.gallery-featured-media-active .gallery-featured-image,.gallery-light-sweep-active{animation:none!important}.gallery-featured-media .gallery-featured-image{transform:none}}
+`}</style>
   <section className="relative isolate overflow-hidden bg-[#08163b] py-16 text-white sm:py-20 lg:py-24">
    <div className="absolute inset-0 -z-10 opacity-30" style={{backgroundImage:'radial-gradient(circle at 1px 1px,rgba(255,255,255,.22) 1px,transparent 0)',backgroundSize:'28px 28px'}}/>
    <div className="absolute -right-24 -top-32 -z-10 h-80 w-80 rounded-full bg-[#c62839]/20 blur-3xl"/>
@@ -103,7 +110,8 @@ export default function GalleryPage(){
   {allItems.length>0&&<section ref={carouselRef} aria-label="Featured gallery highlights" className="mx-auto -mt-7 max-w-7xl px-4 sm:-mt-10 sm:px-8">
    <div className="relative isolate min-h-[420px] overflow-hidden rounded-[26px] bg-[#091633] shadow-[0_24px_70px_rgba(8,22,59,.2)] sm:min-h-[480px] lg:min-h-[540px]">
     {allItems.map((item,index)=><div key={item.src} aria-hidden={activeSlide!==index} className={'absolute inset-0 transition-opacity duration-1000 ' +(activeSlide===index?'opacity-100':'pointer-events-none opacity-0')}>
-      <GalleryMedia item={item} className="h-full w-full object-cover" />
+      <div className={'gallery-featured-media absolute inset-0 overflow-hidden '+(activeSlide===index?'gallery-featured-media-active':'')}><GalleryMedia item={item} className="h-full w-full object-cover" /></div>
+      {!item.videoSrc&&<div aria-hidden="true" className={'gallery-light-sweep absolute inset-0 '+(activeSlide===index?'gallery-light-sweep-active':'')}/>}
       <div className="absolute inset-0 bg-gradient-to-r from-[#06132f]/90 via-[#06132f]/55 to-[#06132f]/5"/>
       <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#06132f]/60 to-transparent"/>
     </div>)}

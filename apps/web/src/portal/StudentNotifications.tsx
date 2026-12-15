@@ -62,7 +62,7 @@ export default function StudentNotifications(){
     setError('');
     try{
       const data=await upecAuthApi.studentNotifications(token);
-      setItems(Array.isArray(data.notifications)?data.notifications:[]);
+      setItems(Array.isArray(data.notifications)?data.notifications:[]);window.dispatchEvent(new Event('upec:student-notifications-refresh'));
     }catch(e){setError(e instanceof Error?e.message:'Notifications are temporarily unavailable.');}
     finally{setBusy(false);setRefreshing(false);}
   };

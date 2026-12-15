@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EmojiPicker, { type EmojiClickData } from 'emoji-picker-react';
-import { MessageSquare, Search, Send, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon, Smile, X, Video } from 'lucide-react';
+import { AlertCircle, ArrowLeft, FastForward, FileText, Image as ImageIcon, LoaderCircle, MessageSquare, MoreVertical, Paperclip, Pencil, Rewind, Search, Send, Smile, Trash2, UserRound, X, Video } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
@@ -14,6 +14,8 @@ type Message = {
   author_role: string;
   body: string;
   created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
   attachments?: { id: string; file_name: string; mime_type: string; size_bytes: number }[];
 };
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -38,6 +40,67 @@ function dateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+function AdminSupportVideo({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultMuted = false;
+    video.muted = false;
+    video.volume = 1;
+  }, [src]);
+
+  const seekBy = (seconds: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const target = video.currentTime + seconds;
+    video.currentTime = Math.max(0, Number.isFinite(video.duration) ? Math.min(video.duration, target) : target);
+  };
+
+  return (
+    <div className="relative w-full overflow-hidden bg-[#10182b]">
+      <video
+        ref={videoRef}
+        src={src}
+        controls
+        playsInline
+        preload="auto"
+        onLoadStart={() => { setLoading(true); setError(false); }}
+        onWaiting={() => setLoading(true)}
+        onStalled={() => setLoading(true)}
+        onLoadedData={() => setLoading(false)}
+        onCanPlay={() => setLoading(false)}
+        onPlaying={() => setLoading(false)}
+        onError={() => { setLoading(false); setError(true); }}
+        className="block aspect-video w-full object-contain"
+      />
+      {loading && !error && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            <LoaderCircle size={13} className="animate-spin" /> Loading video…
+          </span>
+        </div>
+      )}
+      {error && (
+        <div role="alert" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-black/45 text-xs font-semibold text-white">
+          <AlertCircle size={16} /> Video could not be loaded
+        </div>
+      )}
+      <div className="absolute left-3 top-3 z-30 flex items-center gap-1.5">
+        <button type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <Rewind size={13} /> 10s
+        </button>
+        <button type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <FastForward size={13} /> 10s
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminMessagesPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -45,6 +108,11 @@ export default function AdminMessagesPage() {
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
+  const [editingMessageId,setEditingMessageId]=useState('');
+  const [activeMessageMenu,setActiveMessageMenu]=useState('');
+  const [editScrollTop,setEditScrollTop]=useState(0);
+  const [editDraft,setEditDraft]=useState('');
+  const [deleteTarget,setDeleteTarget]=useState<Message|null>(null);
   const [selectedFiles,setSelectedFiles]=useState<File[]>([]);
   const [uploading,setUploading]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
@@ -57,6 +125,8 @@ export default function AdminMessagesPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const threadEnd = useRef<HTMLDivElement>(null);
+  const threadScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!editingMessageId && threadScroll.current) threadScroll.current.scrollTop = editScrollTop; }, [editingMessageId, editScrollTop]);
 
   const loadConversations = useCallback(async () => {
     setLoading(true);
@@ -142,6 +212,28 @@ export default function AdminMessagesPage() {
     }
   };
 
+  const editMessage=async(message:Message)=>{
+    const body=editDraft.trim();if(!selectedId||!body||sending)return;
+    setSending(true);setError('');
+    try{
+      const data=await api<{message:Message}>('/support/conversations/'+encodeURIComponent(selectedId)+'/'+encodeURIComponent(message.id),{method:'PATCH',body:JSON.stringify({body})});
+      setMessages(current=>current.map(item=>item.id===message.id?{...item,...data.message}:item));
+      setEditingMessageId('');setEditDraft('');notify('Message updated.');
+    }catch(e){const messageText=e instanceof Error?e.message:'Unable to edit message.';setError(messageText);notify(messageText,'error');}
+    finally{setSending(false);}
+  };
+  const deleteMessage=async()=>{
+    if(!selectedId||!deleteTarget||sending)return;
+    setSending(true);setError('');
+    try{
+      await api<{deleted:boolean}>('/support/conversations/'+encodeURIComponent(selectedId)+'/'+encodeURIComponent(deleteTarget.id),{method:'DELETE'});
+      setMessages(current=>current.map(item=>item.id===deleteTarget.id?{...item,body:'',deleted_at:new Date().toISOString(),edited_at:null,attachments:[]}:item));
+      setDeleteTarget(null);setEditingMessageId('');setEditDraft('');notify('Message deleted.');
+      await loadConversations();
+    }catch(e){const messageText=e instanceof Error?e.message:'Unable to delete message.';setError(messageText);notify(messageText,'error');}
+    finally{setSending(false);}
+  };
+
   const uploadAttachment=async(file:File)=>{
     const signed=await api<{path:string;uploadUrl:string}>('/support/attachments/upload-url',{method:'POST',body:JSON.stringify({name:file.name,mimeType:file.type,sizeBytes:file.size})});
     if(!signed.uploadUrl?.startsWith('https://')||!signed.path)throw new Error('Secure upload destination unavailable.');
@@ -200,20 +292,20 @@ export default function AdminMessagesPage() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111A43] text-white"><UserRound size={18}/></span>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#111A43]">{selected?.student?.full_name || selected?.student?.email || 'Student'}</h2><p className="truncate text-[11px] text-slate-500">{selected?.student?.email || selectedId}{selected?.student?.phone ? ' · '+selected.student.phone : ''}</p></div>
           </div>
-          <div onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-4">
+          <div ref={threadScroll} onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-4">
             {threadLoading && <p className="text-center text-xs text-slate-500">Loading messages…</p>}
             {!threadLoading && messages.length === 0 && <div className="py-12 text-center text-xs text-slate-500">No messages in this conversation yet.</div>}
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
               <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
-                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
-                {message.attachments?.map(file => (
+                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.deleted_at ? <span className="italic opacity-70">This message was deleted</span> : message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
+                {!message.deleted_at && message.attachments?.map(file => (
                   <div key={file.id} className="mt-3 w-full min-w-0 overflow-hidden rounded-xl border border-current/15">
                     {file.mime_type.startsWith('image/') && attachmentPreviews[file.id] ? (
                       <a href={attachmentPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full bg-black/5" aria-label="Open shared image">
                         <img src={attachmentPreviews[file.id]} alt={file.file_name} loading="lazy" decoding="async" className="block aspect-video w-full object-contain"/>
                       </a>
                     ) : file.mime_type.startsWith('video/') && attachmentPreviews[file.id] ? (
-                      <video src={attachmentPreviews[file.id]} controls playsInline preload="auto" className="block aspect-video w-full bg-[#10182b] object-contain"/>
+                      <AdminSupportVideo src={attachmentPreviews[file.id]} />
                     ) : (
                       <button type="button" onClick={() => void openAttachment(file.id)} className="flex min-h-16 w-full items-center gap-3 p-3 text-left">
                         {file.mime_type.startsWith('image/') ? <ImageIcon size={20}/> : file.mime_type.startsWith('video/') ? <Video size={20}/> : <FileText size={20}/>}
@@ -228,7 +320,18 @@ export default function AdminMessagesPage() {
                   </div>
                 ))}
 
-                <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
+                <div className="mt-1 flex items-center justify-end gap-2">
+                  {message.deleted_at ? <span className={`text-[10px] italic ${message.author_role==='staff'?'text-slate-300':'text-slate-400'}`}>This message was deleted</span> : <>
+                    <time className={`text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{message.edited_at ? 'Edited ' + dateLabel(message.edited_at) : dateLabel(message.created_at)}</time>
+                    {message.author_role==='staff'&&<div className="relative">
+                      <button type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={activeMessageMenu===message.id} onClick={()=>setActiveMessageMenu(current=>current===message.id?'':message.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"><MoreVertical size={16}/></button>
+                      {activeMessageMenu===message.id&&<div role="menu" className="absolute right-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                        <button type="button" role="menuitem" onClick={()=>{setEditScrollTop(threadScroll.current?.scrollTop||0);setEditingMessageId(message.id);setEditDraft(message.body);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#C62839] hover:bg-rose-50"><Pencil size={14}/> Edit</button>
+                        <button type="button" role="menuitem" onClick={()=>{setDeleteTarget(message);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50"><Trash2 size={14}/> Delete</button>
+                      </div>}
+                    </div>}
+                  </>}
+                </div>
               </div>
             </div>)}
             <div ref={threadEnd}/>
@@ -249,5 +352,21 @@ export default function AdminMessagesPage() {
         </>}
       </section>
     </div>
+    {editingMessageId&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-md" onMouseDown={event=>{if(event.target===event.currentTarget&&!sending){setEditingMessageId('');setEditDraft('');}}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="admin-edit-message-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_30px_100px_rgba(15,23,42,0.35)]">
+        <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 id="admin-edit-message-title" className="text-sm font-bold text-[#111A43]">Edit message</h2><p className="mt-1 text-xs text-slate-500">The selected message is in focus. Your conversation remains at its current position.</p></div><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} aria-label="Close editor" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={17}/></button></header>
+        <form onSubmit={event=>{event.preventDefault();const target=messages.find(item=>item.id===editingMessageId);if(target)void editMessage(target);}} className="p-5">
+          <textarea autoFocus maxLength={3000} rows={6} value={editDraft} onChange={event=>setEditDraft(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-[#F7F8FC] p-4 text-sm leading-6 text-slate-800 outline-none transition focus:border-[#C62839] focus:ring-4 focus:ring-[#C62839]/10"/>
+          <div className="mt-4 flex items-center justify-between"><span className="text-[11px] text-slate-400">{editDraft.length}/3000</span><div className="flex gap-2"><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="submit" disabled={!editDraft.trim()||sending} className="rounded-xl bg-[#C62839] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#ad2030] disabled:opacity-50">{sending?'Saving…':'Save changes'}</button></div></div>
+        </form>
+      </section>
+    </div>}
+    {deleteTarget&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-support-message-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+        <h2 id="delete-support-message-title" className="text-base font-bold text-[#111A43]">Delete this message?</h2>
+        <p className="mt-2 text-sm text-slate-600">This removes your message and its attachments from the conversation. This action cannot be undone.</p>
+        <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={sending} onClick={()=>setDeleteTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" disabled={sending} onClick={()=>void deleteMessage()} className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{sending?'Deleting…':'Delete message'}</button></div>
+      </div>
+    </div>}
   </div>;
 }

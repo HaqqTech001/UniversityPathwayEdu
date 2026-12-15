@@ -32,12 +32,19 @@ const articles: Article[] = [
   ]}
 ];
 const categories = ['All articles', 'Admissions Guidance', 'Exam Preparation', 'Study Strategies'] as const;
-const cardTones = ['bg-[#e9edf7]', 'bg-[#f9eee8]', 'bg-[#edf2e9]', 'bg-[#f3eaf2]'];
+const cardImages: Record<Category, string> = {
+  'Study Strategies': '/images/UPEC_BLOG_STUDY_SKILLS.jpg',
+  'Exam Preparation': '/images/UPEC_BLOG_JAMB.jpg',
+  'Admissions Guidance': '/images/UPEC_BLOG_COUNSELLING.jpg',
+};
+const categoryImage = (category: Category) => category === 'Exam Preparation'
+  ? '/images/UPEC_BLOG_OLEVEL.jpg'
+  : cardImages[category];
 
 function ArticleCard({ article, index, onNavigate }: { article: Article; index: number; onNavigate: PageProps['onNavigate'] }) {
   return <article className="group min-w-0 overflow-hidden rounded-[22px] border border-[#dce4ef] bg-white shadow-[0_8px_22px_rgba(17,26,67,.05)] transition-all duration-300 hover:-translate-y-1 hover:border-[#bacbe2] hover:shadow-[0_18px_42px_rgba(17,26,67,.12)]">
     <button type="button" onClick={() => onNavigate('/blog/'+article.slug)} className="block w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C62839]">
-      <div className={`flex h-36 items-center justify-center sm:h-44 ${cardTones[index%cardTones.length]}`} aria-hidden="true"><BookOpen size={56} strokeWidth={1.2} className="text-[#111A43]/40"/></div>
+      <div className="relative h-36 overflow-hidden bg-[#e9edf7] sm:h-44"><img src={categoryImage(article.category)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"/><div className="absolute inset-0 bg-gradient-to-t from-[#111A43]/35 to-transparent"/></div>
       <div className="p-4 sm:p-6"><span className="text-[11px] font-extrabold uppercase tracking-wider text-[#C62839]">{article.category}</span><h3 className="mt-3 break-words text-lg font-extrabold sm:text-xl leading-snug text-[#111A43] transition-colors duration-200 group-hover:text-[#C62839]">{article.title}</h3><p className="mt-3 line-clamp-3 text-sm leading-7 text-slate-600">{article.excerpt}</p><div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-sm font-semibold text-[#111A43]"><span className="inline-flex items-center gap-2 text-slate-500"><Clock3 size={15}/>{article.minutes} min read</span><span className="inline-flex items-center gap-2">Read guide <ArrowRight size={16}/></span></div></div>
     </button>
   </article>;
@@ -107,7 +114,7 @@ export default function BlogPage({ onNavigate }: PageProps) {
     </main>;
   }
   return <main className="bg-[#F7F8FC]">
-    <section className="relative overflow-hidden bg-[#111A43] px-4 py-12 text-white sm:px-8 sm:py-24">
+    <section className="relative overflow-hidden bg-[#111A43] px-4 py-12 text-white sm:px-8 sm:py-24"><img src="/images/UPEC_BLOG_HERO.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-25"/>
       <div className="pointer-events-none absolute -right-28 -top-36 h-[30rem] w-[30rem] rounded-full border-[5rem] border-white/5"/>
       <div className="relative mx-auto max-w-7xl">
         <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold uppercase tracking-[.22em] text-[#D5A75B]"><span>University Pathway</span><span className="h-px w-8 bg-[#D5A75B]/70"/><span>Newsroom & Insights</span></div>
@@ -129,7 +136,7 @@ export default function BlogPage({ onNavigate }: PageProps) {
       </section>
       <section className="mt-16 sm:mt-20" aria-labelledby="articles-heading">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5"><div><span className="text-xs font-extrabold uppercase tracking-[.2em] text-[#C62839]">Knowledge centre</span><h2 id="articles-heading" className="mt-2 font-serif text-3xl font-extrabold text-[#111A43] sm:text-4xl">Guides & Academic Insights</h2><p className="mt-2 text-sm leading-7 text-slate-600">Practical articles on study strategies, examination preparation and admissions guidance.</p></div></div>
-        <button type="button" onClick={()=>navigate('/blog/'+available[0].slug)} className="group mb-9 grid w-full overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-sm transition hover:shadow-lg md:grid-cols-2"><div className="flex min-h-56 items-center justify-center bg-[#e9edf7]" aria-hidden="true"><BookOpen size={88} strokeWidth={1} className="text-[#111A43]/35"/></div><div className="flex flex-col justify-center p-7 sm:p-10"><span className="text-xs font-extrabold uppercase tracking-widest text-[#C62839]">Featured guide · {available[0].category}</span><h3 className="mt-4 font-serif text-2xl font-extrabold leading-tight text-[#111A43] group-hover:text-[#C62839] sm:text-3xl">{available[0].title}</h3><p className="mt-4 text-sm leading-7 text-slate-600">{available[0].excerpt}</p><span className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#C62839]">Read featured guide <ArrowRight size={17}/></span></div></button>
+        <button type="button" onClick={()=>navigate('/blog/'+available[0].slug)} className="group mb-9 grid w-full overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-sm transition hover:shadow-lg md:grid-cols-2"><div className="min-h-56 overflow-hidden bg-[#e9edf7]"><img src="/images/UPEC_BLOG_STUDY_SKILLS.jpg" alt="" className="h-full min-h-56 w-full object-cover"/></div><div className="flex flex-col justify-center p-7 sm:p-10"><span className="text-xs font-extrabold uppercase tracking-widest text-[#C62839]">Featured guide · {available[0].category}</span><h3 className="mt-4 font-serif text-2xl font-extrabold leading-tight text-[#111A43] group-hover:text-[#C62839] sm:text-3xl">{available[0].title}</h3><p className="mt-4 text-sm leading-7 text-slate-600">{available[0].excerpt}</p><span className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#C62839]">Read featured guide <ArrowRight size={17}/></span></div></button>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(17,26,67,.05)] sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-extrabold text-[#111A43]">Find an article</p><p className="mt-0.5 text-xs text-slate-500">Search by topic or narrow the list by category.</p></div><span className="text-xs font-semibold text-slate-500">{filtered.length} {filtered.length===1?'result':'results'}</span></div>
           <label className="relative block w-full">

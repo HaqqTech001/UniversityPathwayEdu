@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   User,
   ShieldCheck,
@@ -33,6 +33,13 @@ export default function ProfileTabView({
   dashboardPhoto,
 }: ProfileTabViewProps) {
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
+  useEffect(() => setPhotoLoadFailed(false), [dashboardPhoto]);
+  const profileInitials = useMemo(() => {
+    const name = (currentUser.fullName || [currentUser.biodata.firstName, currentUser.biodata.surname].filter(Boolean).join(' ')).trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    return (parts.slice(0, 2).map(part => part.charAt(0)).join('') || 'SU').toUpperCase();
+  }, [currentUser.fullName, currentUser.biodata.firstName, currentUser.biodata.surname]);
 
   return (
     <div className="space-y-6">
@@ -70,19 +77,19 @@ export default function ProfileTabView({
         <div className="space-y-6">
           {/* Profile Photo & Quick Identity Card */}
           <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 text-center shadow-xs">
-            <div className="relative mx-auto w-28 h-28">
-              <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-white shadow-md bg-[#14285e] flex items-center justify-center text-white text-2xl font-black">
-                {dashboardPhoto ? (
+            <div className="relative mx-auto h-36 w-36 sm:h-40 sm:w-40">
+              <div className="h-36 w-36 overflow-hidden rounded-full border-4 border-white bg-[#14285e] text-4xl font-black text-white shadow-lg sm:h-40 sm:w-40 sm:text-5xl">
+                {dashboardPhoto && !photoLoadFailed ? (
                   <img
                     src={dashboardPhoto}
                     alt={currentUser.fullName}
-                    className="w-full h-full object-cover"
+                    onError={() => setPhotoLoadFailed(true)}
+                    className="h-full w-full object-cover"
                   />
                 ) : (
-                  <span>
-                    {currentUser.biodata.firstName?.[0] || 'S'}
-                    {currentUser.biodata.surname?.[0] || 'U'}
-                  </span>
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#14285e] to-[#263f83]" aria-label={`${profileInitials} profile initials`}>
+                    <span>{profileInitials}</span>
+                  </div>
                 )}
               </div>
               <button

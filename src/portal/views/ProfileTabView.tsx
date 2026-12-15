@@ -72,7 +72,7 @@ export default function ProfileTabView({
           <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 text-center shadow-xs">
             <div className="relative mx-auto w-28 h-28">
               <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-white shadow-md bg-[#14285e] flex items-center justify-center text-white text-2xl font-black">
-                {dashboardPhoto ? (
+                {dashboardPhoto?.trim() ? (
                   <img
                     src={dashboardPhoto}
                     alt={currentUser.fullName}

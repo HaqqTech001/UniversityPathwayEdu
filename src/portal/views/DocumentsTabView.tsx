@@ -10,7 +10,6 @@ import {
   Trash2,
   ShieldCheck,
   Eye,
-  RefreshCw,
   X,
   Image as ImageIcon,
   HelpCircle,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
+import { notifyPortal } from '../../components/PortalToasts';
 
 interface DocumentsTabViewProps {
   currentUser: StudentUser;
@@ -30,7 +30,8 @@ interface DocumentItem {
   category: 'Academic' | 'Identification' | 'Institutional';
   type: string;
   required: boolean;
-  status: 'verified' | 'under_review' | 'not_uploaded';
+  status: 'verified' | 'under_review' | 'rejected' | 'not_uploaded';
+  reviewNote?: string;
   filename?: string;
   filesize?: string;
   uploadedAt?: string;
@@ -40,173 +41,89 @@ export default function DocumentsTabView({
   currentUser,
   onNavigateTab,
 }: DocumentsTabViewProps) {
-  const [refreshRevision, setRefreshRevision] = useState(0);
-  useEffect(() => {
-    const refresh = () => setRefreshRevision(value => value + 1);
-    window.addEventListener('upec-app-pull-refresh', refresh);
-    return () => window.removeEventListener('upec-app-pull-refresh', refresh);
-  }, []);
   const [activeFilterTab, setActiveFilterTab] = useState<'required' | 'uploaded' | 'all'>('required');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedKind, setSelectedKind] = useState('academic_result');
+  const application=currentUser.application;
+  const applicationForm=application?.formData||{};
+  const programmeKey=String(application?.programme||applicationForm.programmeCategory||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const isOLevel=programmeKey.includes('olevel')||programmeKey==='ssce';
+  const isIJMB=programmeKey.includes('ijmb');
+  const isJAMB=programmeKey.includes('jamb')||programmeKey==='utme';
+  const hasGraduatedSecondary=applicationForm.hasGraduatedSecondary===true;
+  const showOLevelResult=!isOLevel&&hasGraduatedSecondary&&(isIJMB||isJAMB);
+  const requirements: Array<Pick<DocumentItem,'id'|'name'|'category'|'type'|'required'>> = [
+    ...(showOLevelResult?[{id:'academic',name:"O'Level Result (WAEC / NECO / NABTEB)",category:'Academic' as const,type:'academic_result',required:isIJMB}]:[]),
+    {id:'identification',name:'Identity Document (Birth Certificate / Age Declaration)',category:'Identification',type:'identification',required:true},
+    {id:'other',name:'Other Supporting Document',category:'Institutional',type:'other',required:false},
+  ];
+  const [selectedKind, setSelectedKind] = useState(showOLevelResult?'academic_result':'identification');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState('');
-  const [uploadError, setUploadError] = useState('');
-
-  // Standard required documents list aligned with UPEC standards
-  const [documents, setDocuments] = useState<DocumentItem[]>([
-    {
-      id: 'doc-1',
-      name: "O'Level Result (WAEC / NECO / NABTEB)",
-      category: 'Academic',
-      type: 'academic_result',
-      required: true,
-      status: 'verified',
-      filename: 'waec_result_amina_yusuf.pdf',
-      filesize: '1.4 MB',
-      uploadedAt: '18 Oct 2026',
-    },
-    {
-      id: 'doc-2',
-      name: 'Birth Certificate / Age Declaration',
-      category: 'Identification',
-      type: 'identification',
-      required: true,
-      status: 'under_review',
-      filename: 'birth_cert_scan.jpg',
-      filesize: '2.1 MB',
-      uploadedAt: '21 Oct 2026',
-    },
-    {
-      id: 'doc-3',
-      name: 'Passport Photograph',
-      category: 'Identification',
-      type: 'identification',
-      required: true,
-      status: 'verified',
-      filename: 'passport_white_bg.png',
-      filesize: '820 KB',
-      uploadedAt: '15 Oct 2026',
-    },
-    {
-      id: 'doc-4',
-      name: 'Secondary School Testimonial',
-      category: 'Academic',
-      type: 'certificate',
-      required: true,
-      status: 'not_uploaded',
-    },
-    {
-      id: 'doc-5',
-      name: 'Local Government Identification Letter',
-      category: 'Identification',
-      type: 'identification',
-      required: true,
-      status: 'not_uploaded',
-    },
-    {
-      id: 'doc-6',
-      name: 'JAMB / UTME Result Slip (Optional)',
-      category: 'Academic',
-      type: 'other',
-      required: false,
-      status: 'not_uploaded',
-    },
-  ]);
-
-  const applicationId = currentUser.application?.id;
-
-  // Real backend document fetch if available
-  useEffect(() => {
-    if (!applicationId) return;
-    const token = getStudentToken();
-    if (!token) return;
-    const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '') + '/api/student';
-    fetch(base + `/applications/${applicationId}/documents`, {
-      headers: { Authorization: 'Bearer ' + token },
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.documents && data.documents.length > 0) {
-          // Merge real backend docs into view list
-          setDocuments((prev) => {
-            const next = [...prev];
-            data.documents.forEach((d: { id: string; original_filename: string; document_type: string; review_status: string }) => {
-              const match = next.find((item) => item.type === d.document_type || item.name.toLowerCase().includes(d.document_type.replace(/_/g, ' ')));
-              if (match) {
-                match.status = d.review_status === 'verified' ? 'verified' : d.review_status === 'rejected' ? 'not_uploaded' : 'under_review';
-                match.filename = d.original_filename;
-                match.uploadedAt = 'Recent';
-              }
-            });
-            return next;
-          });
-        }
-      })
-      .catch(() => {});
-  }, [applicationId, refreshRevision]);
-
-  const handleFileSelect = (f?: File) => {
-    if (!f) return;
-    setUploadError('');
-    setUploadNotice('');
-    if (f.size > 5 * 1024 * 1024) {
-      setUploadError('File must be smaller than 5 MB.');
-      return;
+  const [records,setRecords]=useState<Array<{id:string;document_type:string;original_filename:string;review_status:string;review_note?:string;created_at:string}>>([]);
+  const [loading,setLoading]=useState(false);
+  const applicationId=currentUser.application?.id;
+  const api=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student';
+  const authenticatedHeaders=()=>{const token=getStudentToken();if(!token)throw Error('Please sign in again.');return {Authorization:'Bearer '+token};};
+  const request=async(url:string,options:RequestInit={})=>{
+    const response=await fetch(url,{...options,headers:{...authenticatedHeaders(),...(options.headers||{})}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw Error(data.error||'The server could not complete your request.');
+    return data;
+  };
+  const refreshDocuments=async():Promise<boolean>=>{
+    if(!applicationId){setRecords([]);setLoading(false);return true;}
+    setLoading(true);
+    try{const data=await request(api+'/applications/'+encodeURIComponent(applicationId)+'/documents');setRecords(data.documents||[]);return true;}
+    catch{setRecords([]);notifyPortal('error','Unable to load your documents right now. Please try again later.');return false;}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{void refreshDocuments();},[applicationId]);
+  useEffect(()=>{if(!requirements.some(item=>item.type===selectedKind))setSelectedKind(requirements[0]?.type||'identification');},[programmeKey,hasGraduatedSecondary,selectedKind]);
+  const documents:DocumentItem[]=requirements.map(item=>{
+    const match=records.filter(record=>record.document_type===item.type).sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime())[0];
+    return {...item,status:!match?'not_uploaded':match.review_status==='verified'?'verified':match.review_status==='rejected'?'rejected':'under_review',
+      filename:match?.original_filename,reviewNote:match?.review_note,uploadedAt:match?.created_at?new Date(match.created_at).toLocaleDateString():undefined};
+  });
+  const handleFileSelect=(f?:File)=>{
+    if(!f||uploading)return;
+    if(!['application/pdf','image/jpeg','image/png'].includes(f.type)||f.size>5*1024*1024||f.size===0){
+      setSelectedFile(null);notifyPortal('error','Select a PDF, JPG or PNG file up to 5 MB.');return;
     }
     setSelectedFile(f);
   };
-
-  const handleUploadSubmit = async () => {
-    if (!selectedFile) return;
+  const handleUploadSubmit=async()=>{
+    if(!selectedFile||uploading)return;
+    if(!applicationId){notifyPortal('warning','Submit a programme application before uploading documents.');return;}
     setUploading(true);
-    setUploadError('');
-    setUploadNotice('');
-
-    try {
-      const token = getStudentToken();
-      if (token && applicationId) {
-        const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '') + '/api/student';
-        const route = `/applications/${applicationId}/documents`;
-        const signedRes = await fetch(base + route + '/upload-url', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mimeType: selectedFile.type, sizeBytes: selectedFile.size }),
-        });
-        if (signedRes.ok) {
-          const signed = await signedRes.json();
-          await fetch(signed.signedUrl, { method: 'PUT', headers: { 'Content-Type': selectedFile.type }, body: selectedFile });
-          await fetch(base + route + '/confirm', {
-            method: 'POST',
-            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: signed.path, mimeType: selectedFile.type, documentType: selectedKind, filename: selectedFile.name }),
-          });
-        }
-      }
-
-      // Update state locally for immediate feedback
-      setDocuments((prev) =>
-        prev.map((doc) =>
-          doc.type === selectedKind
-            ? {
-                ...doc,
-                status: 'under_review',
-                filename: selectedFile.name,
-                filesize: `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB`,
-                uploadedAt: 'Just now',
-              }
-            : doc
-        )
-      );
-
-      setUploadNotice(`"${selectedFile.name}" has been uploaded securely and queued for admissions review.`);
-      setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    } catch (e) {
-      setUploadError('Upload failed. Please ensure the file is under 5MB and try again.');
-    } finally {
-      setUploading(false);
+    try{
+      const route=api+'/applications/'+encodeURIComponent(applicationId)+'/documents';
+      const signed=await request(route+'/upload-url',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mimeType:selectedFile.type,sizeBytes:selectedFile.size})});
+      if(typeof signed.signedUrl!=='string'||!signed.signedUrl.startsWith('https://')||typeof signed.path!=='string'||!signed.path)throw Error('The server did not provide a valid secure document upload destination.');
+      const upload=await fetch(signed.signedUrl,{method:'PUT',headers:{'Content-Type':selectedFile.type},body:selectedFile});
+      if(!upload.ok)throw Error('Storage upload failed ('+upload.status+'). Nothing was confirmed.');
+      const confirmed=await request(route+'/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:signed.path,mimeType:selectedFile.type,documentType:selectedKind,filename:selectedFile.name})});
+      if(!confirmed?.document?.id)throw Error('The server did not confirm a document record. Please refresh before trying again.');
+      const refreshed=await refreshDocuments();
+      if(refreshed)notifyPortal('success','Document uploaded and recorded for review.');
+      else notifyPortal('warning','Your document was uploaded, but its status could not be refreshed. Check again later.');
+      setSelectedFile(null);if(fileInputRef.current)fileInputRef.current.value='';
+    }catch(error){notifyPortal('error',error instanceof Error?error.message:'Document upload failed.');}
+    finally{setUploading(false);}
+  };
+  const viewDocument=async(type:string)=>{
+    const record=records.filter(entry=>entry.document_type===type).sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime())[0];
+    if(!record)return;
+    // Open synchronously in the click event to avoid browser popup blockers.
+    const preview=window.open('about:blank','_blank');
+    if(!preview){notifyPortal('warning','Your browser blocked the document preview. Allow popups for this site and try again.');return;}
+    try{
+      preview.opener=null;
+      const result=await request(api+'/documents/'+encodeURIComponent(record.id)+'/view');
+      if(typeof result.url!=='string'||!/^https:\/\//i.test(result.url))throw Error('A secure document preview link was not returned.');
+      preview.location.replace(result.url);
+    }catch(error){
+      preview.close();
+      notifyPortal('error',error instanceof Error?error.message:'Unable to open document.');
     }
   };
 
@@ -229,7 +146,7 @@ export default function DocumentsTabView({
             Document Management
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Upload, verify and track academic certificates, exam slips and identity documents
+            Upload and track the documents relevant to your {application?.programme||'programme'} application
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -240,6 +157,7 @@ export default function DocumentsTabView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <UploadCloud size={14} />
@@ -274,6 +192,8 @@ export default function DocumentsTabView({
             ))}
           </div>
 
+          {loading && <p role="status" className="text-sm text-slate-600">Loading documents from server…</p>}
+          {!loading&&records.length===0&&applicationId&&<p className="text-sm text-slate-600">No documents have been submitted for this application yet.</p>}
           {/* Documents Table / List */}
           <div className="bg-white rounded-2xl border border-[#dce5f0] shadow-xs overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
@@ -308,11 +228,12 @@ export default function DocumentsTabView({
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {doc.filename ? (
-                          <span className="font-mono text-slate-700">{doc.filename} · {doc.filesize} · {doc.uploadedAt}</span>
+                          <span className="font-mono text-slate-700">{doc.filename} · {doc.uploadedAt || '—'}</span>
                         ) : (
                           'PDF, JPG or PNG up to 5 MB'
                         )}
                       </p>
+                      {doc.status==='rejected'&&doc.reviewNote&&<p className="mt-2 max-w-lg rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800" role="note">Review feedback: {doc.reviewNote}</p>}
                     </div>
                   </div>
 
@@ -337,10 +258,13 @@ export default function DocumentsTabView({
                       </span>
                     )}
 
+                    {doc.filename && <button type="button" onClick={()=>void viewDocument(doc.type)} className="px-3 py-1.5 text-xs font-bold text-[#2456a0] hover:underline">View</button>}
+                    {doc.status === 'rejected' && <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700">Rejected</span>}
                     {/* Action Button */}
                     {doc.status === 'not_uploaded' ? (
                       <button
                         type="button"
+                        disabled={uploading}
                         onClick={() => {
                           setSelectedKind(doc.type);
                           fileInputRef.current?.click();
@@ -385,20 +309,20 @@ export default function DocumentsTabView({
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                       item.status === 'verified'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
+                        : item.status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
                     }`}>
-                      {item.status === 'verified' ? 'Verified' : 'In Review'}
+                      {item.status === 'verified' ? 'Verified' : item.status === 'rejected' ? 'Rejected' : 'In Review'}
                     </span>
                   </div>
                   <strong className="text-xs font-bold text-[#111A43] block truncate">
                     {item.name}
                   </strong>
                   <p className="text-[11px] text-slate-500 font-mono mt-1 truncate">
-                    {item.filename || 'uploaded_scan.pdf'}
+                    {item.filename || 'No filename'}
                   </p>
                   <div className="mt-3 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-400">
-                    <span>{item.filesize || '1.2 MB'}</span>
-                    <span>{item.uploadedAt || 'Oct 2026'}</span>
+                    <span>{item.filesize || '—'}</span>
+                    <span>{item.uploadedAt || '—'}</span>
                   </div>
                 </div>
               ))}
@@ -425,18 +349,18 @@ export default function DocumentsTabView({
                 <select
                   value={selectedKind}
                   onChange={(e) => setSelectedKind(e.target.value)}
+                  disabled={uploading}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#111A43] bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#111A43]"
                 >
-                  <option value="academic_result">O'Level Result Slip (WAEC/NECO)</option>
-                  <option value="identification">Birth Certificate / ID</option>
-                  <option value="certificate">Secondary Testimonial</option>
-                  <option value="other">Other Supporting Document</option>
+                  {requirements.map(item=><option key={item.id} value={item.type}>{item.name}{item.required?' · Required':' · Optional'}</option>)}
                 </select>
               </div>
 
               {/* Dropzone */}
               <div
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {if(!uploading)fileInputRef.current?.click();}}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {e.preventDefault();handleFileSelect(e.dataTransfer.files?.[0]);}}
                 className="border-2 border-dashed border-slate-300 hover:border-[#c62839] hover:bg-red-50/20 rounded-2xl p-6 text-center cursor-pointer transition-colors"
               >
                 <input
@@ -444,7 +368,8 @@ export default function DocumentsTabView({
                   type="file"
                   className="hidden"
                   accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={(e) => handleFileSelect(e.target.files?.[0])}
+                  disabled={uploading}
+                  onChange={(e) => {handleFileSelect(e.target.files?.[0]);e.target.value='';}}
                 />
                 <div className="w-12 h-12 rounded-full bg-slate-100 text-[#c62839] flex items-center justify-center mx-auto mb-2">
                   <UploadCloud size={24} />
@@ -467,23 +392,14 @@ export default function DocumentsTabView({
                   </div>
                   <button
                     type="button"
+                    disabled={uploading}
+                    aria-label="Remove selected document"
                     onClick={() => setSelectedFile(null)}
                     className="text-slate-400 hover:text-red-600"
                   >
                     <X size={16} />
                   </button>
                 </div>
-              )}
-
-              {uploadError && (
-                <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">
-                  {uploadError}
-                </p>
-              )}
-              {uploadNotice && (
-                <p className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                  {uploadNotice}
-                </p>
               )}
 
               <button
@@ -516,7 +432,7 @@ export default function DocumentsTabView({
               </li>
               <li className="flex items-start gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#c62839] mt-1.5 shrink-0" />
-                <span>Verification typically completes within 24 to 48 hours.</span>
+                <span>Document review status will update after the admissions team has reviewed your submission.</span>
               </li>
             </ul>
           </div>

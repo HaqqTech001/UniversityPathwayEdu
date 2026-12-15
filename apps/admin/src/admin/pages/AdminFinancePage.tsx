@@ -4,6 +4,7 @@ import FeeRateManager from '../components/FeeRateManager';
 import InvoiceManager from '../components/InvoiceManager';
 import RegistrationInvoiceManager from '../components/RegistrationInvoiceManager';
 import BankAccountManager from '../components/BankAccountManager';
+import ServicePaymentReview from '../components/ServicePaymentReview';
 import {
   CreditCard,
   DollarSign,
@@ -58,8 +59,8 @@ const mapLedgerEntry=(entry:LedgerEntry):Transaction=>({
 });
 
 
-type FinanceTab = 'Overview' | 'Bank Accounts' | 'Transactions' | 'Fee Catalogue' | 'Monthly Invoices' | 'Registration Invoices' | 'Receipt Review' | 'Reports';
-const financeTabs: FinanceTab[] = ['Overview','Bank Accounts','Fee Catalogue','Monthly Invoices','Registration Invoices','Receipt Review','Transactions','Reports'];
+type FinanceTab = 'Overview' | 'Bank Accounts' | 'Transactions' | 'Fee Catalogue' | 'Monthly Invoices' | 'Registration Invoices' | 'Receipt Review' | 'Extramural Payments' | 'Reports';
+const financeTabs: FinanceTab[] = ['Overview','Bank Accounts','Fee Catalogue','Monthly Invoices','Registration Invoices','Receipt Review','Extramural Payments','Transactions','Reports'];
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
   const [refreshKey,setRefreshKey]=useState(0);
@@ -230,6 +231,7 @@ export default function AdminFinancePage() {
       {activeTab==='Monthly Invoices'&&<InvoiceManager />}
       {activeTab==='Registration Invoices'&&<RegistrationInvoiceManager />}
       {activeTab==='Receipt Review'&&<ReceiptReviewPanel />}
+      {activeTab==='Extramural Payments'&&<ServicePaymentReview />}
       
       {activeTab==='Reports'&&<section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div><h2 className="font-bold text-[#111A43]">Financial reports</h2><p className="mt-1 text-xs text-slate-500">Choose a billing month to review monthly lesson invoices and registration invoices separately.</p></div>
