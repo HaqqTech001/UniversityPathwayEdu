@@ -527,6 +527,16 @@ router.get('/admissions/subjects',wrap(async(req,res)=>{
  if(!/^[A-Za-z0-9_-]{2,32}$/.test(code))return res.status(400).json({error:'Select a valid programme.'});
  const prog=await db.from('upec_academic_programmes').select('id').eq('code',code).eq('active',true).maybeSingle();
  if(prog.error)throw prog.error;if(!prog.data)return res.status(404).json({error:'Programme not available.'});
+ if(code==='JAMB'){
+  const {data,error}=await db.from('upec_exam_subject_catalogue')
+   .select('subject_id,selection_type,subject:upec_subject_library(canonical_name)')
+   .eq('exam_type','jamb_utme').eq('exam_year',2027).eq('active',true).eq('source_verified',true);
+  if(error)throw error;
+  const subjects=(data||[]).filter(row=>row.subject?.canonical_name).map(row=>({
+   code:row.subject_id,name:row.subject.canonical_name,selectionType:row.selection_type
+  })).sort((a,b)=>a.name.localeCompare(b.name));
+  return res.json({year:2027,subjects});
+ }
  const {data,error}=await db.from('upec_academic_subjects').select('code,name').eq('programme_id',prog.data.id).eq('active',true).order('name');
  if(error)throw error;res.json({subjects:data||[]});
 }));
