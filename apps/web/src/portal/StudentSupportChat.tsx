@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 const EmojiPicker = lazy(() => import('emoji-picker-react'));
 import {
   AlertCircle, FastForward, FileText, Image as ImageIcon, LoaderCircle, LockKeyhole,
-  MessageCircle, Paperclip, Pencil, Rewind, Send, ShieldCheck, Smile, Trash2, Video, X,
+  MessageCircle, MoreVertical, Paperclip, Pencil, Rewind, Send, ShieldCheck, Smile, Trash2, Video, X,
 } from 'lucide-react';
 import { getStudentToken } from '../context/AuthContext';
 
@@ -13,6 +13,8 @@ type Message = {
   author_role: string;
   body: string;
   created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
   attachment_path?: string;
   attachment_name?: string;
   attachment_mime?: string;
@@ -125,6 +127,9 @@ export default function StudentSupportChat() {
   const [groupPreviews, setGroupPreviews] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState('');
   const [editingMessageId, setEditingMessageId] = useState('');
+  const [activeMessageMenu, setActiveMessageMenu] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Message | null>(null);
+  const historyScrollTop = useRef(0);
   const [editDraft, setEditDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
@@ -355,13 +360,13 @@ export default function StudentSupportChat() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to edit this message.');
       setMessages(current => current.map(item => item.id === message.id ? { ...item, ...data.message } : item));
-      setEditingMessageId(''); setEditDraft('');
+      setEditingMessageId(''); setEditDraft(''); setActiveMessageMenu('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to edit message.'); }
     finally { setSending(false); }
   };
 
   const deleteMessage = async (message: Message) => {
-    if (sending || !window.confirm('Delete this message? This cannot be undone.')) return;
+    if (sending) return;
     const token = getStudentToken();
     if (!token) { setError('Sign in again to delete messages.'); return; }
     setSending(true); setError('');
@@ -369,7 +374,8 @@ export default function StudentSupportChat() {
       const response = await fetch(base + '/api/student/support/messages/' + encodeURIComponent(message.id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to delete this message.');
-      setMessages(current => current.filter(item => item.id !== message.id));
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, body: '', deleted_at: data.deleted_at || new Date().toISOString(), edited_at: null, attachments: [], attachment_path: undefined, attachment_name: undefined, attachment_mime: undefined, attachment_size: undefined } : item));
+      setDeleteTarget(null); setActiveMessageMenu('');
       setEditingMessageId(''); setEditDraft('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete message.'); }
     finally { setSending(false); }
@@ -624,14 +630,19 @@ export default function StudentSupportChat() {
                           </div>
                         )}
                       </div>
-                      <div className="mt-1 flex items-center justify-end gap-3 px-1">
-                        <time className="text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
-                        {isStudent && <><button type="button" onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body); }} className="text-[10px] font-semibold text-[#53627c] hover:text-[#111A43]">Edit</button><button type="button" onClick={() => void deleteMessage(message)} className="text-[10px] font-semibold text-rose-600 hover:text-rose-800">Delete</button></>}
+                      <div className="mt-1 flex items-center justify-end gap-2 px-1">
+                        {message.deleted_at ? <span className="text-[10px] italic text-[#98a1b1]">This message was deleted</span> : <>
+                          <time className="text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
+                          {message.edited_at && <span className="text-[10px] italic text-[#98a1b1]">Edited</span>}
+                          {isStudent && <div className="relative">
+                            <button type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={activeMessageMenu===message.id} onClick={()=>setActiveMessageMenu(current=>current===message.id?'':message.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#7b8496] transition hover:bg-slate-100 hover:text-[#111A43]"><MoreVertical size={16}/></button>
+                            {activeMessageMenu===message.id && <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                              <button type="button" role="menuitem" onClick={()=>{historyScrollTop.current=historyRef.current?.scrollTop||0;setEditingMessageId(message.id);setEditDraft(message.body);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#C62839] hover:bg-rose-50"><Pencil size={14}/> Edit</button>
+                              <button type="button" role="menuitem" onClick={()=>{setDeleteTarget(message);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50"><Trash2 size={14}/> Delete</button>
+                            </div>}
+                          </div>}
+                        </>}
                       </div>
-                      {editingMessageId === message.id && <form onSubmit={event => { event.preventDefault(); void editMessage(message); }} className="mt-2 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2">
-                        <textarea autoFocus maxLength={3000} value={editDraft} onChange={event => setEditDraft(event.target.value)} rows={3} className="w-full rounded-lg border border-slate-200 p-2 text-xs text-slate-800 outline-none focus:border-[#111A43]"/>
-                        <div className="flex justify-end gap-2"><button type="button" onClick={() => { setEditingMessageId(''); setEditDraft(''); }} className="rounded-lg px-3 py-1.5 text-[10px] font-semibold text-slate-500">Cancel</button><button type="submit" disabled={!editDraft.trim() || sending} className="rounded-lg bg-[#111A43] px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{sending?'Saving…':'Save edit'}</button></div>
-                      </form>}
                     </div>
                   </div>
                 </div>
@@ -641,6 +652,21 @@ export default function StudentSupportChat() {
         )}
       </div>
 
+      {editingMessageId && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md" onMouseDown={event=>{if(event.target===event.currentTarget&&!sending){setEditingMessageId('');setEditDraft('');}}}}>
+        <section role="dialog" aria-modal="true" aria-labelledby="student-edit-message-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_30px_100px_rgba(15,23,42,0.35)]">
+          <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 id="student-edit-message-title" className="text-sm font-bold text-[#111A43]">Edit message</h2><p className="mt-1 text-xs text-slate-500">Your message is in focus. The conversation behind it is paused.</p></div><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} aria-label="Close editor" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={17}/></button></header>
+          <form onSubmit={event=>{event.preventDefault();const target=messages.find(item=>item.id===editingMessageId);if(target)void editMessage(target);}} className="p-5">
+            <textarea autoFocus maxLength={3000} rows={6} value={editDraft} onChange={event=>setEditDraft(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-[#F7F8FC] p-4 text-sm leading-6 text-slate-800 outline-none transition focus:border-[#C62839] focus:ring-4 focus:ring-[#C62839]/10"/>
+            <div className="mt-4 flex items-center justify-between"><span className="text-[11px] text-slate-400">{editDraft.length}/3000</span><div className="flex gap-2"><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="submit" disabled={!editDraft.trim()||sending} className="rounded-xl bg-[#C62839] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#ad2030] disabled:opacity-50">{sending?'Saving…':'Save changes'}</button></div></div>
+          </form>
+        </section>
+      </div>}
+      {deleteTarget && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" role="presentation">
+        <div role="dialog" aria-modal="true" aria-labelledby="student-delete-message-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+          <h2 id="student-delete-message-title" className="text-base font-bold text-[#111A43]">Delete this message?</h2><p className="mt-2 text-sm text-slate-600">The message will remain in the conversation as a deleted-message notice.</p>
+          <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={sending} onClick={()=>setDeleteTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" disabled={sending} onClick={()=>void deleteMessage(deleteTarget)} className="rounded-xl bg-[#C62839] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{sending?'Deleting…':'Delete message'}</button></div>
+        </div>
+      </div>}
       {files.length > 0 && (
         <div className="shrink-0 border-t border-[#edf0f5] bg-white px-3 pt-3 sm:px-5">
           <div className="mx-auto max-w-[900px]">
