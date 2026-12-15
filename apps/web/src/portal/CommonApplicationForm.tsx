@@ -9,6 +9,30 @@ import {startUpecProcessing} from '../lib/upecProcessing';
 const normalizeSignatureName=(value:string)=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
 export default function CommonApplicationForm({selectedProgrammeCode=''}:{selectedProgrammeCode?:string}={}){
  const {refreshStudent,currentUser}=useAuth();
+ // Ensure every opened application form is represented in the student's progress,
+ // even when the wizard was opened from another entry point or older local state is absent.
+ useEffect(()=>{
+  if(!currentUser?.id||typeof window==='undefined')return;
+  const key=`upec_application_progress:${currentUser.id}`;
+  try{
+   const parsed=JSON.parse(window.localStorage.getItem(key)||'[]');
+   const progress=Array.isArray(parsed)?parsed:[];
+   let activeId=window.sessionStorage.getItem('upec_active_application_draft');
+   let active=activeId?progress.find((item:any)=>item?.id===activeId&&item?.status==='not_completed'):null;
+   if(!active){
+    active=[...progress].reverse().find((item:any)=>item?.status==='not_completed');
+    activeId=active?.id||'';
+   }
+   if(!activeId){
+    activeId=typeof crypto!=='undefined'&&'randomUUID'in crypto?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2);
+    active={id:activeId,status:'not_completed',startedAt:new Date().toISOString()};
+    progress.push(active);
+   }
+   window.sessionStorage.setItem('upec_active_application_draft',activeId);
+   window.localStorage.setItem(key,JSON.stringify(progress));
+   window.dispatchEvent(new Event('upec:application-progress-changed'));
+  }catch(error){console.warn('Application progress could not be synchronized locally:',error);}
+ },[currentUser?.id]);
  const applicantFullName=[currentUser?.biodata.firstName,currentUser?.biodata.otherNames,currentUser?.biodata.surname].filter(Boolean).join(' ').trim()||currentUser?.fullName||'';
  const [programme,setProgramme]=useState(selectedProgrammeCode),[session,setSession]=useState('');
  const [selectedJourney] = useState(() => typeof window === 'undefined' ? '' : window.sessionStorage.getItem('upec_selected_programme') || '');
