@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Check,
   ArrowLeft,
+  Building,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
