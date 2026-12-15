@@ -268,7 +268,7 @@ export default function ApplicationsTabView({
           )}
 
           {/* Current Application Hero Card */}
-          {!application ? null : (
+          {!application ? (
             <div className="bg-white rounded-2xl border border-[#dce5f0] p-8 text-center shadow-xs">
               <div className="w-14 h-14 rounded-2xl bg-[#edf3ff] text-[#2456a0] flex items-center justify-center mx-auto mb-4">
                 <GraduationCap size={28} />
