@@ -202,7 +202,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
       .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Unable to verify student access.');return data;})
       .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
-      .catch(()=>{if(!controller.signal.aborted)setStudentAccess('error');});
+      .catch(()=>{if(!controller.signal.aborted){setStudentAccess('error');notifyPortal('error','We could not verify your student access. Please try again.');}});
     return()=>controller.abort();
   },[isAuthenticated,currentUser?.id,accessRetry]);
   React.useEffect(()=>{
