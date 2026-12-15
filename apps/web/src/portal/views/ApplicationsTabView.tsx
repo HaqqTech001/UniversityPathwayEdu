@@ -139,7 +139,7 @@ export default function ApplicationsTabView({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={startNewApplication}
+            onClick={()=>startNewApplication()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <FileText size={14} />
@@ -325,7 +325,7 @@ export default function ApplicationsTabView({
                 <>
                   <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have not started a programme application yet. Start an application for IJMB, O’Level or JAMB from the applications list above.</p>
-                  <button type="button" onClick={startNewApplication} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold"><FileText size={15}/>Start New Application</button>
+                  <button type="button" onClick={()=>startNewApplication()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold"><FileText size={15}/>Start New Application</button>
                 </>
               )}
             </div>
