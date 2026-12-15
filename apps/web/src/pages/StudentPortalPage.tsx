@@ -329,6 +329,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
+      lockedTabs={studentAccess === 'approved' ? [] : ['cbt','resources']}
     >
       <div className="relative min-h-full">
       {protectedStudentTab && studentAccess !== 'approved' ? (
