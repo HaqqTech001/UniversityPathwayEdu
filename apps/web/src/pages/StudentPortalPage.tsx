@@ -346,7 +346,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     <h1 className="mt-1 break-words text-xl font-black tracking-tight text-[#111A43] sm:text-[28px]">{currentUser.fullName}</h1>
                     <p className="mt-2 text-xs font-medium text-[#435779] sm:text-sm">{currentUser.biodata.targetExam || 'Programme not selected'}</p>
                     <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${isAdmitted?'bg-emerald-100 text-emerald-800':currentUser.application?'bg-amber-100 text-amber-800':'bg-white/90 text-[#244274]'}`}>
-                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{currentUser.application?.status?.replace(/_/g,' ') || 'Application not started'}
+                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Application not started'}
                     </span>
                   </div>
                 </div>
