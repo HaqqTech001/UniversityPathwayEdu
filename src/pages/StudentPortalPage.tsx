@@ -169,7 +169,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     if(!token){setStudentAccess('error');notifyPortal('error','Please sign in again to verify your module access.');return;}
     const controller=new AbortController();
     setStudentAccess('checking');
-    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/+$/,'');
     fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
       .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw Error('Access check failed');return data;})
       .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
