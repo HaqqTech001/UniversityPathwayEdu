@@ -196,17 +196,24 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [accessRetry,setAccessRetry]=useState(0);
   const protectedStudentTab=['cbt','resources'].includes(dashboardTab);
   React.useEffect(()=>{
-    if(!isAuthenticated||!currentUser?.id){setStudentAccess('restricted');return;}
-    const token=getStudentToken();if(!token){setStudentAccess('error');return;}
-    const controller=new AbortController();setStudentAccess('checking');
+    if (!protectedStudentTab) return;
+    if (!isAuthenticated || !currentUser?.id) { setStudentAccess('restricted'); return; }
+    const token = getStudentToken();
+    if (!token) { setStudentAccess('error'); return; }
+    const controller = new AbortController();
+    setStudentAccess('checking');
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
     const base = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
-    fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
-      .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Unable to verify student access.');return data;})
-      .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
-      .catch(()=>{if(!controller.signal.aborted){setStudentAccess('error');notifyPortal('error','We could not verify your student access. Please try again.');}});
-    return()=>controller.abort();
-  },[isAuthenticated,currentUser?.id,accessRetry]);
+    fetch(base + '/api/student/access', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error('Access check failed');
+        return data;
+      })
+      .then(data => { if (!controller.signal.aborted) setStudentAccess(data.approved ? 'approved' : 'restricted'); })
+      .catch(() => { if (!controller.signal.aborted) setStudentAccess('error'); });
+    return () => controller.abort();
+  }, [protectedStudentTab, isAuthenticated, currentUser?.id, accessRetry]);
   React.useEffect(()=>{
     if(!isAuthenticated||!applicationId){setApplicationHistory([]);setHistoryError('');return;}
     const token=getStudentToken();
