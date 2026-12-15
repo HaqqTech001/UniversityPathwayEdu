@@ -193,12 +193,12 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const isAdmitted=currentUser?.application?.status==='approved';
   const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
   const [accessRetry,setAccessRetry]=useState(0);
-  const protectedStudentTab=['documents','cbt','resources','messages'].includes(dashboardTab);
+  const protectedStudentTab=['cbt','resources'].includes(dashboardTab);
   React.useEffect(()=>{
     if(!isAuthenticated||!currentUser?.id){setStudentAccess('restricted');return;}
     const token=getStudentToken();if(!token){setStudentAccess('error');return;}
     const controller=new AbortController();setStudentAccess('checking');
-    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
+    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
     fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
       .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Unable to verify student access.');return data;})
       .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
@@ -330,27 +330,229 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
     >
+      <div className="relative min-h-full">
       {protectedStudentTab && studentAccess !== 'approved' ? (
-        <section className="relative isolate mx-auto min-h-[65vh] w-full max-w-[1250px] overflow-hidden rounded-3xl border border-slate-200 bg-slate-100" aria-labelledby="student-access-title">
-          <div aria-hidden="true" className="pointer-events-none select-none space-y-4 p-5 opacity-70 blur-lg sm:p-8">
+        <section className="absolute inset-0 z-30 flex min-h-[65vh] items-center justify-center overflow-hidden rounded-3xl bg-[#111A43]/20 p-4 backdrop-blur-md sm:p-8" aria-labelledby="student-access-title">
+          <div aria-hidden="true" className="pointer-events-none select-none space-y-4 blur-md opacity-60">
             <div className="h-12 rounded-xl bg-white"/><div className="grid gap-4 md:grid-cols-3"><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/></div><div className="h-64 rounded-2xl bg-white"/>
           </div>
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#111A43]/35 p-4 backdrop-blur-[3px]">
-            <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="w-full max-w-md rounded-3xl border border-white/80 bg-white p-7 text-center shadow-[0_24px_80px_rgba(10,20,50,.28)] sm:p-9">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#C62839]/10 text-[#C62839]"><Lock size={28}/></div>
-              <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[.18em] text-[#C62839]">UPEC student portal</p>
-              <h2 id="student-access-title" className="mt-2 text-2xl font-black tracking-tight text-[#111A43]">{studentAccess==='checking' ? 'Checking your access' : studentAccess==='error' ? 'We could not verify your access' : currentUser.profileCompleted ? 'Application verification required' : 'Complete your profile first'}</h2>
-              <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-600">{studentAccess==='checking' ? 'Please wait while we securely check your student access.' : studentAccess==='error' ? 'We could not complete the access check right now. Please try again in a moment.' : currentUser.profileCompleted ? 'Complete and submit your programme application, then wait for the Admissions team to verify and approve it. Once approved, this module will become available in your student portal.' : 'Before you can start a programme application and use student learning modules, please complete the required information in your profile.'}</p>
-              <div className="mt-6 flex flex-col gap-2.5">
-                <button type="button" onClick={()=>selectPortalTab(currentUser.profileCompleted?'applications':'profile')} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#a51b2b]">{currentUser.profileCompleted?'Complete and verify your application':'Complete your profile'} <ArrowRight size={16}/></button>
-                {studentAccess==='error' ? <button type="button" onClick={()=>setAccessRetry(value=>value+1)} className="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Try again</button> : null}
-                {studentAccess==='checking' ? <p className="text-xs font-medium text-slate-400">Preparing your student access…</p> : null}
-              </div>
-              <p className="mt-5 text-[11px] leading-5 text-slate-400">Access is enabled after your application has been reviewed and approved by UPEC Admissions.</p>
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900/20 p-4 backdrop-blur-[2px]">
+            <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 text-center shadow-2xl sm:p-8">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div>
+              <h2 id="student-access-title" className="mt-4 text-xl font-black text-[#111A43]">{studentAccess==='checking'?'Verifying student access':studentAccess==='error'?'We could not verify access':'Student approval required'}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{studentAccess==='checking'?'Please wait while we verify your admission status.':studentAccess==='error'?'We could not verify your student approval right now. Please retry shortly.':'This section is available to approved UPEC students. Complete your profile and submit your programme application; access will be enabled after the Admissions team approves it.'}</p>
+              {studentAccess==='error' ? <button type="button" onClick={()=>setAccessRetry(value=>value+1)} className="mt-5 rounded-xl bg-[#111A43] px-5 py-3 text-sm font-bold text-white">Retry access check</button> : studentAccess==='checking' ? <div className="mx-auto mt-5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#C62839]"/></div> : <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row"><button type="button" onClick={()=>selectPortalTab(currentUser.profileCompleted?'applications':'profile')} className="rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">{currentUser.profileCompleted?'Complete your application':'Complete your profile'}</button><button type="button" onClick={()=>selectPortalTab('applications')} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-[#111A43]">View applications</button></div>}
             </div>
           </div>
         </section>
       ) : null}
+      <div key={dashboardTab + "-" + moduleRefreshKey} className={dashboardTab === 'messages' ? "app-page-transition flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "app-page-transition mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
+        {/* Success Alert */}
+        {editSuccessMsg && (
+          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>{editSuccessMsg}</span>
+          </div>
+        )}
+
+        {/* Dashboard-only welcome / identity card — no duplicate on module screens. */}
+        {dashboardTab === 'overview' && (
+          <div className="space-y-4 sm:space-y-5">
+            <section className="relative overflow-hidden rounded-[22px] border border-[#dbe5f3] bg-gradient-to-r from-[#edf3ff] via-[#f0f6ff] to-[#dbe8fa] shadow-sm">
+              <div className="absolute inset-y-0 right-0 hidden w-[38%] lg:block">
+                <img src="https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="" className="h-full w-full object-cover opacity-30"/>
+              </div>
+              <div className="relative flex min-h-[184px] flex-col justify-between gap-5 px-5 py-6 sm:px-7 lg:min-h-[205px] lg:flex-row lg:items-center lg:gap-8 lg:px-8">
+                <div className="flex min-w-0 items-start gap-4 sm:items-center sm:gap-5">
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-white bg-[#14285e] text-xl font-black text-white shadow-md sm:h-24 sm:w-24">
+                    {dashboardPhoto ? <img src={dashboardPhoto} alt="Student passport photograph" className="h-full w-full object-cover"/> : <span>{currentUser.biodata.firstName?.[0] || 'S'}{currentUser.biodata.surname?.[0] || ''}</span>}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#52658b] sm:text-sm">Welcome back,</p>
+                    <h1 className="mt-1 break-words text-xl font-black tracking-tight text-[#111A43] sm:text-[28px]">{currentUser.fullName}</h1>
+                    <p className="mt-2 text-xs font-medium text-[#435779] sm:text-sm">{currentUser.biodata.targetExam || 'Programme not selected'}</p>
+                    <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${isAdmitted?'bg-emerald-100 text-emerald-800':currentUser.application?'bg-amber-100 text-amber-800':'bg-white/90 text-[#244274]'}`}>
+                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Application not started'}
+                    </span>
+                  </div>
+                </div>
+                <button type="button" onClick={()=>selectPortalTab('profile')} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#a51b2b] lg:self-center">View My Profile <ArrowRight size={16}/></button>
+              </div>
+            </section>
+
+            <section aria-label="Student overview" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between"><span className="rounded-xl bg-[#eaf3ff] p-2.5 text-[#2456a0]"><User size={22}/></span><span className="text-xs font-semibold text-slate-500">Profile status</span></div>
+                <h2 className="mt-3 text-[19px] font-black text-[#111A43]">{currentUser.profileCompleted?'Completed':'Incomplete'}</h2>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#edf1f7]"><div className={`h-full rounded-full ${currentUser.profileCompleted?'w-full bg-emerald-500':'w-0'}`}/></div>
+                <button type="button" onClick={()=>selectPortalTab('profile')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View profile <ArrowRight size={15}/></button>
+              </article>
+              <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between"><span className="rounded-xl bg-[#fff1df] p-2.5 text-[#bf791d]"><FileText size={22}/></span><span className="text-xs font-semibold text-slate-500">Application status</span></div>
+                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
+                {(serverApplications.length>1||applicationProgress.some(item=>item.status==='not_completed'))&&<p className="mt-2 text-xs text-slate-500">{serverApplications.length} completed · {applicationProgress.filter(item=>item.status==='not_completed'&&!serverApplications.some(app=>app.reference_number===item.reference)).length} not completed</p>}
+                <p className="mt-2 text-xs text-slate-500">Reference: {serverApplications[0]?.reference_number||currentUser.application?.referenceNumber||'Not issued'}</p>
+                <button type="button" onClick={()=>selectPortalTab('applications')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View application <ArrowRight size={15}/></button>
+              </article>
+              <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:col-span-2 xl:col-span-1">
+                <div className="flex items-center justify-between"><span className="rounded-xl bg-[#e9f7ec] p-2.5 text-emerald-700"><ShieldCheck size={22}/></span><span className="text-xs font-semibold text-slate-500">Account verification</span></div>
+                <h2 className="mt-3 text-[19px] font-black text-[#111A43]">{currentUser.isEmailVerified?'Verified':'Pending'}</h2>
+                <p className="mt-2 break-all text-xs text-slate-500">{currentUser.email}</p>
+                <button type="button" onClick={()=>selectPortalTab('settings')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">Account settings <ArrowRight size={15}/></button>
+              </article>
+            </section>
+
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
+              <div className="min-w-0 space-y-4">
+                <section className="rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div><h2 className="text-[17px] font-extrabold text-[#111A43]">Application Journey</h2><p className="mt-1 text-xs text-slate-500">Track your progress step by step</p></div>
+                    <button type="button" onClick={()=>selectPortalTab('applications')} className="rounded-lg bg-[#111A43] px-4 py-2 text-xs font-bold text-white">Continue</button>
+                  </div>
+                  <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    {[
+                      {label:'Account',done:true},
+                      {label:'Profile',done:currentUser.profileCompleted},
+                      {label:'Application',done:serverApplications.length>0||!!currentUser.application},
+                      {label:'Review & Status',done:isAdmitted}
+                    ].map((step,index)=><div key={step.label} className="flex min-w-0 flex-col items-center text-center">
+                      <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${step.done?'bg-[#14a376] text-white':'bg-[#eef1f7] text-[#69738a]'}`}>{step.done?<Check size={18}/>:index+1}</span>
+                      <span className="mt-3 text-xs font-bold text-[#111A43]">{step.label}</span>
+                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.done?'Completed':'Pending'}</span>
+                    </div>)}
+                  </div>
+                </section>
+                <section className="rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:p-6">
+                  <h2 className="text-[17px] font-extrabold text-[#111A43]">Quick Access</h2>
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {[
+                      {label:'My Profile',tab:'profile',Icon:User,tone:'bg-[#eef3ff] text-[#3359a5]'},
+                      {label:'Applications',tab:'applications',Icon:FileText,tone:'bg-[#fff1e5] text-[#ab651a]'},
+                      {label:'CBT Practice',tab:'cbt',Icon:BookOpen,tone:'bg-[#f3ecff] text-[#754cb2]'},
+                      {label:'Documents',tab:'documents',Icon:Download,tone:'bg-[#e9f6ee] text-[#237e52]'}
+                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}><item.Icon size={24}/>{item.label}</button>)}
+                  </div>
+                </section>
+              </div>
+              <aside className="min-w-0 space-y-4">
+                <section className="rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:p-6">
+                  <div className="flex items-center justify-between gap-3"><h2 className="text-[17px] font-extrabold text-[#111A43]">Notifications</h2><button type="button" onClick={()=>selectPortalTab('notices')} className="text-xs font-bold text-[#C62839]">View All</button></div>
+                  <div className="mt-4 space-y-2">{noticesLoading?<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Loading notifications…</p>:noticesError?<p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">Could not load notifications. Please refresh to retry.</p>:dashboardNotices.length?dashboardNotices.map(item=><button type="button" key={item.key} onClick={()=>selectPortalTab('notices')} className="block w-full rounded-xl bg-slate-50 p-3 text-left"><span className="block text-sm font-semibold text-[#111A43]">{item.title}</span><span className="mt-1 block text-xs text-slate-500">{item.body}</span></button>):<p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">No new notifications</p>}</div>
+                </section>
+                <section className="rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:p-6">
+                  <h2 className="text-[17px] font-extrabold text-[#111A43]">Important Dates</h2>
+                  <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No official dates have been published.</div>
+                </section>
+              </aside>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 2: MY PROFILE (Dedicated Photo & Particulars — NO Welcome Banner)
+            ========================================================================= */}
+        {dashboardTab === 'profile' && (
+          <ProfileTabView
+            currentUser={currentUser}
+            onEditBiodata={startEditing}
+            dashboardPhoto={dashboardPhoto}
+          />
+        )}
+
+        {/* =========================================================================
+            TAB 3: APPLICATIONS (Stages Stepper, Radial Donut, History & Deadlines)
+            ========================================================================= */}
+        {dashboardTab === 'applications' && (
+          <ApplicationsTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+            correctionOpen={correctionOpen}
+            setCorrectionOpen={setCorrectionOpen}
+            correctionForm={correctionForm}
+            setCorrectionForm={setCorrectionForm}
+            correctionBusy={correctionBusy}
+            correctionMessage={correctionMessage}
+            submitCorrection={submitCorrection}
+            applicationHistory={applicationHistory}
+            historyLoading={historyLoading}
+            historyError={historyError}
+          />
+        )}
+
+        {/* =========================================================================
+            TAB 4: DOCUMENTS & SLIPS (Filter Tabs, Upload Zone, Guidelines)
+            ========================================================================= */}
+        {dashboardTab === 'documents' && (
+          <DocumentsTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+          />
+        )}
+
+        {/* =========================================================================
+            TAB 5: CBT PRACTICE SIMULATOR (Subjects Grid, Active Practice Timer, Palette)
+            ========================================================================= */}
+        {dashboardTab === 'cbt' && (
+          <CbtTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+          />
+        )}
+
+        {/* =========================================================================
+            TAB 6: LEARNING RESOURCES (Search, Featured Masterclasses, Subject Grid)
+            ========================================================================= */}
+        {dashboardTab === 'resources' && (
+          <LearningResourcesTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+          />
+        )}
+
+        {dashboardTab === 'notifications' && <StudentNotifications />}
+
+        {/* =========================================================================
+            TAB 7: NOTICE BOARD (Category Pills, Pinned Cards, Feed & Important Dates)
+            ========================================================================= */}
+        {dashboardTab === 'notices' && (
+          <NoticeBoardTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+          />
+        )}
+
+        {/* =========================================================================
+            TAB 8: MESSAGES (Two-Column Chat, Department Threads, Active Composer)
+            ========================================================================= */}
+        {dashboardTab === 'messages' && (
+          <StudentSupportChat />
+        )}
+
+        {/* =========================================================================
+            TAB 9: PAYMENTS (4 Metric Cards, Subtabs, Approved Accounts & Upload Evidence)
+            ========================================================================= */}
+
+        {dashboardTab === 'payments' && (
+          <PaymentsTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+          />
+        )}
+
+        {/* =========================================================================
+            TAB 10: SETTINGS (2x3 Grid, Password Form, Toggles, Quick Actions)
+            ========================================================================= */}
+        {dashboardTab === 'settings' && (
+          <SettingsTabView
+            currentUser={currentUser}
+            onNavigateTab={selectPortalTab}
+            onSignOut={() => {
+              logout();
+              onNavigate('/student/login');
+            }}
+          />
+        )}
+      </div>
 
       {/* =========================================================================
       {/* =========================================================================
@@ -370,6 +572,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
           </div>
         </div>
       )}
+      </div>
     </StudentPortalLayout>
   );
 }
