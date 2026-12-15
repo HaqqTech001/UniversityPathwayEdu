@@ -96,7 +96,7 @@ export default function GalleryPage(){
  return <main className="min-h-screen overflow-x-clip bg-[#f7f8fc]"><style>{`
 .gallery-featured-media .gallery-featured-image{transform:scale(1);transform-origin:center;animation:gallery-ken-burns 5.2s ease-out forwards}
 @keyframes gallery-ken-burns{from{transform:scale(1)}to{transform:scale(1.3)}}
-.gallery-light-sweep{pointer-events:none;opacity:0;background:linear-gradient(108deg,transparent 0%,rgba(255,255,255,0) 35%,rgba(255,255,255,.42) 49%,rgba(255,255,255,.08) 54%,transparent 68%);transform:translateX(-120%);mix-blend-mode:screen}
+.gallery-light-sweep{z-index:2;pointer-events:none;opacity:0;background:linear-gradient(108deg,transparent 0%,rgba(255,255,255,0) 35%,rgba(255,255,255,.42) 49%,rgba(255,255,255,.08) 54%,transparent 68%);transform:translateX(-120%);mix-blend-mode:screen}
 .gallery-light-sweep-active{animation:gallery-flash-reveal 1.05s ease-in-out both}
 @keyframes gallery-flash-reveal{0%{opacity:0;transform:translateX(-120%)}18%{opacity:1}78%{opacity:.8}100%{opacity:0;transform:translateX(120%)}}
 @media(prefers-reduced-motion:reduce){.gallery-featured-media .gallery-featured-image,.gallery-light-sweep-active{animation:none!important}.gallery-featured-media .gallery-featured-image{transform:none}}
