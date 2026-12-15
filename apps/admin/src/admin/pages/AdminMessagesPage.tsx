@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EmojiPicker, { type EmojiClickData } from 'emoji-picker-react';
-import { MessageSquare, Search, Send, UserRound, ArrowLeft, Paperclip, AlertCircle, FileText, Image as ImageIcon, Smile, X, Video } from 'lucide-react';
+import { AlertCircle, ArrowLeft, FastForward, FileText, Image as ImageIcon, LoaderCircle, MessageSquare, Paperclip, Rewind, Search, Send, Smile, UserRound, X, Video } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
@@ -36,6 +36,59 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 function dateLabel(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function AdminSupportVideo({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const seekBy = (seconds: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const target = video.currentTime + seconds;
+    video.currentTime = Math.max(0, Number.isFinite(video.duration) ? Math.min(video.duration, target) : target);
+  };
+
+  return (
+    <div className="relative w-full overflow-hidden bg-[#10182b]">
+      <video
+        ref={videoRef}
+        src={src}
+        controls
+        playsInline
+        preload="auto"
+        onLoadStart={() => { setLoading(true); setError(false); }}
+        onWaiting={() => setLoading(true)}
+        onStalled={() => setLoading(true)}
+        onLoadedData={() => setLoading(false)}
+        onCanPlay={() => setLoading(false)}
+        onPlaying={() => setLoading(false)}
+        onError={() => { setLoading(false); setError(true); }}
+        className="block aspect-video w-full object-contain"
+      />
+      {loading && !error && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            <LoaderCircle size={13} className="animate-spin" /> Loading video…
+          </span>
+        </div>
+      )}
+      {error && (
+        <div role="alert" className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-black/45 text-xs font-semibold text-white">
+          <AlertCircle size={16} /> Video could not be loaded
+        </div>
+      )}
+      <div className="absolute bottom-12 left-2 z-10 flex items-center gap-1.5">
+        <button type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <Rewind size={13} /> 10s
+        </button>
+        <button type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <FastForward size={13} /> 10s
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function AdminMessagesPage() {
@@ -213,7 +266,7 @@ export default function AdminMessagesPage() {
                         <img src={attachmentPreviews[file.id]} alt={file.file_name} loading="lazy" decoding="async" className="block aspect-video w-full object-contain"/>
                       </a>
                     ) : file.mime_type.startsWith('video/') && attachmentPreviews[file.id] ? (
-                      <video src={attachmentPreviews[file.id]} controls playsInline preload="auto" className="block aspect-video w-full bg-[#10182b] object-contain"/>
+                      <AdminSupportVideo src={attachmentPreviews[file.id]} />
                     ) : (
                       <button type="button" onClick={() => void openAttachment(file.id)} className="flex min-h-16 w-full items-center gap-3 p-3 text-left">
                         {file.mime_type.startsWith('image/') ? <ImageIcon size={20}/> : file.mime_type.startsWith('video/') ? <Video size={20}/> : <FileText size={20}/>}

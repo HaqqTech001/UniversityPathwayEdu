@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 const EmojiPicker = lazy(() => import('emoji-picker-react'));
 import {
-  AlertCircle, FileText, Image as ImageIcon, LockKeyhole, MessageCircle,
-  Paperclip, Send, ShieldCheck, Smile, Video, X,
+  AlertCircle, FastForward, FileText, Image as ImageIcon, LoaderCircle, LockKeyhole,
+  MessageCircle, Paperclip, Rewind, Send, ShieldCheck, Smile, Video, X,
 } from 'lucide-react';
 import { getStudentToken } from '../context/AuthContext';
 
@@ -52,37 +52,14 @@ function formatFileSize(bytes: number) {
 function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
-  const [previewReady, setPreviewReady] = useState(false);
-  const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-
-  const timeLabel = (seconds: number) => {
-    if (!Number.isFinite(seconds)) return '0:00';
-    const total = Math.floor(seconds);
-    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
-  };
-  const togglePlayback = () => {
+  const [loading, setLoading] = useState(true);
+  const [mediaError, setMediaError] = useState(false);
+  const seekBy = (seconds: number) => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) {
-      setStarted(true);
-      void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
-    } else video.pause();
-  };
-  const toggleMute = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = !video.muted;
-    setMuted(video.muted);
-  };
-  const toggleFullscreen = () => {
-    const frame = frameRef.current;
-    if (!frame) return;
-    if (document.fullscreenElement) void document.exitFullscreen?.();
-    else void frame.requestFullscreen?.();
+    const target = video.currentTime + seconds;
+    video.currentTime = Math.max(0, Number.isFinite(video.duration) ? Math.min(video.duration, target) : target);
   };
 
   return (
@@ -90,54 +67,46 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
       <video
         ref={videoRef}
         src={src}
+        controls
         playsInline
-        muted={muted}
         preload="auto"
+        onLoadStart={() => { setLoading(true); setMediaError(false); }}
+        onWaiting={() => setLoading(true)}
+        onStalled={() => setLoading(true)}
         // Do not seek during initial load: signed MP4 streams can stall while
         // the browser negotiates a byte-range request. Let the first frame decode naturally.
-        onLoadedData={() => setPreviewReady(true)}
-        onCanPlay={() => setPreviewReady(true)}
-        onError={() => setPreviewReady(false)}
-        onSeeked={() => setPreviewReady(true)}
-        onDurationChange={event => setDuration(event.currentTarget.duration || 0)}
-        onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
-        onPlay={() => { setStarted(true); setPlaying(true); }}
+        onLoadedData={() => setLoading(false)}
+        onCanPlay={() => setLoading(false)}
+        onError={() => { setLoading(false); setMediaError(true); }}
+        onSeeking={() => setLoading(true)}
+        onSeeked={() => setLoading(false)}
+        onPlaying={() => setLoading(false)}
+        onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         aria-label={label}
         className="absolute inset-0 h-full w-full bg-[#10182b] object-cover"
       />
-      {!previewReady && !started && <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_#35415d_0%,_#18243d_58%,_#10182b_100%)]" />}
-      {!started && (
-        <button type="button" onClick={togglePlayback} aria-label="Play video" className="absolute inset-0 z-10 flex items-center justify-center bg-gradient-to-t from-black/35 via-transparent to-black/10 transition hover:from-black/50">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/70 bg-white/95 text-[#111A43] shadow-[0_8px_30px_rgba(0,0,0,.3)] transition group-hover:scale-105">
-            <span className="ml-1 block h-0 w-0 border-y-[9px] border-y-transparent border-l-[13px] border-l-[#111A43]" />
+      {loading && !mediaError && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            <LoaderCircle size={13} className="animate-spin" /> {playing ? 'Buffering video…' : 'Loading video…'}
           </span>
+        </div>
+      )}
+      {mediaError && (
+        <div role="alert" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 bg-black/45 text-xs font-semibold text-white">
+          <AlertCircle size={16} /> Video could not be loaded
+        </div>
+      )}
+      <div className="absolute bottom-12 left-2 z-10 flex items-center gap-1.5">
+        <button type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <Rewind size={13} /> 10s
         </button>
-      )}
-      {started && (
-        <>
-          {!playing && (
-            <button type="button" onClick={togglePlayback} aria-label="Resume video" className="absolute inset-0 z-10 flex items-center justify-center bg-black/15">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#111A43] shadow-lg">
-                <span className="ml-1 h-0 w-0 border-y-[8px] border-y-transparent border-l-[12px] border-l-[#111A43]" />
-              </span>
-            </button>
-          )}
-          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/55 to-transparent px-3 pb-2.5 pt-8" onClick={event => event.stopPropagation()}>
-            <input type="range" min={0} max={Math.max(duration, 0.1)} step="0.1" value={Math.min(currentTime, duration || 0)} aria-label="Seek video" onChange={event => { if (videoRef.current) videoRef.current.currentTime = Number(event.target.value); }} className="mb-1.5 h-1 w-full cursor-pointer accent-white" />
-            <div className="flex items-center gap-3">
-              <button type="button" onClick={togglePlayback} aria-label={playing ? 'Pause video' : 'Play video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">
-                {playing ? <span className="flex gap-1"><i className="h-3.5 w-1 rounded-sm bg-white" /><i className="h-3.5 w-1 rounded-sm bg-white" /></span> : <span className="ml-0.5 h-0 w-0 border-y-[6px] border-y-transparent border-l-[9px] border-l-white" />}
-              </button>
-              <span className="min-w-[76px] text-[10px] font-medium tabular-nums text-white/90">{timeLabel(currentTime)} / {timeLabel(duration)}</span>
-              <span className="flex-1" />
-              <button type="button" onClick={toggleMute} aria-label={muted ? 'Unmute video' : 'Mute video'} className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">{muted ? '♪̸' : '♪'}</button>
-              <button type="button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" className="flex h-7 w-7 items-center justify-center rounded-full text-white hover:bg-white/15">⛶</button>
-            </div>
-          </div>
-        </>
-      )}
+        <button type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
+          <FastForward size={13} /> 10s
+        </button>
+      </div>
     </div>
   );
 }
@@ -347,7 +316,7 @@ export default function StudentSupportChat() {
   }, [groupedFiles, groupPreviews, fetchPreview]);
 
   const openAttachment = async (id: string, grouped = false) => {
-    let url = grouped ? groupPreviews[id] : previews[id];
+    let url: string | undefined = grouped ? groupPreviews[id] : previews[id];
     if (!url) {
       setError('Preparing attachment… select it again in a moment.');
       url = await fetchPreview(id, grouped) || undefined;
@@ -561,7 +530,7 @@ export default function StudentSupportChat() {
                     )}
                     <div className={'flex min-w-0 max-w-[94%] flex-col ' + (hasMedia ? 'w-full sm:max-w-[min(78%,760px)]' : 'sm:max-w-[84%]') + ' ' + (isStudent ? 'items-end' : 'items-start')}>
                       <span className="mb-1.5 px-1 text-[10px] font-semibold text-[#7c879a]">{isStudent ? 'You' : 'Student Support'}</span>
-                      <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
+                      <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'w-full p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
                         ? 'rounded-br-[6px] bg-[#111A43] text-white'
                         : 'rounded-bl-[6px] border border-[#e7ebf2] bg-white text-[#26334c]')}>
                         {message.body && (
@@ -705,9 +674,11 @@ export default function StudentSupportChat() {
               <button
                 type="submit"
                 disabled={sending || (!draft.trim() && !files.length)}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#c62839] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none sm:px-4 sm:text-sm"
+                aria-label={uploadProgress === 'uploading' ? 'Uploading attachments' : uploadProgress === 'sending' || sending ? 'Sending message' : 'Send message'}
+                title={uploadProgress === 'uploading' ? 'Uploading attachments' : uploadProgress === 'sending' || sending ? 'Sending message' : 'Send message'}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#c62839] text-white shadow-sm transition hover:bg-[#a91f30] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#c8cdd6] disabled:shadow-none"
               >
-                <span>{uploadProgress === 'uploading' ? 'Uploading ' + uploadedCount + '/' + files.length : uploadProgress === 'sending' ? 'Sending…' : sending ? 'Sending…' : 'Send'}</span>
+                <span className="sr-only">{uploadProgress === 'uploading' ? 'Uploading ' + uploadedCount + '/' + files.length : uploadProgress === 'sending' ? 'Sending…' : sending ? 'Sending…' : 'Send'}</span>
                 <Send size={14} />
               </button>
             </div>
