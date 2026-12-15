@@ -297,8 +297,8 @@ export default function AdminMessagesPage() {
             {!threadLoading && messages.length === 0 && <div className="py-12 text-center text-xs text-slate-500">No messages in this conversation yet.</div>}
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
               <div className={`min-w-0 max-w-[88%] overflow-hidden break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2.5 shadow-sm sm:max-w-[75%] ${message.author_role === 'staff' ? 'rounded-tr-sm bg-[#111A43] text-white' : 'rounded-tl-sm border border-slate-200 bg-white text-slate-700'}`}>
-                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
-                {message.attachments?.map(file => (
+                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.deleted_at ? <span className="italic opacity-70">This message was deleted</span> : message.body || (message.attachments?.length ? 'Attachment' : '')}</p>
+                {!message.deleted_at && message.attachments?.map(file => (
                   <div key={file.id} className="mt-3 w-full min-w-0 overflow-hidden rounded-xl border border-current/15">
                     {file.mime_type.startsWith('image/') && attachmentPreviews[file.id] ? (
                       <a href={attachmentPreviews[file.id]} target="_blank" rel="noopener noreferrer" className="block w-full bg-black/5" aria-label="Open shared image">
