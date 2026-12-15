@@ -289,7 +289,7 @@ router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,
  const results=[emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed];
  const unavailable=results.some(item=>item.error);
  res.json({
-  configured:{email:Boolean(process.env.MAIL_FROM&&process.env.MAIL_PROVIDER),browserPush:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY)},
+  configured:{email:Boolean(process.env.MAIL_FROM&&(process.env.MAIL_PROVIDER||'gmail')),browserPush:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY)},
   storageAvailable:!unavailable,
   email:unavailable?null:{pending:emailPending.count||0,sent:emailSent.count||0,failed:emailFailed.count||0},
   browserPush:unavailable?null:{pending:pushPending.count||0,sent:pushSent.count||0,failed:pushFailed.count||0}
