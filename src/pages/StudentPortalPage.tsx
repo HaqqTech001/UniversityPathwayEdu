@@ -160,6 +160,22 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
   const isAdmitted=currentUser?.application?.status==='approved';
+  const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
+  const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
+  React.useEffect(()=>{
+    if(!protectedStudentTab)return;
+    if(!isAuthenticated||!currentUser?.id){setStudentAccess('restricted');return;}
+    const token=getStudentToken();
+    if(!token){setStudentAccess('error');notifyPortal('error','Please sign in again to verify your module access.');return;}
+    const controller=new AbortController();
+    setStudentAccess('checking');
+    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+    fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+      .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw Error('Access check failed');return data;})
+      .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
+      .catch(()=>{if(!controller.signal.aborted){setStudentAccess('error');notifyPortal('error','We could not verify your application access. Please try again shortly.');}});
+    return()=>controller.abort();
+  },[protectedStudentTab,isAuthenticated,currentUser?.id]);
   React.useEffect(()=>{
     if(!isAuthenticated||!applicationId){setApplicationHistory([]);setHistoryError('');return;}
     const token=getStudentToken();
@@ -320,8 +336,24 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
+      lockedTabs={studentAccess==='approved'?[]:['documents','cbt','resources']}
     >
-      <div className="mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5 site-page-enter">
+      <div className="relative mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5 site-page-enter">
+        {protectedStudentTab&&studentAccess!=='approved'&&(
+          <section className="absolute inset-0 z-30 flex min-h-[65vh] items-center justify-center overflow-hidden rounded-3xl bg-[#111A43]/20 p-4 backdrop-blur-md sm:p-8" aria-labelledby="student-access-title">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 space-y-4 p-5 blur-md opacity-60">
+              <div className="h-12 rounded-xl bg-white"/><div className="grid gap-4 md:grid-cols-3"><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/></div><div className="h-64 rounded-2xl bg-white"/>
+            </div>
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900/20 p-4 backdrop-blur-[2px]">
+              <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 text-center shadow-2xl sm:p-8">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div>
+                <h2 id="student-access-title" className="mt-4 text-xl font-black text-[#111A43]">{studentAccess==='checking'?'Checking module access':!currentUser.profileCompleted?'Complete your profile':studentAccess==='error'?'Application not verified':'Submit application to access this module'}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{studentAccess==='checking'?'Please wait while we securely check your access.':!currentUser.profileCompleted?'Complete your profile before starting your programme application.':studentAccess==='error'?'Your application status could not be confirmed. Complete and submit your application for review to access this module.':'Submit your completed programme application. Access will be available once the Admissions team verifies and approves it.'}</p>
+                {studentAccess==='checking'?<div className="mx-auto mt-5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#C62839]"/></div>:<div className="mt-5 flex justify-center"><button type="button" onClick={()=>selectPortalTab(currentUser.profileCompleted?'applications':'profile')} className="rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">{currentUser.profileCompleted?'Complete / Submit Application':'Complete Profile'}</button></div>}
+              </div>
+            </div>
+          </section>
+        )}
         {/* Success Alert */}
         {editSuccessMsg && (
           <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
@@ -456,7 +488,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 4: DOCUMENTS & SLIPS (Filter Tabs, Upload Zone, Guidelines)
             ========================================================================= */}
-        {dashboardTab === 'documents' && (
+        {dashboardTab === 'documents' && studentAccess === 'approved' && (
           <DocumentsTabView
             currentUser={currentUser}
             onNavigateTab={selectPortalTab}
@@ -466,7 +498,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 5: CBT PRACTICE SIMULATOR (Subjects Grid, Active Practice Timer, Palette)
             ========================================================================= */}
-        {dashboardTab === 'cbt' && (
+        {dashboardTab === 'cbt' && studentAccess === 'approved' && (
           <CbtTabView
             currentUser={currentUser}
             onNavigateTab={selectPortalTab}
@@ -476,7 +508,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 6: LEARNING RESOURCES (Search, Featured Masterclasses, Subject Grid)
             ========================================================================= */}
-        {dashboardTab === 'resources' && (
+        {dashboardTab === 'resources' && studentAccess === 'approved' && (
           <LearningResourcesTabView
             currentUser={currentUser}
             onNavigateTab={selectPortalTab}
