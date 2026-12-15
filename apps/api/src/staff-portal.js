@@ -778,7 +778,7 @@ router.get('/support/conversations/:studentId',supportAccess,wrap(async(req,res)
  const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,edited_at,deleted_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.params.studentId).order('created_at',{ascending:true}).limit(200);
  if(error)throw error;
  const ids=(data||[]).filter(m=>!m.deleted_at).map(m=>m.id);
- if(!ids.length)return res.json({messages:[]});
+ if(!ids.length)return res.json({messages:data||[]});
  const {data:files,error:fileError}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',ids).order('position');
  if(fileError)throw fileError;
  res.json({messages:data.map(m=>({...m,attachments:(files||[]).filter(f=>f.message_id===m.id)}))});
