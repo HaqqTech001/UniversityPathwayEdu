@@ -382,7 +382,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     <h1 className="mt-1 break-words text-xl font-black tracking-tight text-[#111A43] sm:text-[28px]">{currentUser.fullName}</h1>
                     <p className="mt-2 text-xs font-medium text-[#435779] sm:text-sm">{currentUser.biodata.targetExam || 'Programme not selected'}</p>
                     <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${isAdmitted?'bg-emerald-100 text-emerald-800':currentUser.application?'bg-amber-100 text-amber-800':'bg-white/90 text-[#244274]'}`}>
-                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Application not started'}
+                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{applicationProgress.length>0?(applicationProgress.some(item=>item.status==='not_completed')?'Not completed':'Completed'):serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Application not started'}
                     </span>
                   </div>
                 </div>
@@ -399,8 +399,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><span className="rounded-xl bg-[#fff1df] p-2.5 text-[#bf791d]"><FileText size={22}/></span><span className="text-xs font-semibold text-slate-500">Application status</span></div>
-                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
-                {(serverApplications.length>1||applicationProgress.some(item=>item.status==='not_completed'))&&<p className="mt-2 text-xs text-slate-500">{serverApplications.length} completed · {applicationProgress.filter(item=>item.status==='not_completed'&&!serverApplications.some(app=>app.reference_number===item.reference)).length} not completed</p>}
+                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.length>0?(applicationProgress.some(item=>item.status==='not_completed')?'Not completed':'Completed'):serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
+                {(serverApplications.length>0||applicationProgress.length>0)&&<p className="mt-2 text-xs text-slate-500">{serverApplications.length+applicationProgress.filter(item=>item.status==='completed'&&!serverApplications.some(app=>app.reference_number===item.reference)).length} completed · {applicationProgress.filter(item=>item.status==='not_completed').length} not completed</p>}
                 <p className="mt-2 text-xs text-slate-500">Reference: {serverApplications[0]?.reference_number||currentUser.application?.referenceNumber||'Not issued'}</p>
                 <button type="button" onClick={()=>selectPortalTab('applications')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View application <ArrowRight size={15}/></button>
               </article>
