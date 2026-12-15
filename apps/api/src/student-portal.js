@@ -587,9 +587,15 @@ router.post('/applications',wrap(async(req,res)=>{
  if(evidence.error)throw evidence.error;
  if(!evidence.data||evidence.data.application_id)return res.status(409).json({error:'A valid, unused payment receipt is required.'});
  if(formData.coachingMode!==undefined&&!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose a valid coaching mode.'});
- const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at').eq('account_id',req.actor.sub).maybeSingle();
+ const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at,details').eq('account_id',req.actor.sub).maybeSingle();
  if(profileError)throw profileError;
  if(!profile?.completed_at)return res.status(409).json({error:'Complete your student biodata before submitting an application.'});
+ const normalizeName=value=>String(value||'').normalize('NFKC').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+ const biodata=profile.details||{};
+ const registeredApplicantName=[biodata.firstName,biodata.otherNames,biodata.surname].filter(Boolean).join(' ').trim();
+ if(!registeredApplicantName||normalizeName(formData.applicantSignature)!==normalizeName(registeredApplicantName))return res.status(400).json({error:'Your applicant signature must match your registered biodata name exactly.'});
+ if(normalizeName(formData.guardianSignature)!==normalizeName(formData.guardianName))return res.status(400).json({error:'The guardian signature must match the parent / guardian name entered in the application.'});
+ if(!formData.guardianConsent||!Array.isArray(formData.declarationChecks)||formData.declarationChecks.length!==5||!formData.declarationChecks.every(value=>value===true)||!formData.guardianSignatureDate||!formData.applicantSignatureDate)return res.status(400).json({error:'Complete all consent, declaration and signature fields before submitting.'});
  const photo=await db.from('upec_student_photos').select('student_account_id').eq('student_account_id',req.actor.sub).maybeSingle();
  if(photo.error)throw photo.error;
  if(!photo.data)return res.status(409).json({error:'Upload your recent clear profile photograph before submitting an application.'});
