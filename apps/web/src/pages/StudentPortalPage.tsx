@@ -109,6 +109,22 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   }, [refreshStudent]);
 
   const [applicationProgress, setApplicationProgress] = useState<Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>>([]);
+  const [serverApplications, setServerApplications] = useState<Array<{id:string;reference_number:string;status:string}>>([]);
+  React.useEffect(() => {
+    if (!isAuthenticated || !currentUser?.id) { setServerApplications([]); return; }
+    const controller = new AbortController();
+    const token = getStudentToken();
+    if (!token) return;
+    const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\\/$/, '');
+    const loadApplications = () => fetch(base + '/api/student/applications/list', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
+      .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(''); return data; })
+      .then(data => { if (!controller.signal.aborted) setServerApplications(Array.isArray(data.applications) ? data.applications : []); })
+      .catch(() => {});
+    void loadApplications();
+    window.addEventListener('upec:application-submitted', loadApplications);
+    window.addEventListener('upec-app-pull-refresh', loadApplications);
+    return () => { controller.abort(); window.removeEventListener('upec:application-submitted', loadApplications); window.removeEventListener('upec-app-pull-refresh', loadApplications); };
+  }, [isAuthenticated, currentUser?.id]);
   React.useEffect(() => {
     const syncProgress = () => {
       try {
@@ -347,9 +363,9 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><span className="rounded-xl bg-[#fff1df] p-2.5 text-[#bf791d]"><FileText size={22}/></span><span className="text-xs font-semibold text-slate-500">Application status</span></div>
-                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.length===0?(currentUser.application?.status?.replace(/_/g,' ')||'Not started'):applicationProgress.filter(item=>item.status==='not_completed').length>0?'Not completed':'Completed'}</h2>
-                {applicationProgress.length>1&&<p className="mt-2 text-xs text-slate-500">{applicationProgress.filter(item=>item.status==='completed').length} completed · {applicationProgress.filter(item=>item.status==='not_completed').length} not completed</p>}
-                <p className="mt-2 text-xs text-slate-500">Reference: {currentUser.application?.referenceNumber||'Not issued'}</p>
+                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{applicationProgress.some(item=>item.status==='not_completed')?'Not completed':serverApplications.length>0?'Completed':currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
+                {(serverApplications.length>1||applicationProgress.some(item=>item.status==='not_completed'))&&<p className="mt-2 text-xs text-slate-500">{serverApplications.length} completed · {applicationProgress.filter(item=>item.status==='not_completed'&&!serverApplications.some(app=>app.reference_number===item.reference)).length} not completed</p>}
+                <p className="mt-2 text-xs text-slate-500">Reference: {serverApplications[0]?.reference_number||currentUser.application?.referenceNumber||'Not issued'}</p>
                 <button type="button" onClick={()=>selectPortalTab('applications')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View application <ArrowRight size={15}/></button>
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:col-span-2 xl:col-span-1">
@@ -371,7 +387,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     {[
                       {label:'Account',done:true},
                       {label:'Profile',done:currentUser.profileCompleted},
-                      {label:'Application',done:applicationProgress.some(item=>item.status==='completed')||!!currentUser.application},
+                      {label:'Application',done:serverApplications.length>0||!!currentUser.application},
                       {label:'Review & Status',done:isAdmitted}
                     ].map((step,index)=><div key={step.label} className="flex min-w-0 flex-col items-center text-center">
                       <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${step.done?'bg-[#14a376] text-white':'bg-[#eef1f7] text-[#69738a]'}`}>{step.done?<Check size={18}/>:index+1}</span>
