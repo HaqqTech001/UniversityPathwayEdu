@@ -583,7 +583,7 @@ export default function StudentSupportChat() {
                       <div className={'min-w-0 overflow-hidden rounded-[18px] shadow-[0_2px_8px_rgba(22,34,66,0.045)] ' + (hasMedia ? 'w-full p-0 ' : 'px-3.5 py-3 sm:px-4 ') + (isStudent
                         ? 'rounded-br-[6px] bg-[#111A43] text-white'
                         : 'rounded-bl-[6px] border border-[#e7ebf2] bg-white text-[#26334c]')}>
-                        {message.body && (
+                        {message.deleted_at ? <p className="px-3.5 py-3 text-xs italic text-slate-400">This message was deleted</p> : message.body && (
                           <p className={'whitespace-pre-wrap break-words text-[13px] leading-[1.7] [overflow-wrap:anywhere] sm:text-sm ' + (hasMedia ? 'px-3.5 py-3 sm:px-4' : '')}>
                             {message.body.split(/(https?:\/\/\S+)/g).map((part, partIndex) =>
                               part.startsWith('https://') || part.startsWith('http://')
@@ -592,7 +592,7 @@ export default function StudentSupportChat() {
                             )}
                           </p>
                         )}
-                        {message.attachments && message.attachments.length > 0 && (
+                        {!message.deleted_at && message.attachments && message.attachments.length > 0 && (
                           <div className={(message.body ? 'mt-3 ' : '') + 'flex w-full min-w-0 flex-col items-stretch gap-3'}>
                             {message.attachments.map(file => (
                               <div key={file.id} className="w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]">
@@ -615,7 +615,7 @@ export default function StudentSupportChat() {
                             ))}
                           </div>
                         )}
-                        {message.attachment_path && (
+                        {!message.deleted_at && message.attachment_path && (
                           <div className={(message.body || message.attachments?.length ? 'mt-3 ' : '') + 'w-full max-w-full min-w-0 overflow-hidden bg-black/[0.025]'}>
                             {message.attachment_mime?.startsWith('image/') && previews[message.id] ? (
                               <a href={previews[message.id]} target="_blank" rel="noopener noreferrer" className="block w-full cursor-zoom-in" aria-label="Open shared image in new tab">
