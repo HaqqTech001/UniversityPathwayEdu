@@ -55,6 +55,14 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mediaError, setMediaError] = useState(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultMuted = false;
+    video.muted = false;
+    video.volume = 1;
+  }, [src]);
+
   const seekBy = (seconds: number) => {
     const video = videoRef.current;
     if (!video) return;
@@ -99,7 +107,7 @@ function ChatVideoPreview({ src, label = 'Shared video' }: { src: string; label?
           <AlertCircle size={16} /> Video could not be loaded
         </div>
       )}
-      <div className="absolute bottom-12 left-2 z-10 flex items-center gap-1.5">
+      <div className="absolute left-3 top-3 z-30 flex items-center gap-1.5">
         <button type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds" className="inline-flex h-7 items-center gap-1 rounded-full bg-black/70 px-2 text-[10px] font-semibold text-white hover:bg-black/90">
           <Rewind size={13} /> 10s
         </button>
