@@ -633,8 +633,7 @@ export default function StudentSupportChat() {
                       </div>
                       <div className="mt-1 flex items-center justify-end gap-2 px-1">
                         {message.deleted_at ? <span className="text-[10px] italic text-[#98a1b1]">This message was deleted</span> : <>
-                          <time className="text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
-                          {message.edited_at && <span className="text-[10px] italic text-[#98a1b1]">Edited</span>}
+                          <time className="text-[10px] text-[#98a1b1]" dateTime={message.edited_at || message.created_at}>{message.edited_at ? 'Edited ' + formatMessageTime(message.edited_at) : formatMessageTime(message.created_at)}</time>
                           {isStudent && <div className="relative">
                             <button type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={activeMessageMenu===message.id} onClick={()=>setActiveMessageMenu(current=>current===message.id?'':message.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#7b8496] transition hover:bg-slate-100 hover:text-[#111A43]"><MoreVertical size={16}/></button>
                             {activeMessageMenu===message.id && <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
