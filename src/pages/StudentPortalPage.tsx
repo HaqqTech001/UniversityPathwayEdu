@@ -419,12 +419,12 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     {[
                       {label:'Account',done:true},
                       {label:'Profile',done:currentUser.profileCompleted},
-                      {label:'Application',done:!!currentUser.application},
+                      {label:'Application',done:!!currentUser.application&&currentUser.application.status!=='draft'},
                       {label:'Review & Status',done:isAdmitted}
                     ].map((step,index)=><div key={step.label} className="flex min-w-0 flex-col items-center text-center">
                       <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${step.done?'bg-[#14a376] text-white':'bg-[#eef1f7] text-[#69738a]'}`}>{step.done?<Check size={18}/>:index+1}</span>
                       <span className="mt-3 text-xs font-bold text-[#111A43]">{step.label}</span>
-                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.done?'Completed':'Pending'}</span>
+                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.label==='Application'&&step.done?'Submitted':step.label==='Review & Status'&&currentUser.application?.status==='under_review'?'Under Review':step.done?'Completed':'Pending'}</span>
                     </div>)}
                   </div>
                 </section>
