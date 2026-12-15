@@ -295,6 +295,24 @@ router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,
   browserPush:unavailable?null:{pending:pushPending.count||0,sent:pushSent.count||0,failed:pushFailed.count||0}
  });
 }));
+router.get('/notifications',wrap(async(req,res)=>{
+ const limit=Math.min(100,Math.max(1,Number.parseInt(String(req.query.limit||'50'),10)||50));
+ const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
+ const [rows,total,unread]=await Promise.all([
+  db.from('upec_staff_notifications').select('id,notification_key,category,title,body,action_url,read_at,created_at').eq('staff_account_id',req.actor.sub).order('created_at',{ascending:false}).range(offset,offset+limit-1),
+  db.from('upec_staff_notifications').select('id',{count:'exact',head:true}).eq('staff_account_id',req.actor.sub),
+  db.from('upec_staff_notifications').select('id',{count:'exact',head:true}).eq('staff_account_id',req.actor.sub).is('read_at',null)
+ ]);
+ if(rows.error)throw rows.error;if(total.error)throw total.error;if(unread.error)throw unread.error;
+ res.json({notifications:rows.data||[],total:total.count||0,unreadCount:unread.count||0,limit,offset,hasMore:offset+limit<(total.count||0)});
+}));
+router.post('/notifications/read',wrap(async(req,res)=>{
+ const id=req.body?.id;
+ if(!uuid(id))return res.status(400).json({error:'Invalid notification.'});
+ const {data,error}=await db.from('upec_staff_notifications').update({read_at:new Date().toISOString()}).eq('id',id).eq('staff_account_id',req.actor.sub).select('id').maybeSingle();
+ if(error)throw error;if(!data)return res.status(404).json({error:'Notification not found.'});
+ res.json({read:true});
+}));
 router.get('/activity',permit('applications.read'),wrap(async(req,res)=>{
  const limit=Math.min(100,Math.max(1,Number.parseInt(String(req.query.limit||'50'),10)||50));
  const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
