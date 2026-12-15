@@ -630,17 +630,19 @@ router.post('/applications',wrap(async(req,res)=>{
  if(!programmeRecord.data)return res.status(409).json({error:'Programme is not currently available.'});
  let normalizedSelectedSubjects=formData.selectedSubjects;
  if(programme.toUpperCase()==='JAMB'){
-  const {data:catalogue,error:catalogueError}=await db.from('upec_exam_subject_catalogue')
-   .select('subject_id,selection_type,subject:upec_subject_library(canonical_name)')
-   .eq('exam_type','jamb_utme').eq('exam_year',2027).eq('active',true).eq('source_verified',true);
-  if(catalogueError)throw catalogueError;
-  const rows=(catalogue||[]).filter(row=>row.subject?.canonical_name);
-  const available=new Map(rows.map(row=>[row.subject_id,row.subject.canonical_name]));
-  const english=rows.find(row=>row.selection_type==='compulsory'&&String(row.subject.canonical_name).toLowerCase()==='english language');
-  if(!english)return res.status(409).json({error:'The compulsory English Language option is missing from the verified JAMB catalogue.'});
-  if(formData.selectedSubjects.length!==4||!formData.selectedSubjects.includes(english.subject_id))return res.status(400).json({error:'Select exactly four JAMB subjects: compulsory English Language and three other subjects.'});
-  if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose four distinct subjects from the verified JAMB catalogue.'});
-  normalizedSelectedSubjects=formData.selectedSubjects.map(code=>available.get(code));
+  if(formData.selectedSubjects.length>0){
+   const {data:catalogue,error:catalogueError}=await db.from('upec_exam_subject_catalogue')
+    .select('subject_id,selection_type,subject:upec_subject_library(canonical_name)')
+    .eq('exam_type','jamb_utme').eq('exam_year',2027).eq('active',true).eq('source_verified',true);
+   if(catalogueError)throw catalogueError;
+   const rows=(catalogue||[]).filter(row=>row.subject?.canonical_name);
+   const available=new Map(rows.map(row=>[row.subject_id,row.subject.canonical_name]));
+   const english=rows.find(row=>row.selection_type==='compulsory'&&String(row.subject.canonical_name).toLowerCase()==='english language');
+   if(!english)return res.status(409).json({error:'The compulsory English Language option is missing from the verified JAMB catalogue.'});
+   if(formData.selectedSubjects.length!==4||!formData.selectedSubjects.includes(english.subject_id))return res.status(400).json({error:'If you choose JAMB subjects now, select exactly four: compulsory English Language and three other subjects.'});
+   if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose four distinct subjects from the verified JAMB catalogue.'});
+   normalizedSelectedSubjects=formData.selectedSubjects.map(code=>available.get(code));
+  }
  }else{
   const subjectRecords=await db.from('upec_academic_subjects').select('code').eq('programme_id',programmeRecord.data.id).eq('active',true);
   if(subjectRecords.error)throw subjectRecords.error;
