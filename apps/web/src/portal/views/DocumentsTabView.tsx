@@ -67,14 +67,14 @@ export default function DocumentsTabView({
   const request=async(url:string,options:RequestInit={})=>{
     const response=await fetch(url,{...options,headers:{...authenticatedHeaders(),...(options.headers||{})}});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw Error(data.error||'The server could not complete your request.');
+    if(!response.ok)throw Error(String(response.status)+' '+(data.code||'')+' '+(data.error||'The server could not complete your request.'));
     return data;
   };
   const refreshDocuments=async():Promise<boolean>=>{
     if(!applicationId){setRecords([]);setLoading(false);return true;}
     setLoading(true);
     try{const data=await request(api+'/applications/'+encodeURIComponent(applicationId)+'/documents');setRecords(data.documents||[]);return true;}
-    catch{setRecords([]);notifyPortal('error','Unable to load your documents right now. Please try again later.');return false;}
+    catch(error){setRecords([]);if(error instanceof Error&&/403|ADMISSION_REQUIRED|approves your programme application/i.test(error.message)){window.dispatchEvent(new Event('upec:student-module-access-restricted'));return false;}notifyPortal('error','Unable to load your documents right now. Please try again later.');return false;}
     finally{setLoading(false);}
   };
   useEffect(()=>{void refreshDocuments();},[applicationId]);
