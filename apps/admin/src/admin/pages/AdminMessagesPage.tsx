@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EmojiPicker, { type EmojiClickData } from 'emoji-picker-react';
-import { AlertCircle, ArrowLeft, FastForward, FileText, Image as ImageIcon, LoaderCircle, MessageSquare, Paperclip, Pencil, Rewind, Search, Send, Smile, Trash2, UserRound, X, Video } from 'lucide-react';
+import { AlertCircle, ArrowLeft, FastForward, FileText, Image as ImageIcon, LoaderCircle, MessageSquare, MoreVertical, Paperclip, Pencil, Rewind, Search, Send, Smile, Trash2, UserRound, X, Video } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
@@ -14,6 +14,8 @@ type Message = {
   author_role: string;
   body: string;
   created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
   attachments?: { id: string; file_name: string; mime_type: string; size_bytes: number }[];
 };
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -107,6 +109,8 @@ export default function AdminMessagesPage() {
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
   const [editingMessageId,setEditingMessageId]=useState('');
+  const [activeMessageMenu,setActiveMessageMenu]=useState('');
+  const [editScrollTop,setEditScrollTop]=useState(0);
   const [editDraft,setEditDraft]=useState('');
   const [deleteTarget,setDeleteTarget]=useState<Message|null>(null);
   const [selectedFiles,setSelectedFiles]=useState<File[]>([]);
@@ -221,7 +225,7 @@ export default function AdminMessagesPage() {
     setSending(true);setError('');
     try{
       await api<{deleted:boolean}>('/support/conversations/'+encodeURIComponent(selectedId)+'/'+encodeURIComponent(deleteTarget.id),{method:'DELETE'});
-      setMessages(current=>current.filter(item=>item.id!==deleteTarget.id));
+      setMessages(current=>current.map(item=>item.id===deleteTarget.id?{...item,body:'',deleted_at:new Date().toISOString(),edited_at:null,attachments:[]}:item));
       setDeleteTarget(null);setEditingMessageId('');setEditDraft('');notify('Message deleted.');
       await loadConversations();
     }catch(e){const messageText=e instanceof Error?e.message:'Unable to delete message.';setError(messageText);notify(messageText,'error');}
@@ -314,14 +318,19 @@ export default function AdminMessagesPage() {
                   </div>
                 ))}
 
-                <div className="mt-1 flex items-center justify-end gap-3">
-                  <time className={`text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</time>
-                  {message.author_role==='staff'&&<><button type="button" onClick={()=>{setEditingMessageId(message.id);setEditDraft(message.body);}} className={`inline-flex items-center gap-1 text-[10px] font-semibold ${message.author_role==='staff'?'text-slate-300 hover:text-white':'text-slate-500'}`}><Pencil size={11}/> Edit</button><button type="button" onClick={()=>setDeleteTarget(message)} className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-300 hover:text-rose-100"><Trash2 size={11}/> Delete</button></>}
+                <div className="mt-1 flex items-center justify-end gap-2">
+                  {message.deleted_at ? <span className={`text-[10px] italic ${message.author_role==='staff'?'text-slate-300':'text-slate-400'}`}>This message was deleted</span> : <>
+                    <time className={`text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</time>
+                    {message.edited_at&&<span className={`text-[10px] italic ${message.author_role==='staff'?'text-slate-300':'text-slate-400'}`}>Edited</span>}
+                    {message.author_role==='staff'&&<div className="relative">
+                      <button type="button" aria-label="More message actions" aria-haspopup="menu" aria-expanded={activeMessageMenu===message.id} onClick={()=>setActiveMessageMenu(current=>current===message.id?'':message.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"><MoreVertical size={16}/></button>
+                      {activeMessageMenu===message.id&&<div role="menu" className="absolute right-0 top-full z-40 mt-1 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                        <button type="button" role="menuitem" onClick={()=>{setEditScrollTop(threadScroll.current?.scrollTop||0);setEditingMessageId(message.id);setEditDraft(message.body);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#C62839] hover:bg-rose-50"><Pencil size={14}/> Edit</button>
+                        <button type="button" role="menuitem" onClick={()=>{setDeleteTarget(message);setActiveMessageMenu('');}} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50"><Trash2 size={14}/> Delete</button>
+                      </div>}
+                    </div>}
+                  </>}
                 </div>
-                {editingMessageId===message.id&&<form onSubmit={event=>{event.preventDefault();void editMessage(message);}} className="mt-2 flex flex-col gap-2 rounded-xl border border-white/15 bg-white/10 p-2">
-                  <textarea autoFocus maxLength={3000} rows={3} value={editDraft} onChange={event=>setEditDraft(event.target.value)} className="w-full rounded-lg border border-white/20 bg-white p-2 text-xs text-slate-900 outline-none focus:border-[#C62839]"/>
-                  <div className="flex justify-end gap-2"><button type="button" onClick={()=>{setEditingMessageId('');setEditDraft('');}} className="rounded-lg px-3 py-1.5 text-[10px] font-semibold text-slate-200">Cancel</button><button type="submit" disabled={!editDraft.trim()||sending} className="rounded-lg bg-white px-3 py-1.5 text-[10px] font-semibold text-[#111A43] disabled:opacity-50">{sending?'Saving…':'Save edit'}</button></div>
-                </form>}
               </div>
             </div>)}
             <div ref={threadEnd}/>
@@ -342,6 +351,15 @@ export default function AdminMessagesPage() {
         </>}
       </section>
     </div>
+    {editingMessageId&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-md" onMouseDown={event=>{if(event.target===event.currentTarget&&!sending){setEditingMessageId('');setEditDraft('');}}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="admin-edit-message-title" className="w-full max-w-xl overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_30px_100px_rgba(15,23,42,0.35)]">
+        <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><h2 id="admin-edit-message-title" className="text-sm font-bold text-[#111A43]">Edit message</h2><p className="mt-1 text-xs text-slate-500">The selected message is in focus. Your conversation remains at its current position.</p></div><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} aria-label="Close editor" className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X size={17}/></button></header>
+        <form onSubmit={event=>{event.preventDefault();const target=messages.find(item=>item.id===editingMessageId);if(target)void editMessage(target);}} className="p-5">
+          <textarea autoFocus maxLength={3000} rows={6} value={editDraft} onChange={event=>setEditDraft(event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 bg-[#F7F8FC] p-4 text-sm leading-6 text-slate-800 outline-none transition focus:border-[#C62839] focus:ring-4 focus:ring-[#C62839]/10"/>
+          <div className="mt-4 flex items-center justify-between"><span className="text-[11px] text-slate-400">{editDraft.length}/3000</span><div className="flex gap-2"><button type="button" disabled={sending} onClick={()=>{setEditingMessageId('');setEditDraft('');}} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="submit" disabled={!editDraft.trim()||sending} className="rounded-xl bg-[#C62839] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#ad2030] disabled:opacity-50">{sending?'Saving…':'Save changes'}</button></div></div>
+        </form>
+      </section>
+    </div>}
     {deleteTarget&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
       <div role="dialog" aria-modal="true" aria-labelledby="delete-support-message-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
         <h2 id="delete-support-message-title" className="text-base font-bold text-[#111A43]">Delete this message?</h2>
