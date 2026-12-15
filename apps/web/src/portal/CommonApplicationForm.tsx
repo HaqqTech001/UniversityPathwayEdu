@@ -24,8 +24,6 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [availableSubjects,setAvailableSubjects]=useState<{code:string;name:string}[]>([]);
  const [combinations,setCombinations]=useState<{id:string;name:string;subject_codes:string[]}[]>([]);
  const [guardianName,setGuardianName]=useState(''),[guardianPhone,setGuardianPhone]=useState('');
- const guardianSignatureMatches=Boolean(guardianName.trim())&&normalizeSignatureName(guardianSignature)===normalizeSignatureName(guardianName);
- const applicantSignatureMatches=Boolean(applicantFullName.trim())&&normalizeSignatureName(applicantSignature)===normalizeSignatureName(applicantFullName);
  const [guardianRelationship,setGuardianRelationship]=useState('');
  const [guardianOccupation,setGuardianOccupation]=useState('');
  const [guardianWorkplace,setGuardianWorkplace]=useState('');
@@ -50,6 +48,8 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [guardianSignature,setGuardianSignature]=useState('');
  const [guardianSignatureDate,setGuardianSignatureDate]=useState('');
  const [applicantSignature,setApplicantSignature]=useState('');
+ const guardianSignatureMatches=Boolean(guardianName.trim())&&normalizeSignatureName(guardianSignature)===normalizeSignatureName(guardianName);
+ const applicantSignatureMatches=Boolean(applicantFullName.trim())&&normalizeSignatureName(applicantSignature)===normalizeSignatureName(applicantFullName);
  const [applicantSignatureDate,setApplicantSignatureDate]=useState('');
  const [declarationChecks,setDeclarationChecks]=useState([false,false,false,false,false]);
  useEffect(()=>{setSession('');setDuration('');setUtmeDepartment('');setSsceDepartment('');setSelectedSubjects(['']);},[applicationCategory]);
