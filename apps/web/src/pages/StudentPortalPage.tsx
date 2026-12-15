@@ -207,6 +207,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
   const [accessRetry,setAccessRetry]=useState(0);
   const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
+  React.useEffect(()=>{const restricted=()=>setStudentAccess('restricted');window.addEventListener('upec:student-module-access-restricted',restricted);return()=>window.removeEventListener('upec:student-module-access-restricted',restricted);},[]);
   React.useEffect(()=>{
     if (!protectedStudentTab) return;
     if (!isAuthenticated || !currentUser?.id) { setStudentAccess('restricted'); return; }
