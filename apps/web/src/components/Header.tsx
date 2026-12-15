@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MapPin,
   Phone,
@@ -72,24 +73,41 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
     { label: 'Contact', path: '/contact' },
   ];
 
-  // Lock body scroll and handle keyboard events when left drawer is open
+  // Freeze the document at its current scroll position while the fixed drawer is open.
+  // This prevents the drawer from inheriting the page scroll position on mobile browsers.
   useEffect(() => {
-    if (isMobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          setIsMobileMenuOpen(false);
-          triggerButtonRef.current?.focus();
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        document.body.style.overflow = '';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
-      document.body.style.overflow = '';
-    }
+    if (!isMobileMenuOpen) return;
+
+    const scrollY = window.scrollY;
+    const body = document.body;
+    const previousStyles = {
+      position: body.style.position,
+      top: body.style.top,
+      width: body.style.width,
+      overflow: body.style.overflow,
+    };
+
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        triggerButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      body.style.position = previousStyles.position;
+      body.style.top = previousStyles.top;
+      body.style.width = previousStyles.width;
+      body.style.overflow = previousStyles.overflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      window.scrollTo(0, scrollY);
+    };
   }, [isMobileMenuOpen]);
 
   const handleLinkClick = (path: string) => {
@@ -327,8 +345,8 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
       {/* =========================================================================
           LEFT-SIDE NAVIGATION DRAWER & BACKDROP OVERLAY
           ========================================================================= */}
-      {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-50  flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+      {isMobileMenuOpen && createPortal(
+        <div className="fixed inset-0 z-[100] flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
           {/* Dark Semi-Transparent Backdrop */}
           <div
             className="fixed inset-0 bg-[#060f26]/70 backdrop-blur-xs transition-opacity animate-backdrop-fade-in"
@@ -339,10 +357,10 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
           {/* Left-side Drawer Panel */}
           <div
             ref={drawerRef}
-            className="relative w-[85%] max-w-sm bg-white h-full shadow-2xl flex flex-col z-10 animate-drawer-slide-in overflow-hidden"
+            className="fixed inset-y-0 left-0 z-10 flex h-[100dvh] max-h-[100dvh] min-h-0 w-[85%] max-w-sm flex-col overflow-hidden bg-white shadow-2xl animate-drawer-slide-in"
           >
             {/* Drawer Top Header with Logo and Close Button */}
-            <div className="px-4 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
+            <div className="shrink-0 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
               <a
                 href="/"
                 onClick={(e) => {
@@ -364,7 +382,7 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
             </div>
 
             {/* Scrollable Navigation Items */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-1.5">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-1.5">
               {navLinks.map((link) => {
                 const active = isLinkActive(link.path);
                 const hasDropdown = Boolean(link.hasDropdown);
@@ -436,7 +454,7 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
             </div>
 
             {/* Drawer Bottom Actions & Contacts */}
-            <div className="p-4 border-t border-slate-100 bg-slate-50/50 space-y-2.5">
+            <div className="shrink-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-100 bg-slate-50/50 space-y-2.5">
               <button
                 type="button"
                 onClick={() => handleLinkClick('/apply')}
@@ -457,7 +475,8 @@ export default function Header({ currentPath, onNavigate }: HeaderProps) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </header>
   );
