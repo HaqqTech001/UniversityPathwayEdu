@@ -383,7 +383,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
           <div className="space-y-4 sm:space-y-5">
             <section className="relative overflow-hidden rounded-[22px] border border-[#dbe5f3] bg-gradient-to-r from-[#edf3ff] via-[#f0f6ff] to-[#dbe8fa] shadow-sm">
               <div className="absolute inset-y-0 right-0 hidden w-[38%] lg:block">
-                <img src="https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="" className="h-full w-full object-cover opacity-30"/>
+                <img src="/images/UPEC_PORTAL_BACKDROP.jpg" alt="" className="h-full w-full object-cover opacity-30"/>
               </div>
               <div className="relative flex min-h-[184px] flex-col justify-between gap-5 px-5 py-6 sm:px-7 lg:min-h-[205px] lg:flex-row lg:items-center lg:gap-8 lg:px-8">
                 <div className="flex min-w-0 items-start gap-4 sm:items-center sm:gap-5">
