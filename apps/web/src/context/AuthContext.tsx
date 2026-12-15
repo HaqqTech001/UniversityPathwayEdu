@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { upecAuthApi } from '../lib/upecAuthApi';
 import {linkBrowserPushIdentity,unlinkBrowserPushIdentity} from '../lib/onesignal';
 const TOKEN_KEY='upec_student_token';
-export const getStudentToken=()=>sessionStorage.getItem(TOKEN_KEY);
+export const getStudentToken=()=>localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY);
 
 export interface Biodata {
   surname: string;
@@ -58,7 +58,7 @@ export interface StudentUser {
 interface AuthContextType {
   currentUser: StudentUser | null;
   isAuthenticated: boolean;
-  login: (identifier: string, pass: string) => Promise<{ success: boolean; error?: string }>;
+  login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<{ success: boolean; error?: string }>;
   loginAsDemoStudent: () => void;
   registerAccount: (fullName: string, email: string, phone: string, pass: string) => Promise<{ success: boolean; studentId?: string; error?: string }>;
   verifyEmail: (code: string, email?: string) => Promise<boolean>;
@@ -112,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refresh=async()=>{const token=getStudentToken();if(!token){setCurrentUser(null);return;}try{setCurrentUser(fromDashboard(await upecAuthApi.dashboard(token)));}catch{sessionStorage.removeItem(TOKEN_KEY);localStorage.removeItem(TOKEN_KEY);setCurrentUser(null);}};
   useEffect(()=>{void refresh().finally(()=>setReady(true));},[]);
   useEffect(()=>{if(ready&&currentUser?.id)void linkBrowserPushIdentity(currentUser.id).catch(error=>console.warn('Browser push identity link unavailable:',error));},[ready,currentUser?.id]);
-  const login=async(identifier:string,pass:string)=>{
+  const login=async(identifier:string,pass:string,rememberMe=false)=>{
     try{
       void unlinkBrowserPushIdentity().catch(()=>{});
       // Purge prior user session and storage to prevent any cross-account data lingering
@@ -120,8 +120,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem('upec_selected_programme');
       setCurrentUser(null);
-      const result=await upecAuthApi.login(identifier.trim(),pass);
-      sessionStorage.setItem(TOKEN_KEY,result.token);
+      const result=await upecAuthApi.login(identifier.trim(),pass,rememberMe);
+      if(rememberMe)localStorage.setItem(TOKEN_KEY,result.token);
+      else sessionStorage.setItem(TOKEN_KEY,result.token);
       await refresh();
       if(!getStudentToken())return {success:false,error:'Unable to verify your session. Please try again.'};
       return {success:true};
