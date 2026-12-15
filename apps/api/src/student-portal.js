@@ -619,7 +619,12 @@ router.post('/applications',wrap(async(req,res)=>{
  const requiredText=['guardianName','guardianPhone','emergencyContactName','emergencyContactPhone','sponsorName','sponsorPhone'];
  for(const field of requiredText){if(typeof formData[field]!=='string'||formData[field].trim().length<2||formData[field].length>200)return res.status(400).json({error:'Complete required application field: '+field});}
  if(!['yes','no'].includes(formData.hostelInterest))return res.status(400).json({error:'Please indicate whether hostel accommodation is required.'});
- if(!Array.isArray(formData.educationHistory)||formData.educationHistory.length>8||formData.educationHistory.some(x=>!x||typeof x.school!=='string'||!x.school.trim()||typeof x.qualification!=='string'||!x.qualification.trim())||(formData.hasGraduatedSecondary===true&&formData.educationHistory.length<1))return res.status(400).json({error:'Provide valid education history for completed qualifications.'});
+ const hasGraduatedSecondary=formData.hasGraduatedSecondary===true;
+ const educationHistory=Array.isArray(formData.educationHistory)?formData.educationHistory:[];
+ if(educationHistory.length>8||(hasGraduatedSecondary&&(educationHistory.length<1||educationHistory.some(x=>!x||typeof x.school!=='string'||!x.school.trim()||typeof x.qualification!=='string'||!x.qualification.trim()))))return res.status(400).json({error:'Provide valid education history for completed qualifications.'});
+ // Applicants who have not graduated must not be blocked by an empty or omitted education-history list.
+ formData.hasGraduatedSecondary=hasGraduatedSecondary;
+ formData.educationHistory=hasGraduatedSecondary?educationHistory:[];
  if(formData.declarationAccepted!==true)return res.status(400).json({error:'You must confirm the accuracy of your application before submission.'});
  if(formData.universityPreferences!==undefined&&(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2)))return res.status(400).json({error:'Provide valid institution and course preferences, or leave them blank.'});
  if(!Array.isArray(formData.selectedSubjects)||formData.selectedSubjects.length<0||formData.selectedSubjects.length>8||formData.selectedSubjects.some(x=>typeof x!=='string'||!x.trim()||x.length>100))return res.status(400).json({error:'Select valid subject preferences.'});
