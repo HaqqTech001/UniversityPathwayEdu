@@ -2,11 +2,9 @@ import {notifyPortal} from '../components/PortalToasts';
 import StudentPaymentHistory from '../portal/StudentPaymentHistory';
 import StudentFeeStatement from '../portal/StudentFeeStatement';
 import StudentRegistrationFees from '../portal/StudentRegistrationFees';
-import StudentExamRegistrations from '../portal/StudentExamRegistrations';
 import StudentSupportChat from '../portal/StudentSupportChat';
 import StudentNotifications from '../portal/StudentNotifications';
 import StudentPhotoUpload from '../portal/StudentPhotoUpload';
-import AdditionalServices from '../portal/AdditionalServices';
 import StudentApplicationRegister from '../portal/StudentApplicationRegister';
 import StudentHostelRequests from '../portal/StudentHostelRequests';
 import CommonApplicationForm from '../portal/CommonApplicationForm';
@@ -85,8 +83,6 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'notices',
     'messages',
     'payments',
-    'services',
-    'exam-registrations',
     'settings',
   ];
   const tabFromHash = () => {
@@ -195,6 +191,20 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
   const isAdmitted=currentUser?.application?.status==='approved';
+  const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
+  const [accessRetry,setAccessRetry]=useState(0);
+  const protectedStudentTab=['documents','cbt','resources','messages'].includes(dashboardTab);
+  React.useEffect(()=>{
+    if(!isAuthenticated||!currentUser?.id){setStudentAccess('restricted');return;}
+    const token=getStudentToken();if(!token){setStudentAccess('error');return;}
+    const controller=new AbortController();setStudentAccess('checking');
+    const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+    fetch(base+'/api/student/access',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+      .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Unable to verify student access.');return data;})
+      .then(data=>{if(!controller.signal.aborted)setStudentAccess(data.approved?'approved':'restricted');})
+      .catch(()=>{if(!controller.signal.aborted)setStudentAccess('error');});
+    return()=>controller.abort();
+  },[isAuthenticated,currentUser?.id,accessRetry]);
   React.useEffect(()=>{
     if(!isAuthenticated||!applicationId){setApplicationHistory([]);setHistoryError('');return;}
     const token=getStudentToken();
@@ -320,6 +330,21 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
     >
+      {protectedStudentTab && studentAccess !== 'approved' ? (
+        <section className="relative isolate mx-auto min-h-[65vh] w-full max-w-[1250px] overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 p-5 sm:p-8" aria-labelledby="student-access-title">
+          <div aria-hidden="true" className="pointer-events-none select-none space-y-4 blur-md opacity-60">
+            <div className="h-12 rounded-xl bg-white"/><div className="grid gap-4 md:grid-cols-3"><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/></div><div className="h-64 rounded-2xl bg-white"/>
+          </div>
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900/20 p-4 backdrop-blur-[2px]">
+            <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 text-center shadow-2xl sm:p-8">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div>
+              <h2 id="student-access-title" className="mt-4 text-xl font-black text-[#111A43]">{studentAccess==='checking'?'Verifying student access':studentAccess==='error'?'We could not verify access':'Student approval required'}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{studentAccess==='checking'?'Please wait while we verify your admission status.':studentAccess==='error'?'We could not verify your student approval right now. Please retry shortly.':'This section is available to approved UPEC students. Complete your profile and submit your programme application; access will be enabled after the Admissions team approves it.'}</p>
+              {studentAccess==='error' ? <button type="button" onClick={()=>setAccessRetry(value=>value+1)} className="mt-5 rounded-xl bg-[#111A43] px-5 py-3 text-sm font-bold text-white">Retry access check</button> : studentAccess==='checking' ? <div className="mx-auto mt-5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#C62839]"/></div> : <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row"><button type="button" onClick={()=>selectPortalTab(currentUser.profileCompleted?'applications':'profile')} className="rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">{currentUser.profileCompleted?'Complete your application':'Complete your profile'}</button><button type="button" onClick={()=>selectPortalTab('applications')} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-[#111A43]">View applications</button></div>}
+            </div>
+          </div>
+        </section>
+      ) : !protectedStudentTab || studentAccess === 'approved' ? (
       <div key={dashboardTab + "-" + moduleRefreshKey} className={dashboardTab === 'messages' ? "app-page-transition flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "app-page-transition mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
         {/* Success Alert */}
         {editSuccessMsg && (
@@ -505,8 +530,6 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 9: PAYMENTS (4 Metric Cards, Subtabs, Approved Accounts & Upload Evidence)
             ========================================================================= */}
-        {dashboardTab === 'services' && <AdditionalServices />}
-        {dashboardTab === 'exam-registrations' && <StudentExamRegistrations />}
 
         {dashboardTab === 'payments' && (
           <PaymentsTabView
@@ -529,6 +552,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
           />
         )}
       </div>
+      ) : null}
 
       {/* =========================================================================
       {/* =========================================================================
