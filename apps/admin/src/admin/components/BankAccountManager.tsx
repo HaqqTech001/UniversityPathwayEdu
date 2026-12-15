@@ -1,7 +1,7 @@
 import { startUpecProcessing } from '../../utils/upecProcessing';
 import FinanceActionModal from './FinanceActionModal';
 import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
-import {Copy,Check,Landmark} from 'lucide-react';
+import {Copy,Check} from 'lucide-react';
 type Account={id:string;bank_name:string;account_number:string;account_name:string;is_active:boolean};
 const API_ROOT=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const endpoint=API_ROOT+'/api/staff/finance/bank-account';
