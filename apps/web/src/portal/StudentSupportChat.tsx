@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 const EmojiPicker = lazy(() => import('emoji-picker-react'));
 import {
   AlertCircle, FastForward, FileText, Image as ImageIcon, LoaderCircle, LockKeyhole,
-  MessageCircle, Paperclip, Rewind, Send, ShieldCheck, Smile, Video, X,
+  MessageCircle, Paperclip, Pencil, Rewind, Send, ShieldCheck, Smile, Trash2, Video, X,
 } from 'lucide-react';
 import { getStudentToken } from '../context/AuthContext';
 
@@ -124,6 +124,8 @@ export default function StudentSupportChat() {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [groupPreviews, setGroupPreviews] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState('');
+  const [editingMessageId, setEditingMessageId] = useState('');
+  const [editDraft, setEditDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const [uploadedFiles, setUploadedFiles] = useState<Map<File, Upload>>(new Map());
@@ -338,6 +340,39 @@ export default function StudentSupportChat() {
       return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const editMessage = async (message: Message) => {
+    const body = editDraft.trim();
+    if (!body || sending) return;
+    const token = getStudentToken();
+    if (!token) { setError('Sign in again to edit messages.'); return; }
+    setSending(true); setError('');
+    try {
+      const response = await fetch(base + '/api/student/support/messages/' + encodeURIComponent(message.id), {
+        method: 'PATCH', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ body }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to edit this message.');
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, ...data.message } : item));
+      setEditingMessageId(''); setEditDraft('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to edit message.'); }
+    finally { setSending(false); }
+  };
+
+  const deleteMessage = async (message: Message) => {
+    if (sending || !window.confirm('Delete this message? This cannot be undone.')) return;
+    const token = getStudentToken();
+    if (!token) { setError('Sign in again to delete messages.'); return; }
+    setSending(true); setError('');
+    try {
+      const response = await fetch(base + '/api/student/support/messages/' + encodeURIComponent(message.id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to delete this message.');
+      setMessages(current => current.filter(item => item.id !== message.id));
+      setEditingMessageId(''); setEditDraft('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete message.'); }
+    finally { setSending(false); }
   };
 
   const selectFiles = (selected: File[]) => {
@@ -589,7 +624,14 @@ export default function StudentSupportChat() {
                           </div>
                         )}
                       </div>
-                      <time className="mt-1.5 px-1 text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
+                      <div className="mt-1 flex items-center justify-end gap-3 px-1">
+                        <time className="text-[10px] text-[#98a1b1]" dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>
+                        {isStudent && <><button type="button" onClick={() => { setEditingMessageId(message.id); setEditDraft(message.body); }} className="text-[10px] font-semibold text-[#53627c] hover:text-[#111A43]">Edit</button><button type="button" onClick={() => void deleteMessage(message)} className="text-[10px] font-semibold text-rose-600 hover:text-rose-800">Delete</button></>}
+                      </div>
+                      {editingMessageId === message.id && <form onSubmit={event => { event.preventDefault(); void editMessage(message); }} className="mt-2 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2">
+                        <textarea autoFocus maxLength={3000} value={editDraft} onChange={event => setEditDraft(event.target.value)} rows={3} className="w-full rounded-lg border border-slate-200 p-2 text-xs text-slate-800 outline-none focus:border-[#111A43]"/>
+                        <div className="flex justify-end gap-2"><button type="button" onClick={() => { setEditingMessageId(''); setEditDraft(''); }} className="rounded-lg px-3 py-1.5 text-[10px] font-semibold text-slate-500">Cancel</button><button type="submit" disabled={!editDraft.trim() || sending} className="rounded-lg bg-[#111A43] px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{sending?'Saving…':'Save edit'}</button></div>
+                      </form>}
                     </div>
                   </div>
                 </div>
