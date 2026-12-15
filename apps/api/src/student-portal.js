@@ -899,34 +899,32 @@ router.post('/support/attachments/upload-url',wrap(async(req,res)=>{
 }));
 const supportFiles=async messages=>{
  if(!messages.length)return messages;
- const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',messages.map(m=>m.id)).order('position');
+ const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',messages.filter(m=>!m.deleted_at).map(m=>m.id)).order('position');
  if(error)throw error;
  return messages.map(m=>({...m,attachments:(data||[]).filter(f=>f.message_id===m.id)}));
 };
 router.get('/support/messages',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.actor.sub).order('created_at',{ascending:true}).limit(200);
+ const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,edited_at,deleted_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.actor.sub).order('created_at',{ascending:true}).limit(200);
  if(error)throw error;res.json({messages:await supportFiles(data||[])});
 }));
 router.patch('/support/messages/:messageId',wrap(async(req,res)=>{
  const body=typeof req.body?.body==='string'?req.body.body.trim():'';
  if(!/^[0-9a-f-]{36}$/i.test(req.params.messageId)||!body||body.length>3000)return res.status(400).json({error:'Message text must contain 1–3000 characters.'});
- const {data,error}=await db.from('upec_support_messages').update({body}).eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub).eq('author_role','student').select('id,author_role,body,created_at').maybeSingle();
+ const {data,error}=await db.from('upec_support_messages').update({body,edited_at:new Date().toISOString()}).eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub).eq('author_role','student').select('id,author_role,body,created_at,edited_at,deleted_at').is('deleted_at',null).maybeSingle();
  if(error)throw error;if(!data)return res.status(404).json({error:'Your message could not be found or is no longer editable.'});
  res.json({message:data});
 }));
 router.delete('/support/messages/:messageId',wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.messageId))return res.status(400).json({error:'Invalid message ID.'});
- const {data:message,error}=await db.from('upec_support_messages').select('id').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub).eq('author_role','student').maybeSingle();
+ const {data:message,error}=await db.from('upec_support_messages').update({body:'',deleted_at:new Date().toISOString(),edited_at:null,attachment_path:null,attachment_name:null,attachment_mime:null,attachment_size:null}).eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub).eq('author_role','student').is('deleted_at',null).select('id,deleted_at').maybeSingle();
  if(error)throw error;if(!message)return res.status(404).json({error:'Your message could not be found or is already deleted.'});
  const {data:files,error:fileError}=await db.from('upec_support_attachments').select('storage_path').eq('message_id',message.id);
  if(fileError)throw fileError;
- const {error:deleteFilesError}=await db.from('upec_support_attachments').delete().eq('message_id',message.id);
- if(deleteFilesError)throw deleteFilesError;
- const {error:deleteMessageError}=await db.from('upec_support_messages').delete().eq('id',message.id).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub);
- if(deleteMessageError)throw deleteMessageError;
  const paths=(files||[]).map(file=>file.storage_path).filter(Boolean);
  if(paths.length){const {error:storageError}=await db.storage.from('upec-support-chat').remove(paths);if(storageError)console.error('Support attachment cleanup failed:',storageError);}
- res.json({deleted:true,id:message.id});
+ const {error:deleteFilesError}=await db.from('upec_support_attachments').delete().eq('message_id',message.id);
+ if(deleteFilesError)throw deleteFilesError;
+ res.json({deleted:true,id:message.id,deleted_at:message.deleted_at});
 }));
 router.get('/support/attachments/:messageId',wrap(async(req,res)=>{
  const {data:message,error}=await db.from('upec_support_messages').select('id,attachment_path,attachment_mime').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).maybeSingle();
