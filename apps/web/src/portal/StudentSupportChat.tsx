@@ -146,6 +146,7 @@ export default function StudentSupportChat() {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const emojiRef = useRef<HTMLDivElement | null>(null);
   const historyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (!editingMessageId && historyRef.current) historyRef.current.scrollTop = historyScrollTop.current; }, [editingMessageId]);
   const mounted = useRef(true);
   const stickToBottom = useRef(true);
   const previewRequests = useRef(new Set<string>());
