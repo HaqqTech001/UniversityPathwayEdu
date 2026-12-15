@@ -590,7 +590,7 @@ router.post('/applications',wrap(async(req,res)=>{
  const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at,details').eq('account_id',req.actor.sub).maybeSingle();
  if(profileError)throw profileError;
  if(!profile?.completed_at)return res.status(409).json({error:'Complete your student biodata before submitting an application.'});
- const normalizeName=value=>String(value||'').normalize('NFKC').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+ const normalizeName=value=>String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
  const biodata=profile.details||{};
  const registeredApplicantName=[biodata.firstName,biodata.otherNames,biodata.surname].filter(Boolean).join(' ').trim();
  if(!registeredApplicantName||normalizeName(formData.applicantSignature)!==normalizeName(registeredApplicantName))return res.status(400).json({error:'Your applicant signature must match your registered biodata name exactly.'});
