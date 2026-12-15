@@ -59,6 +59,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   // Sign In inputs
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe,setRememberMe]=useState(true);
   const [visiblePasswords,setVisiblePasswords]=useState<Record<string,boolean>>({});
   const togglePassword=(field:string)=>setVisiblePasswords(previous=>({...previous,[field]:!previous[field]}));
 
@@ -121,7 +122,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     const processing = startUpecProcessing('Verifying your details and preparing your student workspace…');
 
     let res: {success:boolean;error?:string};
-    try { res = await login(loginIdentifier, loginPassword); }
+    try { res = await login(loginIdentifier, loginPassword, rememberMe); }
     catch { res = {success:false,error:'Unable to sign in. Please check your connection and try again.'}; }
     finally { setAuthLoading(false); processing.end(); }
 
@@ -634,6 +635,11 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                     /><button type="button" onClick={()=>togglePassword('login')} aria-label={visiblePasswords.login?'Hide password':'Show password'} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-[#0b1a42]">{visiblePasswords.login?<EyeOff size={17}/>:<Eye size={17}/>}</button>
                   </div>
                 </div>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce4ef] bg-[#f8faff] px-4 py-3 text-sm text-[#111A43]">
+                  <input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#c62839]"/>
+                  <span><span className="block font-bold">Remember me for 7 days</span><span className="mt-0.5 block text-xs text-slate-500">Stay signed in on this device unless you log out.</span></span>
+                </label>
 
                 <button
                   type="submit"
