@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import StudentApplicationRegister from '../StudentApplicationRegister';
+import { notifyPortal } from '../../components/PortalToasts';
 import StudentHostelRequests from '../StudentHostelRequests';
 import CommonApplicationForm from '../CommonApplicationForm';
 import ConductAcknowledgement from '../ConductAcknowledgement';
@@ -60,6 +61,11 @@ export default function ApplicationsTabView({
   const application = currentUser.application;
   const draftKey = `upec_application_progress:${currentUser.id}`;
   const startNewApplication = () => {
+    if (!currentUser.profileCompleted) {
+      notifyPortal('info', 'Complete your student profile before starting an application.');
+      onNavigateTab('profile');
+      return;
+    }
     try {
       const existing = JSON.parse(window.localStorage.getItem(draftKey) || '[]') as Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>;
       const unfinished = [...existing].reverse().find(item => item.status === 'not_completed');
