@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EmojiPicker, { type EmojiClickData } from 'emoji-picker-react';
-import { AlertCircle, ArrowLeft, FastForward, FileText, Image as ImageIcon, LoaderCircle, MessageSquare, Paperclip, Rewind, Search, Send, Smile, UserRound, X, Video } from 'lucide-react';
+import { AlertCircle, ArrowLeft, FastForward, FileText, Image as ImageIcon, LoaderCircle, MessageSquare, Paperclip, Pencil, Rewind, Search, Send, Smile, Trash2, UserRound, X, Video } from 'lucide-react';
 
 type Conversation = {
   student_account_id: string;
@@ -106,6 +106,9 @@ export default function AdminMessagesPage() {
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
+  const [editingMessageId,setEditingMessageId]=useState('');
+  const [editDraft,setEditDraft]=useState('');
+  const [deleteTarget,setDeleteTarget]=useState<Message|null>(null);
   const [selectedFiles,setSelectedFiles]=useState<File[]>([]);
   const [uploading,setUploading]=useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
@@ -203,6 +206,28 @@ export default function AdminMessagesPage() {
     }
   };
 
+  const editMessage=async(message:Message)=>{
+    const body=editDraft.trim();if(!selectedId||!body||sending)return;
+    setSending(true);setError('');
+    try{
+      const data=await api<{message:Message}>('/support/conversations/'+encodeURIComponent(selectedId)+'/'+encodeURIComponent(message.id),{method:'PATCH',body:JSON.stringify({body})});
+      setMessages(current=>current.map(item=>item.id===message.id?{...item,...data.message}:item));
+      setEditingMessageId('');setEditDraft('');notify('Message updated.');
+    }catch(e){const messageText=e instanceof Error?e.message:'Unable to edit message.';setError(messageText);notify(messageText,'error');}
+    finally{setSending(false);}
+  };
+  const deleteMessage=async()=>{
+    if(!selectedId||!deleteTarget||sending)return;
+    setSending(true);setError('');
+    try{
+      await api<{deleted:boolean}>('/support/conversations/'+encodeURIComponent(selectedId)+'/'+encodeURIComponent(deleteTarget.id),{method:'DELETE'});
+      setMessages(current=>current.filter(item=>item.id!==deleteTarget.id));
+      setDeleteTarget(null);setEditingMessageId('');setEditDraft('');notify('Message deleted.');
+      await loadConversations();
+    }catch(e){const messageText=e instanceof Error?e.message:'Unable to delete message.';setError(messageText);notify(messageText,'error');}
+    finally{setSending(false);}
+  };
+
   const uploadAttachment=async(file:File)=>{
     const signed=await api<{path:string;uploadUrl:string}>('/support/attachments/upload-url',{method:'POST',body:JSON.stringify({name:file.name,mimeType:file.type,sizeBytes:file.size})});
     if(!signed.uploadUrl?.startsWith('https://')||!signed.path)throw new Error('Secure upload destination unavailable.');
@@ -289,7 +314,14 @@ export default function AdminMessagesPage() {
                   </div>
                 ))}
 
-                <p className={`mt-1 text-right text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</p>
+                <div className="mt-1 flex items-center justify-end gap-3">
+                  <time className={`text-[10px] ${message.author_role === 'staff' ? 'text-slate-300' : 'text-slate-400'}`}>{dateLabel(message.created_at)}</time>
+                  {message.author_role==='staff'&&<><button type="button" onClick={()=>{setEditingMessageId(message.id);setEditDraft(message.body);}} className={`inline-flex items-center gap-1 text-[10px] font-semibold ${message.author_role==='staff'?'text-slate-300 hover:text-white':'text-slate-500'}`}><Pencil size={11}/> Edit</button><button type="button" onClick={()=>setDeleteTarget(message)} className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-300 hover:text-rose-100"><Trash2 size={11}/> Delete</button></>}
+                </div>
+                {editingMessageId===message.id&&<form onSubmit={event=>{event.preventDefault();void editMessage(message);}} className="mt-2 flex flex-col gap-2 rounded-xl border border-white/15 bg-white/10 p-2">
+                  <textarea autoFocus maxLength={3000} rows={3} value={editDraft} onChange={event=>setEditDraft(event.target.value)} className="w-full rounded-lg border border-white/20 bg-white p-2 text-xs text-slate-900 outline-none focus:border-[#C62839]"/>
+                  <div className="flex justify-end gap-2"><button type="button" onClick={()=>{setEditingMessageId('');setEditDraft('');}} className="rounded-lg px-3 py-1.5 text-[10px] font-semibold text-slate-200">Cancel</button><button type="submit" disabled={!editDraft.trim()||sending} className="rounded-lg bg-white px-3 py-1.5 text-[10px] font-semibold text-[#111A43] disabled:opacity-50">{sending?'Saving…':'Save edit'}</button></div>
+                </form>}
               </div>
             </div>)}
             <div ref={threadEnd}/>
@@ -310,5 +342,12 @@ export default function AdminMessagesPage() {
         </>}
       </section>
     </div>
+    {deleteTarget&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-support-message-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+        <h2 id="delete-support-message-title" className="text-base font-bold text-[#111A43]">Delete this message?</h2>
+        <p className="mt-2 text-sm text-slate-600">This removes your message and its attachments from the conversation. This action cannot be undone.</p>
+        <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={sending} onClick={()=>setDeleteTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" disabled={sending} onClick={()=>void deleteMessage()} className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{sending?'Deleting…':'Delete message'}</button></div>
+      </div>
+    </div>}
   </div>;
 }
