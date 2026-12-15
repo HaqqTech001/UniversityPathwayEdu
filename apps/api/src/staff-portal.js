@@ -928,9 +928,6 @@ router.patch('/exam-registrations/:id/verify',permit('applications.review'),wrap
  const {data:record,error:lookupError}=await db.from('upec_exam_registrations').select('evidence_storage_path,verification_source,verification_note').eq('id',req.params.id).maybeSingle();
  if(lookupError)throw lookupError;if(!record)return res.status(404).json({error:'Registration not found.'});
  if(!record.evidence_storage_path||!record.verification_source||!record.verification_note)return res.status(409).json({error:'Attach official evidence and record the verification source before verification.'});
- const {data:record,error:lookupError}=await db.from('upec_exam_registrations').select('evidence_storage_path,verification_source,verification_note').eq('id',req.params.id).maybeSingle();
- if(lookupError)throw lookupError;if(!record)return res.status(404).json({error:'Registration not found.'});
- if(!record.evidence_storage_path||!record.verification_source||!record.verification_note)return res.status(409).json({error:'Attach official evidence and record the verification source before verification.'});
  const {data,error}=await db.from('upec_exam_registrations').update({status:'verified',verified_by:req.actor.sub,verified_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',req.params.id).eq('status','pending_verification').select('id,status').maybeSingle();
  if(error)throw error;if(!data)return res.status(404).json({error:'Pending record not found.'});res.json({registration:data});
 }));
