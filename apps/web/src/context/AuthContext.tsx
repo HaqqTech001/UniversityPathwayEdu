@@ -67,7 +67,7 @@ interface AuthContextType {
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
   changePassword: (password: string, email?: string, code?: string) => Promise<{ success: boolean; error?: string }>;
   updateBiodata: (data: Partial<Biodata>) => Promise<void>;
-  refreshStudent: () => Promise<void>;
+  refreshStudent: () => Promise<boolean>;
   saveApplicationDraft: (draft: Partial<ApplicationRecord>) => void;
   submitApplication: (appData: Partial<ApplicationRecord>) => Promise<string>;
 }
