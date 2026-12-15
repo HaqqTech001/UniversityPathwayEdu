@@ -16,7 +16,6 @@ import {
   HelpCircle,
   FileText,
   Printer,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
