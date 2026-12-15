@@ -125,6 +125,8 @@ export default function AdminMessagesPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const threadEnd = useRef<HTMLDivElement>(null);
+  const threadScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!editingMessageId && threadScroll.current) threadScroll.current.scrollTop = editScrollTop; }, [editingMessageId, editScrollTop]);
 
   const loadConversations = useCallback(async () => {
     setLoading(true);
@@ -290,7 +292,7 @@ export default function AdminMessagesPage() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111A43] text-white"><UserRound size={18}/></span>
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-bold text-[#111A43]">{selected?.student?.full_name || selected?.student?.email || 'Student'}</h2><p className="truncate text-[11px] text-slate-500">{selected?.student?.email || selectedId}{selected?.student?.phone ? ' · '+selected.student.phone : ''}</p></div>
           </div>
-          <div onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-4">
+          <div ref={threadScroll} onScroll={event=>{const el=event.currentTarget;setStickToBottom(el.scrollHeight-el.scrollTop-el.clientHeight<100);}} className="min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F7F8FC] p-3 sm:p-4">
             {threadLoading && <p className="text-center text-xs text-slate-500">Loading messages…</p>}
             {!threadLoading && messages.length === 0 && <div className="py-12 text-center text-xs text-slate-500">No messages in this conversation yet.</div>}
             {messages.map(message => <div key={message.id} className={`flex ${message.author_role === 'staff' ? 'justify-end' : 'justify-start'}`}>
