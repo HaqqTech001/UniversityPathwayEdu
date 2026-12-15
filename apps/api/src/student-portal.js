@@ -597,6 +597,7 @@ router.post('/applications',wrap(async(req,res)=>{
  if(evidence.error)throw evidence.error;
  if(!evidence.data||evidence.data.application_id)return res.status(409).json({error:'A valid, unused payment receipt is required.'});
  if(formData.coachingMode!==undefined&&!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose a valid coaching mode.'});
+ if(programme==='IJMB'&&!['Science','Arts','Commercial'].includes(formData.ijmbDepartment))return res.status(400).json({error:'Choose an IJMB department: Science, Arts or Commercial.'});
  const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at,details').eq('account_id',req.actor.sub).maybeSingle();
  if(profileError)throw profileError;
  if(!profile?.completed_at)return res.status(409).json({error:'Complete your student biodata before submitting an application.'});
@@ -622,8 +623,8 @@ router.post('/applications',wrap(async(req,res)=>{
  if(formData.declarationAccepted!==true)return res.status(400).json({error:'You must confirm the accuracy of your application before submission.'});
  if(formData.universityPreferences!==undefined&&(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2)))return res.status(400).json({error:'Provide valid institution and course preferences, or leave them blank.'});
  if(!Array.isArray(formData.selectedSubjects)||formData.selectedSubjects.length<0||formData.selectedSubjects.length>8||formData.selectedSubjects.some(x=>typeof x!=='string'||!x.trim()||x.length>100))return res.status(400).json({error:'Select valid subject preferences.'});
- const canDeferSubjects=['IJMB','WAEC','OLEVEL','JAMB','UTME'].includes(programme.toUpperCase());
- if(!canDeferSubjects&&formData.selectedSubjects.length===0)return res.status(400).json({error:'Select your programme subjects.'});
+ const canDeferSubjects=['IJMB','WAEC','OLEVEL','JAMB','UTME','NECO','NABTEB'].includes(programme.toUpperCase());
+ // Subject preferences are optional at initial application; students may update them later.
  const programmeRecord=await db.from('upec_academic_programmes').select('id').eq('code',programme).eq('active',true).maybeSingle();
  if(programmeRecord.error)throw programmeRecord.error;
  if(!programmeRecord.data)return res.status(409).json({error:'Programme is not currently available.'});
@@ -644,11 +645,12 @@ router.post('/applications',wrap(async(req,res)=>{
   const subjectRecords=await db.from('upec_academic_subjects').select('code').eq('programme_id',programmeRecord.data.id).eq('active',true);
   if(subjectRecords.error)throw subjectRecords.error;
   const available=new Set((subjectRecords.data||[]).map(x=>x.code));
-  if(formData.selectedSubjects.length>0&&available.size===0)return res.status(409).json({error:'Subject choices for this programme have not been configured by UPEC.'});
   if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose distinct subjects approved for the selected programme.'});
-  const combos=await db.from('upec_subject_combinations').select('subject_codes').eq('programme_id',programmeRecord.data.id).eq('active',true);
-  if(combos.error)throw combos.error;
-  if(formData.selectedSubjects.length>0&&(combos.data||[]).length>0&&!combos.data.some(row=>row.subject_codes.length===formData.selectedSubjects.length&&row.subject_codes.every(x=>formData.selectedSubjects.includes(x))))return res.status(400).json({error:'Select an approved subject combination for this programme.'});
+  if(formData.selectedSubjects.length>0){
+   const combos=await db.from('upec_subject_combinations').select('subject_codes').eq('programme_id',programmeRecord.data.id).eq('active',true);
+   if(combos.error)throw combos.error;
+   if((combos.data||[]).length>0&&!combos.data.some(row=>row.subject_codes.length===formData.selectedSubjects.length&&row.subject_codes.every(x=>formData.selectedSubjects.includes(x))))return res.status(400).json({error:'Select an approved subject combination for this programme.'});
+  }
  }
  const subjects=normalizedSelectedSubjects;
  const {data,error}=await db.from('local_student_applications').insert({account_id:req.actor.sub,programme,academic_session,subjects,form_data:formData}).select('id,reference_number,status,submitted_at,student_registration_number').single();
