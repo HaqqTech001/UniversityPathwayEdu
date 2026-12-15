@@ -78,7 +78,7 @@ export default function ApplicationsTabView({
       window.removeEventListener('storage', syncStartedDrafts);
     };
   }, [currentUser.id]);
-  const startNewApplication = () => {
+  const startNewApplication = (resumeDraftId?:string) => {
     if (!currentUser.profileCompleted) {
       notifyPortal('info', 'Complete your student profile before starting an application.');
       onNavigateTab('profile');
@@ -86,7 +86,7 @@ export default function ApplicationsTabView({
     }
     try {
       const existing = JSON.parse(window.localStorage.getItem(draftKey) || '[]') as Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>;
-      const unfinished = [...existing].reverse().find(item => item.status === 'not_completed');
+      const unfinished = (resumeDraftId?existing.find(item=>item.id===resumeDraftId&&item.status==='not_completed'):null)||[...existing].reverse().find(item => item.status === 'not_completed');
       const draftId = unfinished?.id || (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
       if (!unfinished) existing.push({id:draftId,status:'not_completed',startedAt:new Date().toISOString()});
       window.localStorage.setItem(draftKey, JSON.stringify(existing));
