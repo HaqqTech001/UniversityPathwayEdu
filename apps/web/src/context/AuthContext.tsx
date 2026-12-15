@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { upecAuthApi } from '../lib/upecAuthApi';
+import { upecAuthApi, UpecApiError } from '../lib/upecAuthApi';
 import {linkBrowserPushIdentity,unlinkBrowserPushIdentity} from '../lib/onesignal';
 const TOKEN_KEY='upec_student_token';
 export const getStudentToken=()=>localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY);
@@ -86,7 +86,10 @@ const mapApplication = (row: any): ApplicationRecord | null => row ? ({
   id: row.id, formData: row.form_data || {}, referenceNumber: row.reference_number, programme: row.programme,
   session: row.academic_session || '', studyCenter: row.study_centre || '',
   chosenSubjects: row.subjects || [], submittedAt: row.submitted_at || '',
-  status: row.status, cbtEnrolled: false, paymentStatus: 'pending',
+  status: row.status==='approved'||row.status==='action_required'||row.status==='rejected'
+    ? row.status
+    : row.submitted_at ? 'under_review' : 'draft',
+  cbtEnrolled: false, paymentStatus: 'pending',
 }) : null;
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -109,7 +112,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       application:mapApplication(app)
     };
   };
-  const refresh=async()=>{const token=getStudentToken();if(!token){setCurrentUser(null);return;}try{setCurrentUser(fromDashboard(await upecAuthApi.dashboard(token)));}catch{sessionStorage.removeItem(TOKEN_KEY);localStorage.removeItem(TOKEN_KEY);setCurrentUser(null);}};
+  const refresh=async()=>{
+    const token=getStudentToken();
+    if(!token){setCurrentUser(null);return false;}
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        setCurrentUser(fromDashboard(await upecAuthApi.dashboard(token)));
+        return true;
+      }catch(error){
+        if(error instanceof UpecApiError&&error.status===401){
+          sessionStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(TOKEN_KEY);
+          setCurrentUser(null);
+          return false;
+        }
+        if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,700*(attempt+1)));
+        else console.warn('Student dashboard could not be refreshed; retaining the seven-day login session.');
+      }
+    }
+    return false;
+  };
   useEffect(()=>{void refresh().finally(()=>setReady(true));},[]);
   useEffect(()=>{if(ready&&currentUser?.id)void linkBrowserPushIdentity(currentUser.id).catch(error=>console.warn('Browser push identity link unavailable:',error));},[ready,currentUser?.id]);
   const login=async(identifier:string,pass:string)=>{
