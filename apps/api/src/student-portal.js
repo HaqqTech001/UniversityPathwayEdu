@@ -6,7 +6,7 @@ import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
 import {buildStudentJambProgramme} from './jamb-catalogue.js';
-import {queuePush} from './notification-worker.js';
+import {queueEmail,queuePush} from './notification-worker.js';
 const router=Router();
 router.use(requireRole('student'));
 router.use(async(req,res,next)=>{
@@ -696,8 +696,15 @@ router.post('/applications',wrap(async(req,res)=>{
    const rows=recipients.map(member=>({staff_account_id:member.account_id,notification_key:key,category:'application',title:'New programme application submitted',body:fullName+' submitted a '+programme+' application for '+academic_session+'. Reference: '+data.reference_number+'.',action_url:'/admin#applications'}));
    const saved=await db.from('upec_staff_notifications').upsert(rows,{onConflict:'staff_account_id,notification_key',ignoreDuplicates:true});
    if(saved.error)throw saved.error;
+   const recipientIds=recipients.map(member=>member.account_id);
+   const staffAccounts=await db.from('local_accounts').select('id,email').in('id',recipientIds);
+   if(staffAccounts.error)throw staffAccounts.error;
    for(const member of recipients){
     try{await queuePush({key:'staff-'+key+':'+member.account_id,to:member.account_id,title:'New application submitted',body:fullName+' submitted a '+programme+' application.',url:'/admin#notifications',data:{type:'application',applicationId:data.id}});}catch(pushError){console.warn('Staff application push could not be queued:',pushError?.message||'delivery unavailable');}
+   }
+   for(const account of staffAccounts.data||[]){
+    if(!account.email)continue;
+    try{await queueEmail({key:'staff-email-'+key+':'+account.id,to:account.email,subject:'New programme application submitted | UPEC',text:fullName+' has submitted a '+programme+' programme application for '+academic_session+'.\\nApplication reference: '+data.reference_number+'.\\nOpen the staff portal to review the application.'});}catch(emailError){console.warn('Staff application email could not be queued:',emailError?.message||'delivery unavailable');}
    }
   }
  }catch(notificationError){console.error('Application submitted but staff notification could not be recorded:',notificationError?.message||'notification unavailable');}
