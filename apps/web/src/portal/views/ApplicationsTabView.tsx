@@ -60,6 +60,24 @@ export default function ApplicationsTabView({
   const [photoCheckVersion, setPhotoCheckVersion] = useState(0);
   const application = currentUser.application;
   const draftKey = `upec_application_progress:${currentUser.id}`;
+  const [startedDrafts, setStartedDrafts] = useState<Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>>([]);
+  const syncStartedDrafts = () => {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(draftKey) || '[]');
+      setStartedDrafts(Array.isArray(parsed) ? parsed : []);
+    } catch { setStartedDrafts([]); }
+  };
+  useEffect(() => {
+    syncStartedDrafts();
+    window.addEventListener('upec:application-progress-changed', syncStartedDrafts);
+    window.addEventListener('upec:application-submitted', syncStartedDrafts);
+    window.addEventListener('storage', syncStartedDrafts);
+    return () => {
+      window.removeEventListener('upec:application-progress-changed', syncStartedDrafts);
+      window.removeEventListener('upec:application-submitted', syncStartedDrafts);
+      window.removeEventListener('storage', syncStartedDrafts);
+    };
+  }, [currentUser.id]);
   const startNewApplication = () => {
     if (!currentUser.profileCompleted) {
       notifyPortal('info', 'Complete your student profile before starting an application.');
@@ -279,18 +297,20 @@ export default function ApplicationsTabView({
               <div className="w-14 h-14 rounded-2xl bg-[#edf3ff] text-[#2456a0] flex items-center justify-center mx-auto mb-4">
                 <GraduationCap size={28} />
               </div>
-              <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
-              <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">
-                You have not submitted a programme application yet. Start an application for IJMB, O’Level, JAMB or Extramural Lessons from the applications list above.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowRegisterNew(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                <FileText size={15} />
-                <span>Start New Application</span>
-              </button>
+              {startedDrafts.some(item => item.status === 'not_completed') ? (
+                <>
+                  <h2 className="text-lg font-bold text-[#111A43]">Application in Progress</h2>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have started your programme application but have not submitted it yet. Continue to complete the remaining steps.</p>
+                  <span className="inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Not completed</span>
+                  <div><button type="button" onClick={() => { setConductAccepted(true); setShowRegisterNew(true); }} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold">Continue Application <ArrowRight size={15}/></button></div>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have not started a programme application yet. Start an application for IJMB, O’Level or JAMB from the applications list above.</p>
+                  <button type="button" onClick={startNewApplication} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold"><FileText size={15}/>Start New Application</button>
+                </>
+              )}
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 sm:p-7 shadow-xs">
