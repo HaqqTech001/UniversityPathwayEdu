@@ -115,7 +115,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     const controller = new AbortController();
     const token = getStudentToken();
     if (!token) return;
-    const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\\/$/, '');
+    const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
     const loadApplications = () => fetch(base + '/api/student/applications/list', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
       .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(''); return data; })
       .then(data => { if (!controller.signal.aborted) setServerApplications(Array.isArray(data.applications) ? data.applications : []); })
