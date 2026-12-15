@@ -587,8 +587,20 @@ router.post('/application-payment/confirm',wrap(async(req,res)=>{
  if(error)throw error;res.status(201).json({receipt:data});
 }));
 router.post('/applications',wrap(async(req,res)=>{
- const {formData}=req.body||{};
- if(!formData||typeof formData!=='object'||Array.isArray(formData)||JSON.stringify(formData).length>20000)return res.status(400).json({error:'Invalid application'});
+ const submittedFormData=req.body?.formData;
+ if(!submittedFormData||typeof submittedFormData!=='object'||Array.isArray(submittedFormData)||JSON.stringify(submittedFormData).length>20000)return res.status(400).json({error:'Invalid application'});
+ // Persist only the fields defined by the application contract. Ignore unexpected
+ // client properties so credentials, debug metadata or unrelated profile fields
+ // can never be copied into the admissions record accidentally.
+ const allowedApplicationFields=[
+  'programmeCategory','applicationCategory','preferredSession','duration','currentSchool','currentClass','currentSchoolAddress',
+  'hasGraduatedSecondary','utmeDepartment','ssceDepartment','ijmbDepartment','coachingMode',
+  'guardianName','guardianPhone','guardianRelationship','guardianOccupation','guardianWorkplace','guardianEmail','guardianAlternatePhone','guardianAddress',
+  'emergencyContactName','emergencyContactPhone','emergencyRelationship','emergencyAlternatePhone','emergencyWorkplace','emergencyAddress',
+  'sponsorName','sponsorPhone','hostelInterest','educationHistory','guardianConsent','guardianSignature','guardianSignatureDate',
+  'applicantSignature','applicantSignatureDate','declarationChecks','selectedSubjects','declarationAccepted','universityPreferences'
+ ];
+ const formData=Object.fromEntries(allowedApplicationFields.filter(key=>Object.prototype.hasOwnProperty.call(submittedFormData,key)).map(key=>[key,submittedFormData[key]]));
  const programme=String(formData.programmeCategory||'').trim(),academic_session=String(formData.preferredSession||'').trim();
  if(!programme||!academic_session)return res.status(400).json({error:'Programme and session are required'});
  const evidenceId=req.body?.paymentEvidenceId;
