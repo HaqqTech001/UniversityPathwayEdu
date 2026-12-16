@@ -1,1 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 260"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#C62839"/><stop offset=".5" stop-color="#C62839"/><stop offset=".5" stop-color="#111A43"/><stop offset="1" stop-color="#111A43"/></linearGradient><clipPath id="crest"><rect x="24" y="24" width="212" height="212" rx="28"/></clipPath></defs><rect width="720" height="260" rx="28" fill="#F7F8FC"/><rect x="24" y="24" width="212" height="212" rx="28" fill="url(#bg)"/><g clip-path="url(#crest)"><svg x="24" y="24" width="212" height="212" viewBox="0 130 720 590" preserveAspectRatio="xMidYMid meet"><image href="/images/pathway-logos/pathway-header.png" x="0" y="0" width="2172" height="725" preserveAspectRatio="none" filter="brightness(0) invert(1)"/></svg></g><text x="270" y="112" font-family="Georgia,serif" font-size="48" font-weight="700" fill="#111A43">UNIVERSITY</text><text x="270" y="166" font-family="Georgia,serif" font-size="48" font-weight="700" fill="#C62839">PATHWAY</text><text x="273" y="202" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="3" fill="#111A43">EDUCATIONAL CONSULT</text><text x="273" y="229" font-family="Georgia,serif" font-size="15" font-style="italic" fill="#64708A">...the fastest route to university</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" role="img" aria-label="University Pathway">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C62839"/>
+      <stop offset=".47" stop-color="#C62839"/>
+      <stop offset=".475" stop-color="#111A43"/>
+      <stop offset="1" stop-color="#111A43"/>
+    </linearGradient>
+    <clipPath id="round"><rect width="512" height="512" rx="56"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="56" fill="url(#brand)"/>
+  <g clip-path="url(#round)">
+    <svg x="110" y="42" width="292" height="238" viewBox="0 130 720 590" preserveAspectRatio="xMidYMid meet">
+      <image x="0" y="0" width="2172" height="725" xlink:href="/images/pathway-logos/pathway-header.png" preserveAspectRatio="none" filter="brightness(0) invert(1)"/>
+    </svg>
+    <path d="M64 294H448" stroke="#FFFFFF" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="356" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="48" font-weight="700" letter-spacing="1.5" fill="#FFFFFF">UNIVERSITY</text>
+    <text x="256" y="414" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="52" font-weight="700" letter-spacing="2" fill="#FFFFFF">PATHWAY</text>
+    <text x="256" y="456" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="4" fill="#F7F8FC">EDUCATIONAL CONSULT</text>
+  </g>
+  <rect x="3" y="3" width="506" height="506" rx="53" fill="none" stroke="#FFFFFF" stroke-opacity=".72" stroke-width="3"/>
+</svg>
