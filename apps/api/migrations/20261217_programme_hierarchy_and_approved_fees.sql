@@ -13,7 +13,7 @@ set name='IJMB',description='Interim Joint Matriculation Board advanced-level pr
 where code='IJMB';
 
 insert into public.upec_academic_programmes(code,name,description,active,parent_code)
-values ('JUPEB','JUPEB','Joint Universities Preliminary Examinations Board advanced-level programme.','true','ALEVEL')
+values ('JUPEB','JUPEB','Joint Universities Preliminary Examinations Board advanced-level programme.',true,'ALEVEL')
 on conflict (code) do update set name=excluded.name,description=excluded.description,parent_code='ALEVEL',active=true;
 
 update public.upec_academic_programmes
