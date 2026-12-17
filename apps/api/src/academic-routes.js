@@ -28,7 +28,7 @@ const auditQuestion=async({questionId,req,action,beforeData=null,afterData=null}
 
 router.get('/catalogue',grant('super_admin','admin','teacher','cbt_manager','admissions_officer'),wrap(async(req,res)=>{
  const [programmes,subjects]=await Promise.all([
-  db.from('upec_academic_programmes').select('id,code,name,description,active').order('name').limit(200),
+  db.from('upec_academic_programmes').select('id,code,name,description,active,parent_code').order('name').limit(200),
   db.from('upec_academic_subjects').select('id,programme_id,code,name,description,active').order('name').limit(1000)
  ]);
  if(programmes.error)throw programmes.error;
@@ -39,7 +39,7 @@ router.post('/programmes',grant('super_admin','admin'),wrap(async(req,res)=>{
  const {name:programmeName,description,active=true,parentCode=null}=req.body||{};
  if(!name(programmeName)||programmeName.trim().length<3||!validDescription(description)||typeof active!=='boolean'||(parentCode!==null&&!code(parentCode)))return res.status(400).json({error:'Invalid programme name, description or parent programme.'});
  if(parentCode){const parent=await db.from('upec_academic_programmes').select('code').eq('code',parentCode).maybeSingle();if(parent.error)throw parent.error;if(!parent.data)return res.status(404).json({error:'Parent programme not found.'});}
- const {data,error}=await db.from('upec_academic_programmes').insert({name:programmeName.trim(),description:description.trim(),active,parent_code:parentCode}).select('id,code,name,active').single();
+ const {data,error}=await db.from('upec_academic_programmes').insert({name:programmeName.trim(),description:description.trim(),active,parent_code:parentCode}).select('id,code,name,active,parent_code').single();
  if(error)throw error;
  res.status(201).json({programme:data});
 }));
