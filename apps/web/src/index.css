@@ -523,14 +523,3 @@ h1, h2, h3, h4, p {
     animation-iteration-count:infinite!important;
   }
 }
-
-
-/* Official public brand treatment: crisp diagonal crimson/navy split. */
-.upec-hero {
-  background-color: #111A43 !important;
-  background-image: linear-gradient(132deg, #C62839 0%, #C62839 34%, #111A43 34.15%, #111A43 100%) !important;
-}
-.upec-hero .upec-hero-pattern { opacity: .22; }
-@media (max-width: 640px) {
-  .upec-hero { background-image: linear-gradient(148deg, #C62839 0%, #C62839 23%, #111A43 23.15%, #111A43 100%) !important; }
-}
