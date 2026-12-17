@@ -28,7 +28,7 @@ const auditQuestion=async({questionId,req,action,beforeData=null,afterData=null}
 
 router.get('/catalogue',grant('super_admin','admin','teacher','cbt_manager','admissions_officer'),wrap(async(req,res)=>{
  const [programmes,subjects]=await Promise.all([
-  db.from('upec_academic_programmes').select('id,code,name,description,active').order('name').limit(200),
+  db.from('upec_academic_programmes').select('id,code,name,description,active,parent_code').order('name').limit(200),
   db.from('upec_academic_subjects').select('id,programme_id,code,name,description,active').order('name').limit(1000)
  ]);
  if(programmes.error)throw programmes.error;
@@ -36,9 +36,10 @@ router.get('/catalogue',grant('super_admin','admin','teacher','cbt_manager','adm
  res.json({programmes:programmes.data||[],subjects:subjects.data||[]});
 }));
 router.post('/programmes',grant('super_admin','admin'),wrap(async(req,res)=>{
- const {name:programmeName,description,active=true}=req.body||{};
- if(!name(programmeName)||programmeName.trim().length<3||!validDescription(description)||typeof active!=='boolean')return res.status(400).json({error:'Invalid programme name or description.'});
- const {data,error}=await db.from('upec_academic_programmes').insert({name:programmeName.trim(),description:description.trim(),active}).select('id,code,name,active').single();
+ const {name:programmeName,description,active=true,parentCode=null}=req.body||{};
+ if(!name(programmeName)||programmeName.trim().length<3||!validDescription(description)||typeof active!=='boolean'||(parentCode!==null&&!code(parentCode)))return res.status(400).json({error:'Invalid programme name, description or parent programme.'});
+ if(parentCode){const parent=await db.from('upec_academic_programmes').select('code').eq('code',parentCode).maybeSingle();if(parent.error)throw parent.error;if(!parent.data)return res.status(404).json({error:'Parent programme not found.'});}
+ const {data,error}=await db.from('upec_academic_programmes').insert({name:programmeName.trim(),description:description.trim(),active,parent_code:parentCode}).select('id,code,name,active,parent_code').single();
  if(error)throw error;
  res.status(201).json({programme:data});
 }));
@@ -63,6 +64,8 @@ for(const [resource,table] of Object.entries({programmes:'upec_academic_programm
   if(!uuid(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
   const input=req.body||{},changes={};
   if(Object.hasOwn(input,'name')){if(!name(input.name))return res.status(400).json({error:'Invalid name.'});changes.name=input.name.trim();}
+  if(resource==='programmes'&&Object.hasOwn(input,'parentCode')){if(input.parentCode!==null&&!code(input.parentCode))return res.status(400).json({error:'Invalid parent programme code.'});if(input.parentCode){const parent=await db.from('upec_academic_programmes').select('code').eq('code',input.parentCode).maybeSingle();if(parent.error)throw parent.error;if(!parent.data)return res.status(404).json({error:'Parent programme not found.'});}changes.parent_code=input.parentCode;}
+  if(resource==='programmes'&&Object.hasOwn(input,'parentCode')){if(input.parentCode!==null&&!code(input.parentCode))return res.status(400).json({error:'Invalid parent programme code.'});if(input.parentCode){const parent=await db.from('upec_academic_programmes').select('code').eq('code',input.parentCode).maybeSingle();if(parent.error)throw parent.error;if(!parent.data)return res.status(404).json({error:'Parent programme not found.'});}changes.parent_code=input.parentCode;}
   if(resource==='subjects'&&Object.hasOwn(input,'code')){if(input.code!==null&&!code(input.code))return res.status(400).json({error:'Invalid course code.'});changes.code=input.code;}
   if(Object.hasOwn(input,'description')){if(!validDescription(input.description))return res.status(400).json({error:'Description must contain 5–2000 characters.'});changes.description=input.description.trim();}
   if(Object.hasOwn(input,'active')){if(typeof input.active!=='boolean')return res.status(400).json({error:'Invalid active status.'});changes.active=input.active;}

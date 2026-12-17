@@ -101,7 +101,7 @@ export default function AdminAcademicPage() {
 
   // Editing state
   const [editing, setEditing] = useState<AcademicRecord | null | undefined>(undefined);
-  const [form, setForm] = useState({ name: '', code: '', description: '', programmeId: '', active: true });
+  const [form, setForm] = useState({ name: '', code: '', description: '', programmeId: '', parentCode: '', active: true });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [otherForm, setOtherForm] = useState<Record<string, string | number | boolean>>({});
@@ -213,6 +213,7 @@ export default function AdminAcademicPage() {
       code: item?.details.code || item?.subtitle || '',
       description: item?.details.description || '',
       programmeId: item?.details.programme_id || catalogue.programmes[0]?.id || '',
+      parentCode: item?.details.parent_code || '',
       active: item?.status !== 'Inactive',
     });
   };
@@ -245,6 +246,7 @@ export default function AdminAcademicPage() {
               } : {}),
               description: form.description.trim(),
               active: form.active,
+              ...(currentArea === 'Programmes' ? { parentCode: form.parentCode || null } : {}),
               ...(currentArea === 'Subjects' ? { programmeId: form.programmeId } : {}),
             }
           : Object.fromEntries(
@@ -1164,10 +1166,21 @@ export default function AdminAcademicPage() {
                     maxLength={160}
                     value={form.name}
                     onChange={(e) => setForm((v) => ({ ...v, name: e.target.value }))}
-                    placeholder="e.g. IJMB Science Pathway"
+                    placeholder="e.g. A-Level Programmes"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-1 focus:ring-[#111A43] focus:outline-none"
                   />
                 </div>
+
+                {currentArea === 'Programmes' && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#111A43] mb-1">Parent programme (optional)</label>
+                    <select value={form.parentCode} onChange={(e) => setForm((v) => ({ ...v, parentCode: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                      <option value="">Top-level programme</option>
+                      {catalogue.programmes.filter((p) => p.code !== 'JUPEB' && p.code !== 'IJMB').map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}
+                    </select>
+                    <p className="mt-1 text-[11px] text-slate-500">Group related pathways, such as IJMB and JUPEB under A-Level.</p>
+                  </div>
+                )}
 
                 {currentArea === 'Subjects' &&
                   isIjmbProgramme(catalogue.programmes.find((p) => p.id === form.programmeId)) && (

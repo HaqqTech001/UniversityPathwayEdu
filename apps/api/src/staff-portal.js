@@ -389,15 +389,15 @@ router.put('/students/:id/edit-permissions',permit('students.manage'),wrap(async
  if(error)throw error;res.json({permissions:data});
 }));
 router.get('/finance/programme-rates',permit('finance.manage'),wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_programme_fee_rates').select('id,programme_code,monthly_amount_ngn,effective_month,created_at').order('effective_month',{ascending:false}).limit(200);
+ const {data,error}=await db.from('upec_programme_fee_rates').select('id,programme_code,delivery_mode,study_track,monthly_amount_ngn,effective_month,created_at').order('effective_month',{ascending:false}).limit(300);
  if(error)throw error;res.json({rates:data||[]});
 }));
 router.post('/finance/programme-rates',permit('finance.manage'),wrap(async(req,res)=>{
- const {programmeCode,monthlyAmountNgn,effectiveMonth}=req.body||{};
+ const {programmeCode,monthlyAmountNgn,effectiveMonth,deliveryMode='all',studyTrack='all'}=req.body||{};
  if(typeof programmeCode!=='string'||programmeCode.trim().length<2||programmeCode.length>100||
  typeof monthlyAmountNgn!=='number'||!Number.isFinite(monthlyAmountNgn)||monthlyAmountNgn<0||
- !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(effectiveMonth||''))return res.status(400).json({error:'Enter a programme, valid monthly fee and effective month.'});
- const {data,error}=await db.from('upec_programme_fee_rates').insert({programme_code:programmeCode.trim(),monthly_amount_ngn:monthlyAmountNgn,effective_month:effectiveMonth,created_by:req.actor.sub}).select('id,programme_code,monthly_amount_ngn,effective_month').single();
+ !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(effectiveMonth||'')||!['all','full_time','after_school'].includes(deliveryMode)||!['all','science','arts','social_science'].includes(studyTrack))return res.status(400).json({error:'Enter a programme, valid fee, delivery mode, study track and effective month.'});
+ const {data,error}=await db.from('upec_programme_fee_rates').insert({programme_code:programmeCode.trim(),delivery_mode:deliveryMode,study_track:studyTrack,monthly_amount_ngn:monthlyAmountNgn,effective_month:effectiveMonth,created_by:req.actor.sub}).select('id,programme_code,delivery_mode,study_track,monthly_amount_ngn,effective_month').single();
  if(error?.code==='23505')return res.status(409).json({error:'A fee rate for this programme and effective month already exists.'});
  if(error)throw error;
  // Notify verified student email accounts for approved programme enrolments.
@@ -411,7 +411,7 @@ router.post('/finance/programme-rates',permit('finance.manage'),wrap(async(req,r
    if(accounts.error)throw accounts.error;
    for(const account of accounts.data||[]){
     if(!account.email||!account.verified_at)continue;
-    const previousRates=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',data.programme_code).lt('effective_month',data.effective_month).order('effective_month',{ascending:false}).limit(1);
+    const previousRates=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',data.programme_code).eq('delivery_mode',data.delivery_mode).eq('study_track',data.study_track).lt('effective_month',data.effective_month).order('effective_month',{ascending:false}).limit(1);
     if(previousRates.error)throw previousRates.error;
     const letter=studentLessonFeeChangeEmail({name:account.full_name,studentName:account.full_name||'Student',programme:data.programme_code,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
     await queueEmail({key:'lesson-rate-student:'+data.id+':'+account.id,to:account.email,...letter});
@@ -442,16 +442,17 @@ router.post('/finance/registration-rates',permit('finance.manage'),wrap(async(re
  if(error)throw error;res.status(201).json({rate:data});
 }));
 router.post('/finance/invoices',permit('finance.manage'),wrap(async(req,res)=>{
- const {studentId,programmeCode,billingMonth,dueOn}=req.body||{};
- if(!/^[0-9a-f-]{36}$/i.test(studentId||'')||typeof programmeCode!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])-01$/.test(billingMonth||'')||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueOn||''))return res.status(400).json({error:'Valid student, programme, billing month and due date required.'});
- const enrolled=await db.from('local_student_applications').select('id').eq('account_id',studentId).eq('programme',programmeCode).eq('status','approved').limit(1);
+ const {studentId,programmeCode,billingMonth,dueOn,deliveryMode='all',studyTrack='all'}=req.body||{};
+ if(!/^[0-9a-f-]{36}$/i.test(studentId||'')||typeof programmeCode!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])-01$/.test(billingMonth||'')||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueOn||'')||!['all','full_time','after_school'].includes(deliveryMode)||!['all','science','arts','social_science'].includes(studyTrack))return res.status(400).json({error:'Valid student, programme, billing month, schedule and study track required.'});
+ const applicationAliases=programmeCode==='OLEVEL'?['OLEVEL','WAEC','NECO','NABTEB']:[programmeCode];
+ const enrolled=await db.from('local_student_applications').select('id').eq('account_id',studentId).in('programme',applicationAliases).eq('status','approved').limit(1);
  if(enrolled.error)throw enrolled.error;
  if(!enrolled.data?.length)return res.status(409).json({error:'Student is not approved for this programme.'});
- const rate=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',programmeCode).lte('effective_month',billingMonth).order('effective_month',{ascending:false}).limit(1);
+ const rate=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',programmeCode).eq('delivery_mode',deliveryMode).eq('study_track',studyTrack).lte('effective_month',billingMonth).order('effective_month',{ascending:false}).limit(1);
  if(rate.error)throw rate.error;
- if(!rate.data?.length)return res.status(409).json({error:'No approved monthly fee rate for this programme and month.'});
- const result=await db.from('upec_student_monthly_fees').insert({student_account_id:studentId,programme_code:programmeCode,billing_month:billingMonth,due_on:dueOn,amount_due_ngn:rate.data[0].monthly_amount_ngn}).select('id,programme_code,billing_month,due_on,amount_due_ngn,status').single();
- if(result.error?.code==='23505')return res.status(409).json({error:'Monthly invoice already exists for this student and programme.'});
+ if(!rate.data?.length)return res.status(409).json({error:'No approved monthly fee rate exists for this programme, schedule, track and month. A-Level tuition has not been published.'});
+ const result=await db.from('upec_student_monthly_fees').insert({student_account_id:studentId,programme_code:programmeCode,delivery_mode:deliveryMode,study_track:studyTrack,billing_month:billingMonth,due_on:dueOn,amount_due_ngn:rate.data[0].monthly_amount_ngn}).select('id,programme_code,delivery_mode,study_track,billing_month,due_on,amount_due_ngn,status').single();
+ if(result.error?.code==='23505')return res.status(409).json({error:'Monthly invoice already exists for this student, programme, schedule and track.'});
  if(result.error)throw result.error;
  res.status(201).json({invoice:result.data});
 }));
