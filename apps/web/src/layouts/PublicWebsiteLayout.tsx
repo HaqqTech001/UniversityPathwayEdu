@@ -40,7 +40,6 @@ export default function PublicWebsiteLayout({
   },[currentPath]);
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#0b1a42]">
-      <div aria-hidden="true" className="h-[5px] w-full bg-[linear-gradient(110deg,#C62839_0%,#C62839_49.8%,#111A43_50%,#111A43_100%)]" />
       <Header currentPath={currentPath} onNavigate={onNavigate} />
       <div ref={mainRef} className="flex-1">{children}</div>
       <Footer onNavigate={onNavigate} />
