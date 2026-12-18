@@ -532,7 +532,9 @@ router.post('/finance/registration-invoices',permit('finance.manage'),wrap(async
  if(applicationError)throw applicationError;if(!application)return res.status(404).json({error:'Application not found.'});
  if(!application.submitted_at)return res.status(409).json({error:'Application must be submitted before registration billing.'});
  const date=(application.submitted_at||new Date().toISOString()).slice(0,10);
- const {data:rates,error:ratesError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code',application.programme).lte('effective_month',date.slice(0,7)+'-01').order('effective_month',{ascending:false}).limit(1);
+ const registrationProgrammeCode=['IJMB','JUPEB','ALEVEL'].includes(String(application.programme).toUpperCase())?'ALEVEL':['JAMB'].includes(String(application.programme).toUpperCase())?'JAMB':['OLEVEL','WAEC','NECO','NABTEB'].includes(String(application.programme).toUpperCase())?'OLEVEL':null;
+ if(!registrationProgrammeCode)return res.status(409).json({error:'No registration fee category is configured for this programme.'});
+ const {data:rates,error:ratesError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code',registrationProgrammeCode).lte('effective_month',date.slice(0,7)+'-01').order('effective_month',{ascending:false}).limit(1);
  if(ratesError)throw ratesError;if(!rates?.length)return res.status(409).json({error:'No programme registration fee rate was effective at application submission.'});
  const {data,error}=await db.from('upec_registration_invoices').insert({student_account_id:application.account_id,programme_code:application.programme,academic_session:application.academic_session,fee_amount_ngn:rates[0].amount_ngn,issued_by:req.actor.sub}).select('id,status,fee_amount_ngn').single();
  if(error?.code==='23505')return res.status(409).json({error:'Registration invoice already exists for this student, programme and session.'});
