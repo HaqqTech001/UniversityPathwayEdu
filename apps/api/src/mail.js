@@ -54,7 +54,7 @@ export async function sendEmail({ to, subject, text, html }) {
     const detail = typeof result.message === 'string' ? result.message : 'Resend rejected the email request';
     throw new Error('Email delivery failed (Resend HTTP ' + response.status + '): ' + detail);
   }
-  return { messageId: result.id, accepted: Array.isArray(to) ? to : [to], rejected: [] };;
+  return { messageId: result.id, accepted: Array.isArray(to) ? to : [to], rejected: [] };
 }
 
 // This module is server-only. Do not expose a public arbitrary-email endpoint.
