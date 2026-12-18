@@ -1,40 +1,18 @@
-import nodemailer from 'nodemailer';
-
-const transportTimeouts={connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000};
-const providers = {
-  gmail: () => ({
-    ...transportTimeouts,
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
-    auth: { user: required('GMAIL_USER'), pass: required('GMAIL_APP_PASSWORD') },
-  }),
-  smtp: () => ({
-    ...transportTimeouts,
-    host: required('SMTP_HOST'),
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: process.env.SMTP_SECURE !== 'false',
-    auth: { user: required('SMTP_USER'), pass: required('SMTP_PASSWORD') },
-  }),
-};
-
 function required(key) {
   const value = process.env[key]?.trim();
   if (!value) throw new Error('Missing email configuration: ' + key);
   return value;
 }
 
-let transporter;
-let activeProvider;
-
+// Resend uses HTTPS, avoiding SMTP port restrictions on Render free services.
 export function getMailer() {
-  const provider = process.env.MAIL_PROVIDER || 'gmail';
-  if (!providers[provider]) throw new Error('Unsupported mail provider: ' + provider);
-  if (!transporter || activeProvider !== provider) {
-    transporter = nodemailer.createTransport(providers[provider]());
-    activeProvider = provider;
+  const provider = process.env.MAIL_PROVIDER || 'resend';
+  if (provider !== 'resend') {
+    throw new Error('Unsupported mail provider: ' + provider + '. Configure MAIL_PROVIDER=resend.');
   }
-  return transporter;
+  required('RESEND_API_KEY');
+  required('MAIL_FROM');
+  return { provider };
 }
 
 export async function sendEmail({ to, subject, text, html }) {
@@ -48,10 +26,35 @@ export async function sendEmail({ to, subject, text, html }) {
     const image=logo?'<img src="'+safe(logo)+'" width="220" alt="University Pathway Educational Consult" style="display:block;width:220px;max-width:100%;height:auto;border:0;margin:0 0 18px">':'<div style="font-size:22px;font-weight:800;letter-spacing:-.5px;color:#fff">UNIVERSITY PATHWAY</div><div style="font-size:11px;letter-spacing:2px;color:#f2c36f;text-transform:uppercase;margin-top:4px">Educational Consult</div>';
     html='<!doctype html><html><body style="margin:0;padding:32px 12px;background:#f3f5fa;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;margin:0 auto;border-collapse:separate"><tr><td style="background:#111a43;padding:30px 34px 26px;border-radius:20px 20px 0 0;border-bottom:4px solid #c62839">'+image+'<div style="color:#cbd5e1;font-size:11px;letter-spacing:1.5px;text-transform:uppercase">Student &amp; Academic Services</div></td></tr><tr><td style="background:#fff;padding:34px 34px 28px"><div style="font-size:11px;font-weight:700;letter-spacing:1.5px;color:#c62839;text-transform:uppercase;margin-bottom:12px">Official communication</div><h1 style="margin:0 0 22px;color:#111a43;font-size:25px;line-height:1.25">'+safe(subject)+'</h1>'+paragraphs+'<div style="margin-top:28px;padding:16px 18px;background:#f7f8fc;border-left:3px solid #d5a75b;border-radius:8px;color:#475569;font-size:12px;line-height:1.7">For your security, use the official student portal to review account or application information. UPEC will never ask you to share your password or verification code.</div></td></tr><tr><td style="padding:22px 30px;background:#0b1538;border-radius:0 0 20px 20px;color:#cbd5e1;font-size:11px;line-height:1.8"><strong style="color:#fff">University Pathway Educational Consult</strong><br>23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State.<br><span style="color:#94a3b8">This is an official automated message. Please do not reply directly to this email.</span></td></tr></table></body></html>';
   }
-  return getMailer().sendMail({
+  const message = {
     from: { name: process.env.MAIL_FROM_NAME || 'University Pathway Educational Consult', address: sender },
-    to, subject, text, ...(html ? { html } : {}),
+    to,
+    subject,
+    ...(text ? { text } : {}),
+    ...(html ? { html } : {}),
+    ...(process.env.MAIL_REPLY_TO?.trim() ? { reply_to: process.env.MAIL_REPLY_TO.trim() } : {}),
+  };
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + required('RESEND_API_KEY'),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: message.from.name + ' <' + message.from.address + '>',
+      to: Array.isArray(to) ? to : [to],
+      subject,
+      ...(text ? { text } : {}),
+      ...(html ? { html } : {}),
+      ...(message.reply_to ? { reply_to: message.reply_to } : {}),
+    }),
   });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof result.message === 'string' ? result.message : 'Resend rejected the email request';
+    throw new Error('Email delivery failed (Resend HTTP ' + response.status + '): ' + detail);
+  }
+  return { messageId: result.id, accepted: Array.isArray(to) ? to : [to], rejected: [] };;
 }
 
 // This module is server-only. Do not expose a public arbitrary-email endpoint.
