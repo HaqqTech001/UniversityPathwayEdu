@@ -17,35 +17,35 @@ interface PageProps {
 }
 
 export default function ProgrammesPage({ onNavigate }: PageProps) {
-  const [activeTab, setActiveTab] = useState<'all' | 'ijmb' | 'olevel' | 'jamb' | 'extramural'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'alevel' | 'olevel' | 'jamb' | 'private'>('all');
 
   // UPEC's public catalogue contains only its four confirmed offerings.
   const programmes = [
     {
-      id: 'ijmb',
-      category: 'ijmb',
-      title: 'IJMB Programme',
-      badge: 'Advanced Level Preparation',
+      id: 'alevel',
+      category: 'alevel',
+      title: 'A-Level Programmes',
+      badge: 'Advanced Level Preparation · IJMB & JUPEB',
       icon: Landmark,
       badgeColor: 'bg-[#d5a75b]',
       image: 'https://images.pexels.com/photos/6684358/pexels-photo-6684358.jpeg?auto=compress&cs=tinysrgb&w=1800',
-      description: 'Prepare for the Interim Joint Matriculation Board examination through structured subject teaching, guided study and examination practice.',
-      highlights: ['IJMB subject-combination guidance', 'Structured classroom teaching and academic support', 'Past-question practice and mock assessments', 'Guidance on Direct Entry progression'],
-      duration: 'Academic session; confirm current schedule with admissions',
-      feeInfo: 'Current fees are provided by the admissions office.',
+      description: 'Prepare for advanced-level examinations through structured subject teaching, guided study and examination practice.',
+      highlights: ['IJMB (Interim Joint Matriculation Board)', 'JUPEB (Joint Universities Preliminary Examinations Board)', 'Subject-combination guidance and academic support', 'Guidance on Direct Entry progression'],
+      duration: 'Programme schedule confirmed by admissions',
+      feeInfo: 'A-Level fees have not yet been published. Contact admissions for the approved fee schedule.',
     },
     {
       id: 'olevel',
       category: 'olevel',
-      title: "O'Level Preparation",
+      title: 'SSCE Coaching (WAEC, NECO & NABTEB)',
       badge: 'Secondary Examination Preparation',
       icon: BookOpen,
       badgeColor: 'bg-[#0b1a42]',
       image: 'https://images.pexels.com/photos/6683675/pexels-photo-6683675.jpeg?auto=compress&cs=tinysrgb&w=1800',
-      description: 'Structured preparation and subject support for candidates preparing for O’Level examinations.',
-      highlights: ['WAEC, NECO and other configured O’Level preparation', 'Subject-focused lessons and revision', 'Practical and theory preparation where applicable', 'Continuous assessment and mock examinations'],
-      duration: 'Available study periods are confirmed by admissions',
-      feeInfo: 'Current fees are provided by the admissions office.',
+      description: 'Structured coaching for candidates preparing for WAEC, NECO and NABTEB, with Science, Arts and Social Science study tracks.',
+      highlights: ['Full-Time Coaching: 8:00 a.m. – 6:00 p.m.', 'After-School Coaching: 4:00 p.m. – 6:00 p.m.', 'Science, Arts and Social Science tracks', 'Science practical included in the Full-Time Science fee', 'Subject revision, assessments and mock examinations'],
+      duration: 'Monthly coaching',
+      feeInfo: 'Full-Time: ₦55,000/month (all tracks; Science includes practical). After-School: ₦35,000/month (all tracks).',
     },
     {
       id: 'jamb',
@@ -56,22 +56,22 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badgeColor: 'bg-[#c62839]',
       image: 'https://images.pexels.com/photos/35571660/pexels-photo-35571660.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Prepare for the Unified Tertiary Matriculation Examination with subject-focused teaching, past-question analysis and CBT practice.',
-      highlights: ['UTME subject-combination guidance', 'Complete syllabus coverage and revision', 'Past-question practice and mock CBT', 'Progress monitoring and examination strategies'],
-      duration: 'Session and coaching options confirmed by admissions',
-      feeInfo: 'Current fees are provided by the admissions office.',
+      highlights: ['Full-Time Coaching: 8:00 a.m. – 6:00 p.m.', 'After-School Coaching: 4:00 p.m. – 6:00 p.m.', 'UTME subject-combination guidance', 'Complete syllabus coverage, mock CBT and examination strategies'],
+      duration: 'Monthly coaching',
+      feeInfo: 'Full-Time: ₦55,000/month. After-School: ₦35,000/month.',
     },
     {
-      id: 'extramural',
-      category: 'extramural',
-      title: 'Extramural Lessons',
+      id: 'private',
+      category: 'private',
+      title: 'Private Tutoring',
       badge: 'Flexible Academic Support',
       icon: Users,
       badgeColor: 'bg-[#111A43]',
       image: 'https://images.pexels.com/photos/5940710/pexels-photo-5940710.jpeg?auto=compress&cs=tinysrgb&w=2200',
-      description: 'Request additional lessons or academic consultation with flexible coaching arrangements, subject to tutor and centre availability.',
-      highlights: ['Online or physical coaching options', 'Choose from available lesson offerings', 'Preferred session and schedule requests', 'Booking confirmation and fee details from UPEC'],
-      duration: 'Arranged according to the selected service',
-      feeInfo: 'Fees depend on the selected service and arrangement.',
+      description: 'Personalised academic support through home lessons or private lessons delivered at the Pathway centre.',
+      highlights: ['Home Lesson', 'Private Lesson at Pathway', 'Individual learning support', 'Schedule arranged with the centre'],
+      duration: 'Arranged with admissions',
+      feeInfo: 'Home Lesson: ₦100,000. Private Lesson at Pathway: ₦85,000.',
     },
   ];
 
@@ -136,10 +136,10 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
           <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
             {[
               { id: 'all', label: 'All Programmes' },
-              { id: 'ijmb', label: 'IJMB' },
+              { id: 'alevel', label: 'A-Level (IJMB & JUPEB)' },
               { id: 'olevel', label: "O'Level" },
               { id: 'jamb', label: 'JAMB' },
-              { id: 'extramural', label: 'Extramural Lessons' },
+              { id: 'private', label: 'Private Tutoring' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -212,10 +212,12 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
                       <div className="text-xs">
                         <span className="text-slate-400 block font-medium">Duration:</span>
                         <strong className="text-[#0b1a42]">{item.duration}</strong>
+                        <span className="text-slate-500 block mt-2 font-medium">Fees:</span>
+                        <strong className="text-[#0b1a42] leading-relaxed">{item.feeInfo}</strong>
                       </div>
                       <button
                         type="button"
-                        onClick={() => { if (item.id === 'extramural') { onNavigate('/student/portal#services'); return; } window.sessionStorage.setItem('upec_selected_programme', item.title); onNavigate('/apply'); }}
+                        onClick={() => { if (item.id === 'private') { onNavigate('/student/portal#services'); return; } window.sessionStorage.setItem('upec_selected_programme', item.title); onNavigate('/apply'); }}
                         className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#b01f30] text-white text-xs sm:text-sm font-bold shadow-md transition-all"
                       >
                         Apply Now <ArrowRight size={14} />
