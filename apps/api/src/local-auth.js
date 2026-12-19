@@ -61,6 +61,7 @@ async function issueCode(account, purpose) {
   const studentIdText = (purpose === 'signup' && studentId) ? `\n\nYour official Student ID is: ${studentId}\nYou can use this Student ID or your email address to sign in to your student portal.\n` : '';
 
   await sendEmail({
+    sender: 'noreply',
     to: account.email,
     subject: purpose === 'signup' ? `Your verification code & Student ID (${studentId || 'UPEC'}) — University Pathway` : 'Password recovery — University Pathway Educational Consult',
     text: `Your security code is ${code}. It expires in 10 minutes. Never share it.${studentIdText}`,
