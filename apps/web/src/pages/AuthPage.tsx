@@ -45,7 +45,7 @@ interface AuthPageProps {
 export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPageProps) {
   const { login, loginWithGoogle, registerAccount, verifyEmail, resetPassword, changePassword } = useAuth();
 
-  const [authMode, setAuthMode] = useState<AuthMode>(() => window.location.pathname.includes('reset-password') ? 'reset-password' : initialMode);
+  const [authMode, setAuthMode] = useState<AuthMode>(() => window.location.pathname.includes('reset-password') ? 'reset-password' : (initialMode==='signin' && (new URLSearchParams(window.location.search).has('email')||window.sessionStorage.getItem('upec_pending_verification_email')) ? 'email-verify' : initialMode));
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -80,7 +80,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const [otpCode, setOtpCode] = useState('');
 
   // Email verification inputs
-  const [verificationEmail, setVerificationEmail] = useState('');
+  const [verificationEmail, setVerificationEmail] = useState(()=>new URLSearchParams(window.location.search).get('email')||window.sessionStorage.getItem('upec_pending_verification_email')||'');
   const [emailToken, setEmailToken] = useState('');
   const [resendSeconds, setResendSeconds] = useState(0);
   const [recoveryRequested, setRecoveryRequested] = useState(false);
@@ -101,6 +101,11 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     const timer = window.setTimeout(() => setResendSeconds(n => Math.max(0, n - 1)), 1000);
     return () => window.clearTimeout(timer);
   }, [resendSeconds]);
+  const formatResendCountdown = (seconds:number) => {
+    const minutes=Math.floor(seconds/60);
+    const remaining=seconds%60;
+    return `${String(minutes).padStart(2,'0')}:${String(remaining).padStart(2,'0')} mins`;
+  };
   const resendCode = async (kind: 'signup' | 'recovery') => {
     const email = (kind === 'signup' ? verificationEmail : recoveryIdentifier).trim();
     if (!email || resendSeconds > 0 || authLoading) return;
@@ -122,15 +127,30 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     setAuthLoading(true);
     const processing = startUpecProcessing('Verifying your details and preparing your student workspace…');
 
-    let res: {success:boolean;error?:string};
+    let res: {success:boolean;error?:string;requiresEmailVerification?:boolean;email?:string;resendAfterSeconds?:number};
     try { res = await login(loginIdentifier, loginPassword); }
     catch { res = {success:false,error:'Unable to sign in. Please check your connection and try again.'}; }
-    finally { setAuthLoading(false); processing.end(); }
+    finally { setAuthLoading(false); }
 
     if (res.success) {
+      processing.end();
       if(rememberMe)window.localStorage.setItem('upec_remembered_identifier',loginIdentifier.trim());else window.localStorage.removeItem('upec_remembered_identifier');
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
       window.setTimeout(() => processing.end(), 650);
+    } else if(res.requiresEmailVerification) {
+      const email=(res.email||(loginIdentifier.includes('@')?loginIdentifier.trim():'')).trim();
+      if(!email){
+        processing.end();
+        setAuthError('Your email address has not been verified. Please contact support to recover your registered email address.');
+        return;
+      }
+      window.sessionStorage.setItem('upec_pending_verification_email',email);
+      setVerificationEmail(email);
+      setEmailToken('');
+      setResendSeconds(Math.max(0,res.resendAfterSeconds||0));
+      notifyPortal('warning','Your email address has not been verified. Redirecting you to email verification now.',6500);
+      onNavigate('/student/verify-email');
+      window.setTimeout(() => processing.end(), 900);
     } else {
       processing.end();
       setAuthError(res.error || 'Invalid credentials. Please verify your details.');
@@ -783,8 +803,13 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                   <CheckCircle2 size={16} />
                   <span>Confirm Email</span>
                 </button>
-                <button type="button" onClick={()=>void resendCode('signup')} disabled={authLoading || resendSeconds>0} className="w-full text-xs font-bold text-[#c62839] disabled:text-slate-400">
-                  {resendSeconds>0 ? `Resend verification code in ${resendSeconds}s` : 'Resend verification code'}
+                <button
+                  type="button"
+                  onClick={()=>void resendCode('signup')}
+                  disabled={authLoading || resendSeconds>0 || !verificationEmail.trim()}
+                  className="w-full min-h-[46px] rounded-xl border-2 border-[#111A43] bg-white px-4 py-3 text-xs font-extrabold text-[#111A43] shadow-sm transition-all hover:bg-[#f3f5fb] active:scale-[.99] disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
+                >
+                  {authLoading ? 'Sending Code…' : resendSeconds>0 ? `Resend Code after ${formatResendCountdown(resendSeconds)}` : 'Resend Code'}
                 </button>
               </form>
             )}
