@@ -245,7 +245,22 @@ router.post('/login',wrap(async(req,res)=>{
     await delay();
     return respond(res,401,'Incorrect email/Student ID or password.');
   }
-  if(!account.verified_at)return respond(res,403,'Verify your email before signing in');
+  if(!account.verified_at){
+    const {data:lastChallenge,error:lastChallengeError}=await db.from('local_auth_challenges')
+      .select('created_at').eq('account_id',account.id).eq('purpose','signup')
+      .order('created_at',{ascending:false}).limit(1).maybeSingle();
+    if(lastChallengeError)throw lastChallengeError;
+    const createdAt=lastChallenge?.created_at?new Date(lastChallenge.created_at).getTime():0;
+    const retryAfterSeconds=createdAt
+      ? Math.max(0,Math.ceil((60000-(Date.now()-createdAt))/1000))
+      : 0;
+    return res.status(403).json({
+      error:'Your email address has not been verified yet.',
+      code:'EMAIL_NOT_VERIFIED',
+      email:account.email,
+      retryAfterSeconds
+    });
+  }
 
   let studentId = account.student_id;
   if (!studentId) {
@@ -339,6 +354,79 @@ router.post('/reset',wrap(async(req,res)=>{
   if(saveError)throw saveError;
   res.json({message:'Password updated'});
 }));
+
+router.post('/google',wrap(async(req,res)=>{
+  const credential=String(req.body?.credential||'').trim();
+  const clientId=process.env.GOOGLE_CLIENT_ID;
+  if(!clientId)return respond(res,503,'Google sign-in is not configured yet.');
+  if(!credential||credential.length>10000)return respond(res,400,'Google sign-in could not be verified.');
+
+  const verification=await fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(credential),{headers:{Accept:'application/json'}});
+  if(!verification.ok)return respond(res,401,'Google sign-in could not be verified. Please try again.');
+  const identity=await verification.json();
+  const issuerOk=['accounts.google.com','https://accounts.google.com'].includes(identity.iss);
+  const expiry=Number(identity.exp||0);
+  const email=normalize(identity.email);
+  const verified=identity.email_verified===true||identity.email_verified==='true';
+  if(identity.aud!==clientId||!issuerOk||!identity.sub||!emailPattern.test(email)||!verified||expiry*1000<=Date.now()){
+    return respond(res,401,'Google could not verify this account. Please use a verified Google email address.');
+  }
+
+  let {data:account,error:lookupError}=await db.from('local_accounts')
+    .select('id,email,full_name,phone,verified_at,student_id,google_sub')
+    .eq('google_sub',identity.sub).maybeSingle();
+  if(lookupError)throw lookupError;
+
+  if(!account){
+    const {data:emailAccount,error:emailError}=await db.from('local_accounts')
+      .select('id,email,full_name,phone,verified_at,student_id,google_sub')
+      .eq('email',email).maybeSingle();
+    if(emailError)throw emailError;
+    if(emailAccount){
+      if(emailAccount.google_sub&&emailAccount.google_sub!==identity.sub){
+        return respond(res,409,'This email is already linked to another Google account. Sign in using your existing method.');
+      }
+      const {data:linked,error:linkError}=await db.from('local_accounts').update({
+        google_sub:identity.sub,
+        verified_at:emailAccount.verified_at||new Date().toISOString(),
+        full_name:emailAccount.full_name||String(identity.name||email.split('@')[0]).trim(),
+        updated_at:new Date().toISOString()
+      }).eq('id',emailAccount.id)
+        .select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
+      if(linkError)throw linkError;
+      account=linked;
+    }else{
+      const randomPassword=crypto.randomBytes(48).toString('hex');
+      const {data:created,error:createError}=await db.from('local_accounts').insert({
+        email,
+        full_name:String(identity.name||email.split('@')[0]).trim().slice(0,160),
+        phone:'',
+        password_hash:await hashPassword(randomPassword),
+        verified_at:new Date().toISOString(),
+        google_sub:identity.sub
+      }).select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
+      if(createError){
+        if(createError.code==='23505')return respond(res,409,'This Google account is already registered. Please try signing in again.');
+        throw createError;
+      }
+      account=created;
+    }
+  }
+
+  if(!account.verified_at){
+    const {data:verifiedAccount,error:verifyError}=await db.from('local_accounts').update({verified_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+      .eq('id',account.id).select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
+    if(verifyError)throw verifyError;
+    account=verifiedAccount;
+  }
+  let studentId=account.student_id;
+  if(!studentId)studentId=await assignStudentId(account.id,new Date());
+  res.json({
+    token:signToken({sub:account.id,role:'student'},7*24*60*60),
+    user:{id:account.id,studentId:studentId||null,email:account.email,fullName:account.full_name,phone:account.phone||'',isEmailVerified:true}
+  });
+}));
+
 router.get('/me',requireRole('student'),wrap(async(req,res)=>{
   let {data,error}=await db.from('local_accounts').select('id,email,full_name,phone,verified_at,student_id').eq('id',req.actor.sub).single();
   if(error && error.code==='42703'){
