@@ -32,7 +32,6 @@ export async function sendEmail({ to, subject, text, html, sender: senderType = 
   const sender = process.env[senderKey]?.trim() || legacyDefault || required(senderKey);
   const senderReplyToKey = senderType === 'support' ? 'MAIL_REPLY_TO_SUPPORT' : senderType === 'admissions' ? 'MAIL_REPLY_TO_ADMISSIONS' : 'MAIL_REPLY_TO_NOREPLY';
   const configuredReplyTo = replyTo?.trim()
-    || (senderReplyToKey ? process.env[senderReplyToKey]?.trim() : '')
     || process.env[senderReplyToKey]?.trim()
     || process.env.MAIL_REPLY_TO?.trim()
     || '';
