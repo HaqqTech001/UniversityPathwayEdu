@@ -82,7 +82,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   // Email verification inputs
   const [verificationEmail, setVerificationEmail] = useState(()=>new URLSearchParams(window.location.search).get('email')||window.sessionStorage.getItem('upec_pending_verification_email')||'');
   const [emailToken, setEmailToken] = useState('');
-  const [resendSeconds, setResendSeconds] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(()=>Math.max(0,Math.ceil((Number(window.sessionStorage.getItem('upec_resend_available_at')||0)-Date.now())/1000)));
   const [recoveryRequested, setRecoveryRequested] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState('');
   const [registeredStudentId, setRegisteredStudentId] = useState<string | null>(null);
@@ -113,6 +113,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     try {
       await upecAuthApi.resend(email,kind);
       setResendSeconds(60);
+      window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+60000));
       setAuthSuccess(kind === 'signup' ? 'A new verification code has been requested. Check your inbox and spam folder.' : 'If this address is registered, new recovery instructions will arrive shortly.');
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Unable to resend. Please try again.');
@@ -133,6 +134,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     finally { setAuthLoading(false); }
 
     if (res.success) {
+      window.sessionStorage.removeItem('upec_pending_verification_email');
+      window.sessionStorage.removeItem('upec_resend_available_at');
       processing.end();
       if(rememberMe)window.localStorage.setItem('upec_remembered_identifier',loginIdentifier.trim());else window.localStorage.removeItem('upec_remembered_identifier');
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
@@ -147,7 +150,10 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       window.sessionStorage.setItem('upec_pending_verification_email',email);
       setVerificationEmail(email);
       setEmailToken('');
-      setResendSeconds(Math.max(0,res.resendAfterSeconds||0));
+      const resendDelay=Math.max(0,res.resendAfterSeconds||0);
+      setResendSeconds(resendDelay);
+      if(resendDelay>0)window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+resendDelay*1000));
+      else window.sessionStorage.removeItem('upec_resend_available_at');
       notifyPortal('warning','Your email address has not been verified. Redirecting you to email verification now.',6500);
       onNavigate('/student/verify-email');
       window.setTimeout(() => processing.end(), 900);
@@ -251,6 +257,8 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     setAuthLoading(false);
     if(!verified)setAuthError('Verification failed. Check your email and confirmation code.');
     else {
+      window.sessionStorage.removeItem('upec_pending_verification_email');
+      window.sessionStorage.removeItem('upec_resend_available_at');
       setAuthSuccess(
         registeredStudentId
           ? `Email verified! You can now sign in using your official Student ID (${registeredStudentId}) or your email.`
