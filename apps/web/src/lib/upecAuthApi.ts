@@ -69,6 +69,8 @@ export const upecAuthApi = {
     post<{message:string}>('/resend', { email, identifier: email, purpose }),
   login: (identifier: string, password: string) =>
     post<LoginResult>('/login', { identifier, email: identifier, password }),
+  googleLogin: (credential: string) =>
+    post<LoginResult>('/google', { credential }),
   resolveIdentifier: (identifier: string, password?: string) =>
     post<{resolved?: boolean; email?: string; validFormat?: boolean; type?: string}>('/resolve-identifier', { identifier, password }),
   recover: (email: string) =>
