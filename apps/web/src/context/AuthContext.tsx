@@ -60,6 +60,7 @@ interface AuthContextType {
   currentUser: StudentUser | null;
   isAuthenticated: boolean;
   login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<{ success: boolean; error?: string }>;
+  loginWithGoogle: (credential: string) => Promise<{ success: boolean; error?: string }>;
   loginAsDemoStudent: () => void;
   registerAccount: (fullName: string, email: string, phone: string, pass: string) => Promise<{ success: boolean; studentId?: string; error?: string }>;
   verifyEmail: (code: string, email?: string) => Promise<boolean>;
@@ -180,6 +181,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     catch(error){return {success:false,error:error instanceof Error?error.message:'Sign in failed'};}
   };
+
+  const loginWithGoogle=async(credential:string)=>{
+    try{
+      void unlinkBrowserPushIdentity().catch(()=>{});
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_CACHE_KEY);
+      sessionStorage.removeItem('upec_selected_programme');
+      setCurrentUser(null);
+      const result=await upecAuthApi.googleLogin(credential);
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.setItem(TOKEN_KEY,result.token);
+      const dashboardLoaded=await refresh();
+      if(!getStudentToken())return {success:false,error:'Your login session could not be verified. Please try again.'};
+      if(!dashboardLoaded&&result.user){
+        const fallbackUser:StudentUser={
+          id:result.user.id,studentId:result.user.studentId||'',regNumber:'',
+          fullName:result.user.fullName,email:result.user.email,phone:result.user.phone,
+          isEmailVerified:true,profileCompleted:false,biodataEditAllowed:false,programmeChangeAllowed:false,
+          biodata:emptyBiodata(result.user.email,result.user.fullName,result.user.phone),application:null
+        };
+        setCurrentUser(fallbackUser);
+        cacheUser(fallbackUser);
+        window.setTimeout(()=>{void refresh();},2000);
+      }
+      return {success:true};
+    }catch(error){
+      return {success:false,error:error instanceof Error?error.message:'Google sign-in failed. Please try again.'};
+    }
+  };
+
   const registerAccount=async(fullName:string,email:string,phone:string,pass:string)=>{
     try{
       const res = await upecAuthApi.register(fullName,email,phone,pass);
@@ -245,7 +277,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginAsDemoStudent=()=>{console.warn('Demo authentication is disabled.');};
   return <AuthContext.Provider value={{
     currentUser:ready?currentUser:null,isAuthenticated:ready&&!!currentUser&&currentUser.isEmailVerified,
-    login,registerAccount,verifyEmail,logout,resetPassword,changePassword,
+    login,loginWithGoogle,registerAccount,verifyEmail,logout,resetPassword,changePassword,
     loginAsDemoStudent,updateBiodata,refreshStudent:refresh,saveApplicationDraft,submitApplication,
   }}>{children}</AuthContext.Provider>;
 };
