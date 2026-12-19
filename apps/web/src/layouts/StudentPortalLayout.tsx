@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   ExternalLink,
   ChevronLeft,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
@@ -51,6 +52,7 @@ interface StudentPortalLayoutProps {
   onTabChange: (tabId: string) => void;
   onNavigate: (path: string) => void;
   children: React.ReactNode;
+  lockedTabs?: string[];
 }
 
 export default function StudentPortalLayout({
@@ -58,6 +60,7 @@ export default function StudentPortalLayout({
   onTabChange,
   onNavigate,
   children,
+  lockedTabs = [],
 }: StudentPortalLayoutProps) {
   const { currentUser, logout } = useAuth();
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -66,10 +69,11 @@ export default function StudentPortalLayout({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   useEffect(() => {
     let mounted=true;
-    const refresh=async()=>{const token=getStudentToken();if(!token)return;try{const data=await upecAuthApi.studentNotifications(token);if(mounted)setUnreadCount(data.notifications.filter(n=>!n.read).length);}catch{ /* notification access must never block portal navigation */ }};
-    void refresh();const timer=window.setInterval(()=>void refresh(),30000);
+    const refresh=async()=>{const token=getStudentToken();if(!token){if(mounted)setUnreadCount(0);return;}try{const data=await upecAuthApi.studentNotifications(token);if(mounted)setUnreadCount(Array.isArray(data.notifications)?data.notifications.filter(n=>!n.read).length:0);}catch{ /* notification access must never block portal navigation */ }};
+    void refresh();const timer=window.setInterval(()=>void refresh(),15000);
     window.addEventListener('upec-notifications-changed',refresh);
-    return()=>{mounted=false;window.clearInterval(timer);window.removeEventListener('upec-notifications-changed',refresh);};
+    window.addEventListener('upec:student-notifications-refresh',refresh);
+    return()=>{mounted=false;window.clearInterval(timer);window.removeEventListener('upec-notifications-changed',refresh);window.removeEventListener('upec:student-notifications-refresh',refresh);};
   },[activeTab]);
 
   useEffect(() => {
@@ -160,7 +164,7 @@ export default function StudentPortalLayout({
           {/* Right: Notifications, Identity Card & Logout */}
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Notifications open the dedicated notification centre. */}
-            <button type="button" onClick={() => handleSelectTab('notifications')} aria-label="Open notifications" title="Notifications" className="relative inline-flex shrink-0 rounded-xl bg-white/5 p-2.5 text-slate-200 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0bb5b]">
+            <button type="button" onClick={() => handleSelectTab('notifications')} aria-label={unreadCount ? `Open notifications, ${unreadCount} unread` : 'Open notifications'} title={unreadCount ? `${unreadCount} unread notifications` : 'Notifications'} className="relative inline-flex shrink-0 rounded-xl bg-white/5 p-2.5 text-slate-200 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0bb5b]">
               <Bell size={18} />
               {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#c62839] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#08163b]" aria-label={`${unreadCount} unread notifications`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
@@ -218,6 +222,7 @@ export default function StudentPortalLayout({
             {STUDENT_PORTAL_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const isLocked = lockedTabs.includes(item.id);
               return (
                 <button
                   key={item.id}
@@ -234,6 +239,8 @@ export default function StudentPortalLayout({
                   {!isDesktopCollapsed && (
                     <>
                       <span className="flex-1 text-left truncate">{item.label}</span>
+                      {isLocked && <Lock size={13} className="shrink-0 text-[#f0bb5b]" aria-label="Approval required" />}
+                      {item.id === 'notifications' && unreadCount > 0 && <span className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-[#c62839] px-1.5 text-[9px] font-extrabold text-white ${isActive ? 'ring-1 ring-white/40' : ''}`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
                       {item.badge && (
                         <span
                           className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
@@ -309,6 +316,7 @@ export default function StudentPortalLayout({
                 {STUDENT_PORTAL_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
+                  const isLocked = lockedTabs.includes(item.id);
                   return (
                     <button
                       key={item.id}
@@ -322,6 +330,7 @@ export default function StudentPortalLayout({
                     >
                       <Icon size={18} className="shrink-0" />
                       <span className="flex-1 text-left">{item.label}</span>
+                      {isLocked && <Lock size={13} className="shrink-0 text-[#f0bb5b]" aria-label="Approval required" />}
                       {item.badge && (
                         <span
                           className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${

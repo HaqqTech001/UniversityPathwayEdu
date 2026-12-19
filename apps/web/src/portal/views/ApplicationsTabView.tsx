@@ -3,6 +3,8 @@ import {
   FileCheck,
   CheckCircle2,
   Clock,
+  Sparkles,
+  ShieldCheck,
   AlertCircle,
   ChevronRight,
   Download,
@@ -14,11 +16,11 @@ import {
   HelpCircle,
   FileText,
   Printer,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import StudentApplicationRegister from '../StudentApplicationRegister';
+import { notifyPortal } from '../../components/PortalToasts';
 import StudentHostelRequests from '../StudentHostelRequests';
 import CommonApplicationForm from '../CommonApplicationForm';
 import ConductAcknowledgement from '../ConductAcknowledgement';
@@ -58,6 +60,42 @@ export default function ApplicationsTabView({
   const [photoStatus, setPhotoStatus] = useState<'idle'|'checking'|'ready'|'missing'|'error'>('idle');
   const [photoCheckVersion, setPhotoCheckVersion] = useState(0);
   const application = currentUser.application;
+  const draftKey = `upec_application_progress:${currentUser.id}`;
+  const [startedDrafts, setStartedDrafts] = useState<Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>>([]);
+  const syncStartedDrafts = () => {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(draftKey) || '[]');
+      setStartedDrafts(Array.isArray(parsed) ? parsed : []);
+    } catch { setStartedDrafts([]); }
+  };
+  useEffect(() => {
+    syncStartedDrafts();
+    window.addEventListener('upec:application-progress-changed', syncStartedDrafts);
+    window.addEventListener('upec:application-submitted', syncStartedDrafts);
+    window.addEventListener('storage', syncStartedDrafts);
+    return () => {
+      window.removeEventListener('upec:application-progress-changed', syncStartedDrafts);
+      window.removeEventListener('upec:application-submitted', syncStartedDrafts);
+      window.removeEventListener('storage', syncStartedDrafts);
+    };
+  }, [currentUser.id]);
+  const startNewApplication = (resumeDraftId?:string) => {
+    if (!currentUser.profileCompleted) {
+      notifyPortal('info', 'Complete your student profile before starting an application.');
+      onNavigateTab('profile');
+      return;
+    }
+    try {
+      const existing = JSON.parse(window.localStorage.getItem(draftKey) || '[]') as Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>;
+      const unfinished = (resumeDraftId?existing.find(item=>item.id===resumeDraftId&&item.status==='not_completed'):null)||[...existing].reverse().find(item => item.status === 'not_completed');
+      const draftId = unfinished?.id || (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
+      if (!unfinished) existing.push({id:draftId,status:'not_completed',startedAt:new Date().toISOString()});
+      window.localStorage.setItem(draftKey, JSON.stringify(existing));
+      window.sessionStorage.setItem('upec_active_application_draft', draftId);
+    } catch { /* Continue with the wizard if browser storage is unavailable. */ }
+    window.dispatchEvent(new Event('upec:application-progress-changed'));
+    setShowRegisterNew(true);
+  };
 
   useEffect(() => {
     if (!showRegisterNew || !currentUser.profileCompleted) {
@@ -100,7 +138,7 @@ export default function ApplicationsTabView({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setShowRegisterNew(true)}
+            onClick={()=>startNewApplication()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <FileText size={14} />
@@ -149,7 +187,22 @@ export default function ApplicationsTabView({
               <button type="button" onClick={() => onNavigateTab('profile')} className="mt-3 rounded-lg bg-[#111A43] px-4 py-2 font-bold text-white">Complete biodata</button>
             </div>
           ) : photoStatus === 'checking' || photoStatus === 'idle' ? (
-            <p role="status" className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Checking your required profile photograph…</p>
+            <div role="status" aria-live="polite" className="relative isolate overflow-hidden rounded-[26px] border border-[#dce4ef] bg-white px-6 py-12 text-center shadow-[0_18px_48px_rgba(17,26,67,.09)] sm:px-10 sm:py-16">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-[#f5e9eb] blur-3xl"/>
+              <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 -left-16 size-64 rounded-full bg-[#e9eefb] blur-3xl"/>
+              <div className="relative mx-auto grid size-24 place-items-center">
+                <span className="absolute inset-0 animate-ping rounded-full border border-[#c62839]/20"/>
+                <span className="absolute inset-2 animate-spin rounded-full border-[3px] border-transparent border-t-[#c62839] border-r-[#d5a75b]"/>
+                <span className="grid size-16 place-items-center rounded-[22px] bg-[#111A43] text-[#f2ca7b] shadow-lg shadow-[#111A43]/20"><GraduationCap size={30}/></span>
+                <span className="absolute -right-1 top-1 grid size-8 place-items-center rounded-full border-2 border-white bg-emerald-500 text-white shadow"><ShieldCheck size={15}/></span>
+              </div>
+              <p className="relative mt-7 text-[10px] font-extrabold uppercase tracking-[.22em] text-[#c62839]">UPEC · Admissions</p>
+              <h3 className="relative mt-2 text-xl font-black tracking-tight text-[#111A43] sm:text-2xl">Preparing your application workspace</h3>
+              <p className="relative mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">We're securely checking your student profile and getting the application form ready. This will only take a moment.</p>
+              <div className="relative mx-auto mt-7 flex max-w-sm items-center justify-center gap-2 rounded-full border border-[#e4eaf3] bg-[#f8faff] px-4 py-2.5 text-xs font-semibold text-[#34446f]"><Sparkles size={15} className="text-[#c62839]"/> Verifying your profile photograph</div>
+              <div className="relative mx-auto mt-5 h-1.5 max-w-sm overflow-hidden rounded-full bg-[#e9edf5]"><span className="block h-full w-1/3 animate-[upec-loading-bar_1.5s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-[#c62839] to-[#d5a75b]"/></div>
+              <p className="relative mt-3 text-[11px] text-slate-400">Please keep this window open while we finish checking.</p>
+            </div>
           ) : photoStatus === 'missing' ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Upload your recent, clear profile photograph.</p>
@@ -170,13 +223,12 @@ export default function ApplicationsTabView({
           ) : (
             <CommonApplicationForm />
           )}
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <StudentApplicationRegister />
-          </div>
           </div>
           </section>
         </div>
       )}
+
+      <StudentApplicationRegister studentId={currentUser.id} onStartApplication={startNewApplication} />
 
       {/* Main Grid: Left (Current application & details), Right (Deadlines, Actions & Updates) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
@@ -261,18 +313,20 @@ export default function ApplicationsTabView({
               <div className="w-14 h-14 rounded-2xl bg-[#edf3ff] text-[#2456a0] flex items-center justify-center mx-auto mb-4">
                 <GraduationCap size={28} />
               </div>
-              <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
-              <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">
-                You have not submitted a programme application yet. Click below to begin your admission application for IJMB, JUPEB, Cambridge A-Level, or UTME Coaching.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowRegisterNew(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                <FileText size={15} />
-                <span>Start New Application</span>
-              </button>
+              {startedDrafts.some(item => item.status === 'not_completed') ? (
+                <>
+                  <h2 className="text-lg font-bold text-[#111A43]">Application in Progress</h2>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have started your programme application but have not submitted it yet. Continue to complete the remaining steps.</p>
+                  <span className="inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Not completed</span>
+                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); if (draft) window.sessionStorage.setItem('upec_active_application_draft', draft.id); setConductAccepted(true); setShowRegisterNew(true); }} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold">Continue Application <ArrowRight size={15}/></button></div>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have not started a programme application yet. Start an application for IJMB, O’Level or JAMB from the applications list above.</p>
+                  <button type="button" onClick={()=>startNewApplication()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold"><FileText size={15}/>Start New Application</button>
+                </>
+              )}
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 sm:p-7 shadow-xs">

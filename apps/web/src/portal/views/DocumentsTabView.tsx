@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
+import { notifyPortal } from '../../components/PortalToasts';
 
 interface DocumentsTabViewProps {
   currentUser: StudentUser;
@@ -42,41 +43,42 @@ export default function DocumentsTabView({
 }: DocumentsTabViewProps) {
   const [activeFilterTab, setActiveFilterTab] = useState<'required' | 'uploaded' | 'all'>('required');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [selectedKind, setSelectedKind] = useState('academic_result');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState('');
-  const [uploadError, setUploadError] = useState('');
-
-  // Document requirements are labels, never fabricated uploaded records.
+  const application=currentUser.application;
+  const applicationForm=application?.formData||{};
+  const programmeKey=String(application?.programme||applicationForm.programmeCategory||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const isOLevel=programmeKey.includes('olevel')||programmeKey==='ssce';
+  const isIJMB=programmeKey.includes('ijmb');
+  const isJAMB=programmeKey.includes('jamb')||programmeKey==='utme';
+  const hasGraduatedSecondary=applicationForm.hasGraduatedSecondary===true;
+  const showOLevelResult=!isOLevel&&hasGraduatedSecondary&&(isIJMB||isJAMB);
   const requirements: Array<Pick<DocumentItem,'id'|'name'|'category'|'type'|'required'>> = [
-    {id:'academic',name:"O'Level Result (WAEC / NECO / NABTEB)",category:'Academic',type:'academic_result',required:true},
-    {id:'birth',name:'Birth Certificate / Age Declaration',category:'Identification',type:'identification',required:true},
-    {id:'testimonial',name:'Secondary School Testimonial',category:'Academic',type:'certificate',required:true},
+    ...(showOLevelResult?[{id:'academic',name:"O'Level Result (WAEC / NECO / NABTEB)",category:'Academic' as const,type:'academic_result',required:isIJMB}]:[]),
+    {id:'identification',name:'Identity Document (Birth Certificate / Age Declaration)',category:'Identification',type:'identification',required:true},
     {id:'other',name:'Other Supporting Document',category:'Institutional',type:'other',required:false},
   ];
+  const [selectedKind, setSelectedKind] = useState(showOLevelResult?'academic_result':'identification');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [records,setRecords]=useState<Array<{id:string;document_type:string;original_filename:string;review_status:string;review_note?:string;created_at:string}>>([]);
   const [loading,setLoading]=useState(false);
-  const [loadError,setLoadError]=useState('');
-  const [viewError,setViewError]=useState('');
-  const [lastRefresh,setLastRefresh]=useState(0);
   const applicationId=currentUser.application?.id;
   const api=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student';
   const authenticatedHeaders=()=>{const token=getStudentToken();if(!token)throw Error('Please sign in again.');return {Authorization:'Bearer '+token};};
   const request=async(url:string,options:RequestInit={})=>{
     const response=await fetch(url,{...options,headers:{...authenticatedHeaders(),...(options.headers||{})}});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw Error(data.error||'The server could not complete your request.');
+    if(!response.ok)throw Error(String(response.status)+' '+(data.code||'')+' '+(data.error||'The server could not complete your request.'));
     return data;
   };
   const refreshDocuments=async():Promise<boolean>=>{
-    if(!applicationId){setRecords([]);setLoadError('');setLoading(false);return true;}
-    setLoading(true);setLoadError('');
+    if(!applicationId){setRecords([]);setLoading(false);return true;}
+    setLoading(true);
     try{const data=await request(api+'/applications/'+encodeURIComponent(applicationId)+'/documents');setRecords(data.documents||[]);return true;}
-    catch(error){setLoadError(error instanceof Error?error.message:'Could not load documents.');setRecords([]);return false;}
+    catch(error){setRecords([]);if(error instanceof Error&&/403|ADMISSION_REQUIRED|approves your programme application/i.test(error.message)){window.dispatchEvent(new Event('upec:student-module-access-restricted'));return false;}notifyPortal('error','Unable to load your documents right now. Please try again later.');return false;}
     finally{setLoading(false);}
   };
-  useEffect(()=>{void refreshDocuments();},[applicationId,lastRefresh]);
+  useEffect(()=>{void refreshDocuments();},[applicationId]);
+  useEffect(()=>{if(!requirements.some(item=>item.type===selectedKind))setSelectedKind(requirements[0]?.type||'identification');},[programmeKey,hasGraduatedSecondary,selectedKind]);
   const documents:DocumentItem[]=requirements.map(item=>{
     const match=records.filter(record=>record.document_type===item.type).sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime())[0];
     return {...item,status:!match?'not_uploaded':match.review_status==='verified'?'verified':match.review_status==='rejected'?'rejected':'under_review',
@@ -84,16 +86,15 @@ export default function DocumentsTabView({
   });
   const handleFileSelect=(f?:File)=>{
     if(!f||uploading)return;
-    setUploadError('');setUploadNotice('');
     if(!['application/pdf','image/jpeg','image/png'].includes(f.type)||f.size>5*1024*1024||f.size===0){
-      setSelectedFile(null);setUploadError('Select a PDF, JPG or PNG file up to 5 MB.');return;
+      setSelectedFile(null);notifyPortal('error','Select a PDF, JPG or PNG file up to 5 MB.');return;
     }
     setSelectedFile(f);
   };
   const handleUploadSubmit=async()=>{
     if(!selectedFile||uploading)return;
-    if(!applicationId){setUploadError('Submit a programme application before uploading documents.');return;}
-    setUploading(true);setUploadError('');setUploadNotice('');
+    if(!applicationId){notifyPortal('warning','Submit a programme application before uploading documents.');return;}
+    setUploading(true);
     try{
       const route=api+'/applications/'+encodeURIComponent(applicationId)+'/documents';
       const signed=await request(route+'/upload-url',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mimeType:selectedFile.type,sizeBytes:selectedFile.size})});
@@ -103,18 +104,18 @@ export default function DocumentsTabView({
       const confirmed=await request(route+'/confirm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:signed.path,mimeType:selectedFile.type,documentType:selectedKind,filename:selectedFile.name})});
       if(!confirmed?.document?.id)throw Error('The server did not confirm a document record. Please refresh before trying again.');
       const refreshed=await refreshDocuments();
-      setUploadNotice(refreshed?'Document uploaded and recorded for review.':'Document confirmed by the server, but the document list could not be refreshed. Please reload this page to check its review status before uploading again.');
+      if(refreshed)notifyPortal('success','Document uploaded and recorded for review.');
+      else notifyPortal('warning','Your document was uploaded, but its status could not be refreshed. Check again later.');
       setSelectedFile(null);if(fileInputRef.current)fileInputRef.current.value='';
-    }catch(error){setUploadError(error instanceof Error?error.message:'Document upload failed.');}
+    }catch(error){notifyPortal('error',error instanceof Error?error.message:'Document upload failed.');}
     finally{setUploading(false);}
   };
   const viewDocument=async(type:string)=>{
     const record=records.filter(entry=>entry.document_type===type).sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime())[0];
     if(!record)return;
-    setViewError('');
     // Open synchronously in the click event to avoid browser popup blockers.
     const preview=window.open('about:blank','_blank');
-    if(!preview){setViewError('Your browser blocked the preview window. Allow popups for this site and try again.');return;}
+    if(!preview){notifyPortal('warning','Your browser blocked the document preview. Allow popups for this site and try again.');return;}
     try{
       preview.opener=null;
       const result=await request(api+'/documents/'+encodeURIComponent(record.id)+'/view');
@@ -122,7 +123,7 @@ export default function DocumentsTabView({
       preview.location.replace(result.url);
     }catch(error){
       preview.close();
-      setViewError(error instanceof Error?error.message:'Unable to open document.');
+      notifyPortal('error',error instanceof Error?error.message:'Unable to open document.');
     }
   };
 
@@ -145,7 +146,7 @@ export default function DocumentsTabView({
             Document Management
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Upload, verify and track academic certificates, exam slips and identity documents
+            Upload and track the documents relevant to your {application?.programme||'programme'} application
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -192,9 +193,7 @@ export default function DocumentsTabView({
           </div>
 
           {loading && <p role="status" className="text-sm text-slate-600">Loading documents from server…</p>}
-          {viewError && <p role="alert" className="text-sm text-red-700">{viewError}</p>}
-          {loadError && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700"><span>{loadError}</span><button type="button" disabled={loading} onClick={()=>setLastRefresh(n=>n+1)} className="rounded-lg border border-red-300 px-3 py-1.5 font-semibold disabled:opacity-50">Retry loading</button></div>}
-          {!loading&&!loadError&&records.length===0&&applicationId&&<p className="text-sm text-slate-600">No documents have been submitted for this application yet.</p>}
+          {!loading&&records.length===0&&applicationId&&<p className="text-sm text-slate-600">No documents have been submitted for this application yet.</p>}
           {/* Documents Table / List */}
           <div className="bg-white rounded-2xl border border-[#dce5f0] shadow-xs overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
@@ -353,10 +352,7 @@ export default function DocumentsTabView({
                   disabled={uploading}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#111A43] bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#111A43]"
                 >
-                  <option value="academic_result">O'Level Result Slip (WAEC/NECO)</option>
-                  <option value="identification">Birth Certificate / ID</option>
-                  <option value="certificate">Secondary Testimonial</option>
-                  <option value="other">Other Supporting Document</option>
+                  {requirements.map(item=><option key={item.id} value={item.type}>{item.name}{item.required?' · Required':' · Optional'}</option>)}
                 </select>
               </div>
 
@@ -404,17 +400,6 @@ export default function DocumentsTabView({
                     <X size={16} />
                   </button>
                 </div>
-              )}
-
-              {uploadError && (
-                <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">
-                  {uploadError}
-                </p>
-              )}
-              {uploadNotice && (
-                <p className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                  {uploadNotice}
-                </p>
               )}
 
               <button

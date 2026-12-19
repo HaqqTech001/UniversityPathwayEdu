@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { upecAuthApi } from '../lib/upecAuthApi';
+import { upecAuthApi, UpecApiError } from '../lib/upecAuthApi';
 import {linkBrowserPushIdentity,unlinkBrowserPushIdentity} from '../lib/onesignal';
 const TOKEN_KEY='upec_student_token';
-export const getStudentToken=()=>sessionStorage.getItem(TOKEN_KEY);
+const USER_CACHE_KEY='upec_student_session_profile';
+export const getStudentToken=()=>localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY);
 
 export interface Biodata {
   surname: string;
@@ -58,7 +59,7 @@ export interface StudentUser {
 interface AuthContextType {
   currentUser: StudentUser | null;
   isAuthenticated: boolean;
-  login: (identifier: string, pass: string) => Promise<{ success: boolean; error?: string }>;
+  login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<{ success: boolean; error?: string }>;
   loginAsDemoStudent: () => void;
   registerAccount: (fullName: string, email: string, phone: string, pass: string) => Promise<{ success: boolean; studentId?: string; error?: string }>;
   verifyEmail: (code: string, email?: string) => Promise<boolean>;
@@ -66,7 +67,7 @@ interface AuthContextType {
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
   changePassword: (password: string, email?: string, code?: string) => Promise<{ success: boolean; error?: string }>;
   updateBiodata: (data: Partial<Biodata>) => Promise<void>;
-  refreshStudent: () => Promise<void>;
+  refreshStudent: () => Promise<boolean>;
   saveApplicationDraft: (draft: Partial<ApplicationRecord>) => void;
   submitApplication: (appData: Partial<ApplicationRecord>) => Promise<string>;
 }
@@ -86,12 +87,28 @@ const mapApplication = (row: any): ApplicationRecord | null => row ? ({
   id: row.id, formData: row.form_data || {}, referenceNumber: row.reference_number, programme: row.programme,
   session: row.academic_session || '', studyCenter: row.study_centre || '',
   chosenSubjects: row.subjects || [], submittedAt: row.submitted_at || '',
-  status: row.status, cbtEnrolled: false, paymentStatus: 'pending',
+  status: row.status==='approved'||row.status==='action_required'||row.status==='rejected'
+    ? row.status
+    : row.submitted_at ? 'under_review' : 'draft',
+  cbtEnrolled: false, paymentStatus: 'pending',
 }) : null;
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<StudentUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<StudentUser | null>(() => {
+    if(!getStudentToken())return null;
+    try{const cached=localStorage.getItem(USER_CACHE_KEY);if(!cached)return null;const user=JSON.parse(cached) as StudentUser;return user&&typeof user.id==='string'&&typeof user.fullName==='string'&&typeof user.email==='string'?user:null;}catch{return null;}
+  });
   const [ready, setReady] = useState(false);
+  const cacheUser=(user:StudentUser)=>{
+    const safeUser:StudentUser={id:user.id,studentId:user.studentId||'',regNumber:user.regNumber||'',fullName:user.fullName,email:user.email,phone:user.phone,
+      isEmailVerified:user.isEmailVerified,profileCompleted:user.profileCompleted,biodataEditAllowed:user.biodataEditAllowed,
+      programmeChangeAllowed:user.programmeChangeAllowed,biodata:emptyBiodata(user.email,user.fullName,user.phone),
+      application:user.application?{id:user.application.id,referenceNumber:user.application.referenceNumber,programme:user.application.programme,
+        session:user.application.session,studyCenter:user.application.studyCenter,chosenSubjects:user.application.chosenSubjects||[],
+        submittedAt:user.application.submittedAt,status:user.application.status,cbtEnrolled:user.application.cbtEnrolled,
+        paymentStatus:user.application.paymentStatus}:null};
+    try{localStorage.setItem(USER_CACHE_KEY,JSON.stringify(safeUser));}catch{}
+  };
   const fromDashboard=(result:any):StudentUser=>{
     const a=result.user,b=result.biodata,app=result.application;
     return {
@@ -109,7 +126,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       application:mapApplication(app)
     };
   };
-  const refresh=async()=>{const token=getStudentToken();if(!token){setCurrentUser(null);return;}try{setCurrentUser(fromDashboard(await upecAuthApi.dashboard(token)));}catch{sessionStorage.removeItem(TOKEN_KEY);localStorage.removeItem(TOKEN_KEY);setCurrentUser(null);}};
+  const refresh=async()=>{
+    const token=getStudentToken();
+    if(!token){setCurrentUser(null);return false;}
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const user=fromDashboard(await upecAuthApi.dashboard(token));
+        setCurrentUser(user);
+        cacheUser(user);
+        return true;
+      }catch(error){
+        if(error instanceof UpecApiError&&error.status===401){
+          sessionStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(TOKEN_KEY);
+          setCurrentUser(null);
+          localStorage.removeItem(USER_CACHE_KEY);
+          return false;
+        }
+        if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,700*(attempt+1)));
+        else console.warn('Student dashboard could not be refreshed; retaining the seven-day login session.');
+      }
+    }
+    return false;
+  };
   useEffect(()=>{void refresh().finally(()=>setReady(true));},[]);
   useEffect(()=>{if(ready&&currentUser?.id)void linkBrowserPushIdentity(currentUser.id).catch(error=>console.warn('Browser push identity link unavailable:',error));},[ready,currentUser?.id]);
   const login=async(identifier:string,pass:string)=>{
@@ -118,12 +157,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Purge prior user session and storage to prevent any cross-account data lingering
       sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_CACHE_KEY);
       sessionStorage.removeItem('upec_selected_programme');
       setCurrentUser(null);
       const result=await upecAuthApi.login(identifier.trim(),pass);
-      sessionStorage.setItem(TOKEN_KEY,result.token);
-      await refresh();
-      if(!getStudentToken())return {success:false,error:'Unable to verify your session. Please try again.'};
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.setItem(TOKEN_KEY,result.token);
+      const dashboardLoaded=await refresh();
+      if(!getStudentToken())return {success:false,error:'Your login session could not be verified. Please sign in again.'};
+      if(!dashboardLoaded&&result.user){
+        const fallbackUser:StudentUser={
+          id:result.user.id,studentId:result.user.studentId||'',regNumber:'',
+          fullName:result.user.fullName,email:result.user.email,phone:result.user.phone,
+          isEmailVerified:true,profileCompleted:false,biodataEditAllowed:false,programmeChangeAllowed:false,
+          biodata:emptyBiodata(result.user.email,result.user.fullName,result.user.phone),application:null
+        };
+        setCurrentUser(fallbackUser);
+        cacheUser(fallbackUser);
+        window.setTimeout(()=>{void refresh();},2000);
+      }
       return {success:true};
     }
     catch(error){return {success:false,error:error instanceof Error?error.message:'Sign in failed'};}
@@ -152,6 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void unlinkBrowserPushIdentity().catch(()=>{});
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_CACHE_KEY);
     sessionStorage.removeItem('upec_selected_programme');
     setCurrentUser(null);
   };

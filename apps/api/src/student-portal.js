@@ -6,6 +6,7 @@ import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
 import {buildStudentJambProgramme} from './jamb-catalogue.js';
+import {queueEmail,queuePush} from './notification-worker.js';
 const router=Router();
 router.use(requireRole('student'));
 router.use(async(req,res,next)=>{
@@ -17,9 +18,14 @@ router.use(async(req,res,next)=>{
  } catch(error){next(error);}
 });
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
+router.get('/access',wrap(async(req,res)=>{
+ const {data,error}=await db.from('local_student_applications').select('id').eq('account_id',req.actor.sub).eq('status','approved').limit(1);
+ if(error)throw error;
+ res.json({approved:Boolean(data?.length)});
+}));
 // An account holder is an applicant until at least one programme application is approved.
 // Restrict learning, examinations and accommodation to admitted students at API level.
-const admissionOnly=/^\/(?:practice(?:\/|$)|assessments(?:\/|$)|assessment-results(?:\/|$)|learning\/resources(?:\/|$)|hostel(?:\/|$))/;
+const admissionOnly=/^\/(?:practice(?:\/|$)|assessments(?:\/|$)|assessment-results(?:\/|$)|learning\/resources(?:\/|$)|hostel(?:\/|$)|documents(?:\/|$)|documents\/[^/]+\/view(?:\/|$)|applications\/[^/]+\/documents(?:\/|$))/;
 router.use(async(req,res,next)=>{
  if(!admissionOnly.test(req.path))return next();
  try{
@@ -514,7 +520,7 @@ router.get('/admissions/jamb/catalogue',wrap(async(req,res)=>{
  res.json({year,institution,programme,combinations:rows});
 }));
 router.get('/admissions/programmes',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_academic_programmes').select('code,name,description').eq('active',true).order('name').limit(100);
+ const {data,error}=await db.from('upec_academic_programmes').select('code,name,description').eq('active',true).in('code',['IJMB','OLEVEL','JAMB']).order('name').limit(10);
  if(error)throw error;res.json({programmes:data||[]});
 }));
 router.get('/admissions/subjects',wrap(async(req,res)=>{
@@ -522,6 +528,16 @@ router.get('/admissions/subjects',wrap(async(req,res)=>{
  if(!/^[A-Za-z0-9_-]{2,32}$/.test(code))return res.status(400).json({error:'Select a valid programme.'});
  const prog=await db.from('upec_academic_programmes').select('id').eq('code',code).eq('active',true).maybeSingle();
  if(prog.error)throw prog.error;if(!prog.data)return res.status(404).json({error:'Programme not available.'});
+ if(code==='JAMB'){
+  const {data,error}=await db.from('upec_exam_subject_catalogue')
+   .select('subject_id,selection_type,subject:upec_subject_library(canonical_name)')
+   .eq('exam_type','jamb_utme').eq('exam_year',2027).eq('active',true).eq('source_verified',true);
+  if(error)throw error;
+  const subjects=(data||[]).filter(row=>row.subject?.canonical_name).map(row=>({
+   code:row.subject_id,name:row.subject.canonical_name,selectionType:row.selection_type
+  })).sort((a,b)=>a.name.localeCompare(b.name));
+  return res.json({year:2027,subjects});
+ }
  const {data,error}=await db.from('upec_academic_subjects').select('code,name').eq('programme_id',prog.data.id).eq('active',true).order('name');
  if(error)throw error;res.json({subjects:data||[]});
 }));
@@ -572,8 +588,20 @@ router.post('/application-payment/confirm',wrap(async(req,res)=>{
  if(error)throw error;res.status(201).json({receipt:data});
 }));
 router.post('/applications',wrap(async(req,res)=>{
- const {formData}=req.body||{};
- if(!formData||typeof formData!=='object'||Array.isArray(formData)||JSON.stringify(formData).length>20000)return res.status(400).json({error:'Invalid application'});
+ const submittedFormData=req.body?.formData;
+ if(!submittedFormData||typeof submittedFormData!=='object'||Array.isArray(submittedFormData)||JSON.stringify(submittedFormData).length>20000)return res.status(400).json({error:'Invalid application'});
+ // Persist only the fields defined by the application contract. Ignore unexpected
+ // client properties so credentials, debug metadata or unrelated profile fields
+ // can never be copied into the admissions record accidentally.
+ const allowedApplicationFields=[
+  'programmeCategory','applicationCategory','preferredSession','duration','currentSchool','currentClass','currentSchoolAddress',
+  'hasGraduatedSecondary','utmeDepartment','ssceDepartment','ijmbDepartment','coachingMode',
+  'guardianName','guardianPhone','guardianRelationship','guardianOccupation','guardianWorkplace','guardianEmail','guardianAlternatePhone','guardianAddress',
+  'emergencyContactName','emergencyContactPhone','emergencyRelationship','emergencyAlternatePhone','emergencyWorkplace','emergencyAddress',
+  'sponsorName','sponsorPhone','hostelInterest','educationHistory','guardianConsent','guardianSignature','guardianSignatureDate',
+  'applicantSignature','applicantSignatureDate','declarationChecks','selectedSubjects','declarationAccepted','universityPreferences'
+ ];
+ const formData=Object.fromEntries(allowedApplicationFields.filter(key=>Object.prototype.hasOwnProperty.call(submittedFormData,key)).map(key=>[key,submittedFormData[key]]));
  const programme=String(formData.programmeCategory||'').trim(),academic_session=String(formData.preferredSession||'').trim();
  if(!programme||!academic_session)return res.status(400).json({error:'Programme and session are required'});
  const evidenceId=req.body?.paymentEvidenceId;
@@ -581,10 +609,17 @@ router.post('/applications',wrap(async(req,res)=>{
  const evidence=await db.from('upec_application_payment_evidence').select('id,application_id').eq('id',evidenceId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(evidence.error)throw evidence.error;
  if(!evidence.data||evidence.data.application_id)return res.status(409).json({error:'A valid, unused payment receipt is required.'});
- if(!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose online or physical coaching before submitting your application.'});
- const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at').eq('account_id',req.actor.sub).maybeSingle();
+ if(formData.coachingMode!==undefined&&!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose a valid coaching mode.'});
+ if(programme==='IJMB'&&!['Science','Arts','Commercial'].includes(formData.ijmbDepartment))return res.status(400).json({error:'Choose an IJMB department: Science, Arts or Commercial.'});
+ const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at,details').eq('account_id',req.actor.sub).maybeSingle();
  if(profileError)throw profileError;
  if(!profile?.completed_at)return res.status(409).json({error:'Complete your student biodata before submitting an application.'});
+ const normalizeName=value=>String(value||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
+ const biodata=profile.details||{};
+ const registeredApplicantName=[biodata.firstName,biodata.otherNames,biodata.surname].filter(Boolean).join(' ').trim();
+ if(!registeredApplicantName||normalizeName(formData.applicantSignature)!==normalizeName(registeredApplicantName))return res.status(400).json({error:'Your applicant signature must match your registered biodata name exactly.'});
+ if(normalizeName(formData.guardianSignature)!==normalizeName(formData.guardianName))return res.status(400).json({error:'The guardian signature must match the parent / guardian name entered in the application.'});
+ if(!formData.guardianConsent||!Array.isArray(formData.declarationChecks)||formData.declarationChecks.length!==5||!formData.declarationChecks.every(value=>value===true)||!formData.guardianSignatureDate||!formData.applicantSignatureDate)return res.status(400).json({error:'Complete all consent, declaration and signature fields before submitting.'});
  const photo=await db.from('upec_student_photos').select('student_account_id').eq('student_account_id',req.actor.sub).maybeSingle();
  if(photo.error)throw photo.error;
  if(!photo.data)return res.status(409).json({error:'Upload your recent clear profile photograph before submitting an application.'});
@@ -597,24 +632,47 @@ router.post('/applications',wrap(async(req,res)=>{
  const requiredText=['guardianName','guardianPhone','emergencyContactName','emergencyContactPhone','sponsorName','sponsorPhone'];
  for(const field of requiredText){if(typeof formData[field]!=='string'||formData[field].trim().length<2||formData[field].length>200)return res.status(400).json({error:'Complete required application field: '+field});}
  if(!['yes','no'].includes(formData.hostelInterest))return res.status(400).json({error:'Please indicate whether hostel accommodation is required.'});
- if(!Array.isArray(formData.educationHistory)||formData.educationHistory.length<1||formData.educationHistory.length>8||formData.educationHistory.some(x=>!x||typeof x.school!=='string'||!x.school.trim()||typeof x.qualification!=='string'||!x.qualification.trim()))return res.status(400).json({error:'At least one valid education history record is required.'});
+ const hasGraduatedSecondary=formData.hasGraduatedSecondary===true;
+ const educationHistory=Array.isArray(formData.educationHistory)?formData.educationHistory:[];
+ if(educationHistory.length>8||(hasGraduatedSecondary&&(educationHistory.length<1||educationHistory.some(x=>!x||typeof x.school!=='string'||!x.school.trim()||typeof x.qualification!=='string'||!x.qualification.trim()))))return res.status(400).json({error:'Provide valid education history for completed qualifications.'});
+ // Applicants who have not graduated must not be blocked by an empty or omitted education-history list.
+ formData.hasGraduatedSecondary=hasGraduatedSecondary;
+ formData.educationHistory=hasGraduatedSecondary?educationHistory:[];
  if(formData.declarationAccepted!==true)return res.status(400).json({error:'You must confirm the accuracy of your application before submission.'});
- if(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length<1||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2))return res.status(400).json({error:'Provide at least one valid institution and intended course.'});
+ if(formData.universityPreferences!==undefined&&(!Array.isArray(formData.universityPreferences)||formData.universityPreferences.length>3||formData.universityPreferences.some(x=>typeof x?.institution!=='string'||x.institution.trim().length<2||typeof x?.course!=='string'||x.course.trim().length<2)))return res.status(400).json({error:'Provide valid institution and course preferences, or leave them blank.'});
  if(!Array.isArray(formData.selectedSubjects)||formData.selectedSubjects.length<0||formData.selectedSubjects.length>8||formData.selectedSubjects.some(x=>typeof x!=='string'||!x.trim()||x.length>100))return res.status(400).json({error:'Select valid subject preferences.'});
- const canDeferSubjects=['IJMB','WAEC'].includes(programme.toUpperCase());
- if(!canDeferSubjects&&formData.selectedSubjects.length===0)return res.status(400).json({error:'Select your programme subjects.'});
+ const canDeferSubjects=['IJMB','WAEC','OLEVEL','JAMB','UTME','NECO','NABTEB'].includes(programme.toUpperCase());
+ // Subject preferences are optional at initial application; students may update them later.
  const programmeRecord=await db.from('upec_academic_programmes').select('id').eq('code',programme).eq('active',true).maybeSingle();
  if(programmeRecord.error)throw programmeRecord.error;
  if(!programmeRecord.data)return res.status(409).json({error:'Programme is not currently available.'});
- const subjectRecords=await db.from('upec_academic_subjects').select('code').eq('programme_id',programmeRecord.data.id).eq('active',true);
- if(subjectRecords.error)throw subjectRecords.error;
- const available=new Set((subjectRecords.data||[]).map(x=>x.code));
- if(available.size===0&&(!canDeferSubjects||formData.selectedSubjects.length>0))return res.status(409).json({error:'Subject choices for this programme have not been configured by UPEC.'});
- if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose distinct subjects approved for the selected programme.'});
- const combos=await db.from('upec_subject_combinations').select('subject_codes').eq('programme_id',programmeRecord.data.id).eq('active',true);
- if(combos.error)throw combos.error;
- if(formData.selectedSubjects.length>0&&(combos.data||[]).length>0&&!combos.data.some(row=>row.subject_codes.length===formData.selectedSubjects.length&&row.subject_codes.every(x=>formData.selectedSubjects.includes(x))))return res.status(400).json({error:'Select an approved subject combination for this programme.'});
- const subjects=formData.selectedSubjects;
+ let normalizedSelectedSubjects=formData.selectedSubjects;
+ if(programme.toUpperCase()==='JAMB'){
+  if(formData.selectedSubjects.length>0){
+   const {data:catalogue,error:catalogueError}=await db.from('upec_exam_subject_catalogue')
+    .select('subject_id,selection_type,subject:upec_subject_library(canonical_name)')
+    .eq('exam_type','jamb_utme').eq('exam_year',2027).eq('active',true).eq('source_verified',true);
+   if(catalogueError)throw catalogueError;
+   const rows=(catalogue||[]).filter(row=>row.subject?.canonical_name);
+   const available=new Map(rows.map(row=>[row.subject_id,row.subject.canonical_name]));
+   const english=rows.find(row=>row.selection_type==='compulsory'&&String(row.subject.canonical_name).toLowerCase()==='english language');
+   if(!english)return res.status(409).json({error:'The compulsory English Language option is missing from the verified JAMB catalogue.'});
+   if(formData.selectedSubjects.length!==4||!formData.selectedSubjects.includes(english.subject_id))return res.status(400).json({error:'If you choose JAMB subjects now, select exactly four: compulsory English Language and three other subjects.'});
+   if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose four distinct subjects from the verified JAMB catalogue.'});
+   normalizedSelectedSubjects=formData.selectedSubjects.map(code=>available.get(code));
+  }
+ }else{
+  const subjectRecords=await db.from('upec_academic_subjects').select('code').eq('programme_id',programmeRecord.data.id).eq('active',true);
+  if(subjectRecords.error)throw subjectRecords.error;
+  const available=new Set((subjectRecords.data||[]).map(x=>x.code));
+  if(formData.selectedSubjects.some(code=>!available.has(code))||new Set(formData.selectedSubjects).size!==formData.selectedSubjects.length)return res.status(400).json({error:'Choose distinct subjects approved for the selected programme.'});
+  if(formData.selectedSubjects.length>0){
+   const combos=await db.from('upec_subject_combinations').select('subject_codes').eq('programme_id',programmeRecord.data.id).eq('active',true);
+   if(combos.error)throw combos.error;
+   if((combos.data||[]).length>0&&!combos.data.some(row=>row.subject_codes.length===formData.selectedSubjects.length&&row.subject_codes.every(x=>formData.selectedSubjects.includes(x))))return res.status(400).json({error:'Select an approved subject combination for this programme.'});
+  }
+ }
+ const subjects=normalizedSelectedSubjects;
  const {data,error}=await db.from('local_student_applications').insert({account_id:req.actor.sub,programme,academic_session,subjects,form_data:formData}).select('id,reference_number,status,submitted_at,student_registration_number').single();
  if(error)throw error;
  const linked=await db.from('upec_application_payment_evidence').update({application_id:data.id}).eq('id',evidenceId).eq('student_account_id',req.actor.sub).is('application_id',null).select('id').maybeSingle();
@@ -626,6 +684,30 @@ router.post('/applications',wrap(async(req,res)=>{
    return res.status(202).json({application:data,warning:'Application saved, but accommodation request could not be recorded. Contact admissions with your application reference.',requiresStaffReview:true});
   }
  }
+ // Notify every active admissions-capable staff member. Notification delivery is
+ // best-effort and must never roll back a successfully submitted application.
+ try{
+  const staff=await db.from('local_staff_members').select('account_id,role,permissions').eq('active',true).limit(500);
+  if(staff.error)throw staff.error;
+  const recipients=(staff.data||[]).filter(member=>['super_admin','admin','admissions_officer'].includes(member.role)||(member.permissions||[]).includes('applications.read'));
+  if(recipients.length){
+   const fullName=String((await db.from('local_accounts').select('full_name').eq('id',req.actor.sub).maybeSingle()).data?.full_name||'A student');
+   const key='application-submitted:'+data.id;
+   const rows=recipients.map(member=>({staff_account_id:member.account_id,notification_key:key,category:'application',title:'New programme application submitted',body:fullName+' submitted a '+programme+' application for '+academic_session+'. Reference: '+data.reference_number+'.',action_url:'/admin#applications'}));
+   const saved=await db.from('upec_staff_notifications').upsert(rows,{onConflict:'staff_account_id,notification_key',ignoreDuplicates:true});
+   if(saved.error)throw saved.error;
+   const recipientIds=recipients.map(member=>member.account_id);
+   const staffAccounts=await db.from('local_accounts').select('id,email').in('id',recipientIds);
+   if(staffAccounts.error)throw staffAccounts.error;
+   for(const member of recipients){
+    try{await queuePush({key:'staff-'+key+':'+member.account_id,to:member.account_id,title:'New application submitted',body:fullName+' submitted a '+programme+' application.',url:'/admin#notifications',data:{type:'application',applicationId:data.id}});}catch(pushError){console.warn('Staff application push could not be queued:',pushError?.message||'delivery unavailable');}
+   }
+   for(const account of staffAccounts.data||[]){
+    if(!account.email)continue;
+    try{await queueEmail({key:'staff-email-'+key+':'+account.id,to:account.email,subject:'New programme application submitted | UPEC',text:fullName+' has submitted a '+programme+' programme application for '+academic_session+'.\\nApplication reference: '+data.reference_number+'.\\nOpen the staff portal to review the application.'});}catch(emailError){console.warn('Staff application email could not be queued:',emailError?.message||'delivery unavailable');}
+   }
+  }
+ }catch(notificationError){console.error('Application submitted but staff notification could not be recorded:',notificationError?.message||'notification unavailable');}
  res.status(201).json({application:data});
 }));
 router.patch('/applications/:id/subjects',wrap(async(req,res)=>{
@@ -634,7 +716,7 @@ router.patch('/applications/:id/subjects',wrap(async(req,res)=>{
  const existing=await db.from('local_student_applications').select('id,programme,status,form_data,subjects').eq('id',req.params.id).eq('account_id',req.actor.sub).maybeSingle();
  if(existing.error)throw existing.error;
  if(!existing.data)return res.status(404).json({error:'Application not found.'});
- if(!['IJMB','WAEC'].includes(existing.data.programme.toUpperCase())||['rejected'].includes(existing.data.status))return res.status(409).json({error:'Subject selection cannot be updated for this application.'});
+ if(!['IJMB','WAEC','OLEVEL','JAMB','UTME'].includes(existing.data.programme.toUpperCase())||['rejected'].includes(existing.data.status))return res.status(409).json({error:'Subject selection cannot be updated for this application.'});
  if(Array.isArray(existing.data.subjects)&&existing.data.subjects.length)return res.status(409).json({error:'Subjects already selected; contact admissions to request a change.'});
  const programmeRecord=await db.from('upec_academic_programmes').select('id').eq('code',existing.data.programme).maybeSingle();
  if(programmeRecord.error)throw programmeRecord.error;if(!programmeRecord.data)return res.status(409).json({error:'Programme not configured.'});
@@ -732,7 +814,7 @@ router.get('/services',wrap(async(req,res)=>{
  if(error)throw error;res.json({services:data||[]});
 }));
 router.get('/services/requests',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_service_requests').select('id,service_code,delivery_mode,requested_subject,preferred_schedule,status,scheduled_at,scheduled_end_at,session_location,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await db.from('upec_service_requests').select('id,service_code,delivery_mode,requested_subject,preferred_schedule,status,scheduled_at,scheduled_end_at,session_location,fee_amount_ngn,payment_status,payment_reference,payment_evidence_uploaded_at,payment_verified_at,staff_notes,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({requests:data||[]});
 }));
 router.post('/services/requests',wrap(async(req,res)=>{
@@ -747,6 +829,38 @@ router.post('/services/requests',wrap(async(req,res)=>{
 router.get('/services/catalogue',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_service_catalogue').select('code,name,description,allow_online,allow_physical,fee_ngn,offerings').eq('active',true).order('name');
  if(error)throw error;res.json({services:data||[]});
+}));
+router.post('/services/requests/:id/payment/upload-url',wrap(async(req,res)=>{
+ const id=req.params.id,{mimeType,sizeBytes}=req.body||{};
+ if(!validUuid(id)||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, PNG or JPG receipt up to 5 MB.'});
+ const {data:request,error}=await db.from('upec_service_requests').select('id,payment_status,fee_amount_ngn').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!request)return res.status(404).json({error:'Service request not found.'});
+ if(!['awaiting_payment','rejected'].includes(request.payment_status)||!Number(request.fee_amount_ngn))return res.status(409).json({error:'UPEC must issue a fee quotation before payment evidence can be submitted.'});
+ const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ const path=req.actor.sub+'/services/'+id+'/'+crypto.randomUUID()+'.'+ext;
+ const {data,error:uploadError}=await db.storage.from('upec-service-payment').createSignedUploadUrl(path);
+ if(uploadError)throw uploadError;res.json({path,signedUrl:data.signedUrl});
+}));
+router.post('/services/requests/:id/payment/confirm',wrap(async(req,res)=>{
+ const id=req.params.id,{path,mimeType}=req.body||{},parts=typeof path==='string'?path.split('/'):[],ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
+ if(!validUuid(id)||parts.length!==4||parts[0]!==req.actor.sub||parts[1]!=='services'||parts[2]!==id||!/^[0-9a-f-]{36}\.(pdf|png|jpg)$/i.test(parts[3])||!parts[3].endsWith('.'+ext)||!['application/pdf','image/png','image/jpeg'].includes(mimeType))return res.status(400).json({error:'Invalid payment evidence upload.'});
+ const {data:request,error}=await db.from('upec_service_requests').select('id,payment_status,fee_amount_ngn').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!request)return res.status(404).json({error:'Service request not found.'});
+ if(!['awaiting_payment','rejected'].includes(request.payment_status)||!Number(request.fee_amount_ngn))return res.status(409).json({error:'This request is not awaiting payment.'});
+ const {data:files,error:storageError}=await db.storage.from('upec-service-payment').list(req.actor.sub+'/services/'+id,{search:parts[3],limit:10});
+ if(storageError)throw storageError;const file=(files||[]).find(x=>x.name===parts[3]),size=Number(file?.metadata?.size);
+ if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Receipt upload is incomplete or exceeds 5 MB.'});
+ const {data,error:updateError}=await db.from('upec_service_requests').update({payment_status:'evidence_submitted',payment_reference:null,payment_evidence_path:path,payment_evidence_mime_type:mimeType,payment_evidence_size_bytes:size,payment_evidence_uploaded_at:new Date().toISOString(),payment_verified_by:null,payment_verified_at:null,updated_at:new Date().toISOString()}).eq('id',id).eq('student_account_id',req.actor.sub).select('id,payment_status').maybeSingle();
+ if(updateError)throw updateError;if(!data)return res.status(409).json({error:'Payment state changed. Refresh and try again.'});
+ const audit=await db.from('upec_service_request_payment_audit').insert({service_request_id:id,actor_id:req.actor.sub,action:'evidence_submitted',amount_ngn:request.fee_amount_ngn});
+ if(audit.error)throw audit.error;res.json({request:data});
+}));
+router.get('/services/requests/:id/payment/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid request ID.'});
+ const {data,error}=await db.from('upec_service_requests').select('payment_evidence_path,payment_evidence_mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!data?.payment_evidence_path)return res.status(404).json({error:'Payment evidence not found.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-service-payment').createSignedUrl(data.payment_evidence_path,60);
+ if(previewError)throw previewError;res.json({url:preview.signedUrl,mimeType:data.payment_evidence_mime_type,expiresInSeconds:60});
 }));
 router.get('/hostel/requests',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_hostel_requests').select('id,application_id,status,staff_note,accommodation_detail,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(50);
@@ -822,18 +936,39 @@ router.post('/support/attachments/upload-url',wrap(async(req,res)=>{
 }));
 const supportFiles=async messages=>{
  if(!messages.length)return messages;
- const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',messages.map(m=>m.id)).order('position');
+ const activeIds=messages.filter(m=>!m.deleted_at).map(m=>m.id);
+ if(!activeIds.length)return messages.map(m=>({...m,attachments:[]}));
+ const {data,error}=await db.from('upec_support_attachments').select('id,message_id,file_name,mime_type,size_bytes,position').in('message_id',activeIds).order('position');
  if(error)throw error;
  return messages.map(m=>({...m,attachments:(data||[]).filter(f=>f.message_id===m.id)}));
 };
 router.get('/support/messages',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.actor.sub).order('created_at',{ascending:true}).limit(200);
+ const {data,error}=await db.from('upec_support_messages').select('id,author_role,body,created_at,edited_at,deleted_at,attachment_path,attachment_name,attachment_mime,attachment_size').eq('student_account_id',req.actor.sub).order('created_at',{ascending:true}).limit(200);
  if(error)throw error;res.json({messages:await supportFiles(data||[])});
 }));
+router.patch('/support/messages/:messageId',wrap(async(req,res)=>{
+ const body=typeof req.body?.body==='string'?req.body.body.trim():'';
+ if(!/^[0-9a-f-]{36}$/i.test(req.params.messageId)||!body||body.length>3000)return res.status(400).json({error:'Message text must contain 1–3000 characters.'});
+ const {data,error}=await db.from('upec_support_messages').update({body,edited_at:new Date().toISOString()}).eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub).eq('author_role','student').select('id,author_role,body,created_at,edited_at,deleted_at').is('deleted_at',null).maybeSingle();
+ if(error)throw error;if(!data)return res.status(404).json({error:'Your message could not be found or is no longer editable.'});
+ res.json({message:data});
+}));
+router.delete('/support/messages/:messageId',wrap(async(req,res)=>{
+ if(!/^[0-9a-f-]{36}$/i.test(req.params.messageId))return res.status(400).json({error:'Invalid message ID.'});
+ const {data:message,error}=await db.from('upec_support_messages').update({body:'',deleted_at:new Date().toISOString(),edited_at:null,attachment_path:null,attachment_name:null,attachment_mime:null,attachment_size:null}).eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).eq('author_account_id',req.actor.sub).eq('author_role','student').is('deleted_at',null).select('id,deleted_at').maybeSingle();
+ if(error)throw error;if(!message)return res.status(404).json({error:'Your message could not be found or is already deleted.'});
+ const {data:files,error:fileError}=await db.from('upec_support_attachments').select('storage_path').eq('message_id',message.id);
+ if(fileError)throw fileError;
+ const paths=(files||[]).map(file=>file.storage_path).filter(Boolean);
+ if(paths.length){const {error:storageError}=await db.storage.from('upec-support-chat').remove(paths);if(storageError)console.error('Support attachment cleanup failed:',storageError);}
+ const {error:deleteFilesError}=await db.from('upec_support_attachments').delete().eq('message_id',message.id);
+ if(deleteFilesError)throw deleteFilesError;
+ res.json({deleted:true,id:message.id,deleted_at:message.deleted_at});
+}));
 router.get('/support/attachments/:messageId',wrap(async(req,res)=>{
- const {data:message,error}=await db.from('upec_support_messages').select('id,attachment_path,attachment_mime').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:message,error}=await db.from('upec_support_messages').select('id,attachment_path,attachment_mime,deleted_at').eq('id',req.params.messageId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;
- if(!message?.attachment_path)return res.status(404).json({error:'Attachment not found.'});
+ if(!message?.attachment_path||message.deleted_at)return res.status(404).json({error:'Attachment not found.'});
  const {data,error:signError}=await db.storage.from('upec-support-chat').createSignedUrl(message.attachment_path,3600);
  if(signError)throw signError;
  res.json({url:data.signedUrl,mimeType:message.attachment_mime||null,expiresInSeconds:3600});
@@ -864,10 +999,17 @@ router.post('/support/messages',wrap(async(req,res)=>{
  res.status(201).json({message:(await supportFiles([message]))[0]});
 }));
 router.get('/exam-registrations',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_exam_registrations').select('id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,verified_at').eq('student_account_id',req.actor.sub).order('exam_year',{ascending:false}).limit(50);
+ const {data,error}=await db.from('upec_exam_registrations').select('id,exam_body,exam_year,registration_number,examination_number,centre_name,exam_date,status,verified_at,evidence_storage_path,verification_source,verification_note').eq('student_account_id',req.actor.sub).order('exam_year',{ascending:false}).limit(50);
  if(error)throw error;res.json({registrations:data||[]});
 }));
 
+router.get('/exam-registrations/:id/evidence/preview',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid registration ID.'});
+ const {data,error}=await db.from('upec_exam_registrations').select('evidence_storage_path,evidence_mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;if(!data?.evidence_storage_path)return res.status(404).json({error:'Official evidence is not available.'});
+ const {data:preview,error:previewError}=await db.storage.from('upec-exam-registration-evidence').createSignedUrl(data.evidence_storage_path,60);
+ if(previewError)throw previewError;res.json({url:preview.signedUrl,mimeType:data.evidence_mime_type,expiresInSeconds:60});
+}));
 router.get('/finance/registration-receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_registration_payment_evidence').select('id,invoice_id,transfer_amount_ngn,bank_reference,review_status,rejection_reason,created_at,reviewed_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;res.json({receipts:data||[]});

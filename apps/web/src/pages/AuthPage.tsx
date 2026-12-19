@@ -57,8 +57,9 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   },[authError,authSuccess]);
 
   // Sign In inputs
-  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginIdentifier, setLoginIdentifier] = useState(()=>window.localStorage.getItem('upec_remembered_identifier')||'');
   const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe,setRememberMe]=useState(()=>Boolean(window.localStorage.getItem('upec_remembered_identifier')));
   const [visiblePasswords,setVisiblePasswords]=useState<Record<string,boolean>>({});
   const togglePassword=(field:string)=>setVisiblePasswords(previous=>({...previous,[field]:!previous[field]}));
 
@@ -126,6 +127,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     finally { setAuthLoading(false); processing.end(); }
 
     if (res.success) {
+      if(rememberMe)window.localStorage.setItem('upec_remembered_identifier',loginIdentifier.trim());else window.localStorage.removeItem('upec_remembered_identifier');
       onNavigate(window.sessionStorage.getItem('upec_selected_programme') ? '/student#applications' : '/student');
       window.setTimeout(() => processing.end(), 650);
     } else {
@@ -240,7 +242,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
   const promo = promoCopy[authMode];
   // One consistent, professionally dressed Black African student portrait across every authentication step.
   const promoImage = {
-    src: 'https://images.pexels.com/photos/5940858/pexels-photo-5940858.jpeg?auto=compress&cs=tinysrgb&w=1800',
+    src: authMode === 'register' ? '/images/UPEC_AUTH_REGISTER.jpg' : (authMode === 'forgot-password' || authMode === 'reset-password') ? '/images/UPEC_AUTH_RECOVERY.jpg' : '/images/UPEC_AUTH_REGISTER.jpg',
     alt: 'Black African male student in smart formal attire standing confidently in a university library',
     position: 'center center',
   };
@@ -634,6 +636,11 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                     /><button type="button" onClick={()=>togglePassword('login')} aria-label={visiblePasswords.login?'Hide password':'Show password'} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-[#0b1a42]">{visiblePasswords.login?<EyeOff size={17}/>:<Eye size={17}/>}</button>
                   </div>
                 </div>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#dce4ef] bg-[#f8faff] px-4 py-3 text-sm text-[#111A43]">
+                  <input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#c62839]"/>
+                  <span><span className="block font-bold">Remember me</span><span className="mt-0.5 block text-xs text-slate-500">Remember my account on this device.</span></span>
+                </label>
 
                 <button
                   type="submit"

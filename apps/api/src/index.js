@@ -87,11 +87,23 @@ app.get('/api/backend/status',async(_req,res)=>{
   });
 });
 app.use((err,req,res,next)=>{
- console.error(err);
+ // Never dump the error object: body-parser errors can carry the original request
+ // body, and application requests contain personal, guardian and payment data.
+ // Log only non-sensitive diagnostic metadata; do not log headers, body or stack.
+ const status=err?.status>=400&&err.status<500?err.status:500;
+ const errorType=typeof err?.type==='string'?err.type:'application_error';
+ const errorCode=typeof err?.code==='string'?err.code:'';
+ console.error('API request failed',{
+  method:req.method,
+  path:req.path,
+  status,
+  errorType,
+  errorCode
+ });
  const raw=String(err?.message||'')+' '+String(err?.details||'')+' '+String(err?.cause?.message||'');
  const networkFailure=/fetch failed|ConnectTimeoutError|UND_ERR_CONNECT_TIMEOUT|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i.test(raw);
- if(networkFailure)return res.status(503).json({error:'The database connection is temporarily unavailable. Your changes were not confirmed as saved. Please check the connection and retry.',code:'DATABASE_CONNECTION_UNAVAILABLE',retryable:true});
- const status=err?.status>=400&&err.status<500?err.status:500;
+ if(networkFailure)return res.status(503).json({error:"We couldn't confirm that action. Please refresh and check its status before trying again.",code:'DATABASE_CONNECTION_UNAVAILABLE',retryable:true});
+ if(errorType==='entity.parse.failed'||errorType==='entity.too.large')return res.status(status).json({error:'Invalid or oversized request. Please review your information and try again.'});
  res.status(status).json({error:status===500?'Internal server error':err.message});
 });
 const port=Number(process.env.PORT||4000);

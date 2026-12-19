@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   Info,
+  Users,
 } from 'lucide-react';
 import ScrollReveal from '../components/ScrollReveal';
 
@@ -36,55 +37,35 @@ export default function ApplyPage({ onNavigate }: ApplyPageProps) {
 
   const programmes = [
     {
-      title: 'JAMB (UTME) Coaching',
-      badge: 'National Examination',
-      icon: GraduationCap,
-      description:
-        'Intensive preparatory classes covering syllabus modules, computer-based testing (CBT) drill techniques, and strategic scoring guidance for prospective university candidates.',
-      features: [
-        'Full syllabus coverage with experienced subject tutors',
-        'Weekly computer-based test (CBT) simulated practice',
-        'Subject combination counselling for desired degree courses',
-      ],
-      tagColor: 'bg-red-50 text-[#c62839] border-red-200',
-    },
-    {
-      title: 'O’Level Programmes',
-      badge: 'Secondary Certificate',
-      icon: BookOpen,
-      description:
-        'Comprehensive revision and coaching for WAEC (SSCE), NECO, and NABTEB examinations. Designed for remedial candidates and fresh secondary school leavers.',
-      features: [
-        'Intensive coaching in core Science, Commercial, and Art subjects',
-        'Past question analytical solutions and examiner insights',
-        'Morning and afternoon cohort flexibility',
-      ],
-      tagColor: 'bg-blue-50 text-[#0b1a42] border-blue-200',
-    },
-    {
-      title: 'A’Level Direct Entry',
-      badge: '200 Level Direct Entry',
+      title: 'IJMB Programme',
+      badge: 'Advanced Level Preparation',
       icon: Landmark,
-      description:
-        'Accredited preparatory coaching for JUPEB, IJMB, and NABTEB A’Level programmes, offering direct 200-level university admission without UTME requirements.',
-      features: [
-        'Interim Joint Matriculation Board (IJMB) preparation',
-        'Joint Universities Preliminary Examinations Board (JUPEB)',
-        'Qualifying route to federal, state, and private universities',
-      ],
+      description: 'Structured preparation for the Interim Joint Matriculation Board examination, with subject guidance and academic support.',
+      features: ['IJMB subject-combination guidance', 'Structured lessons and guided study', 'Past-question practice and mock assessments'],
       tagColor: 'bg-amber-50 text-[#966b1a] border-amber-200',
     },
     {
-      title: 'International Examinations',
-      badge: 'Study Abroad Pathways',
-      icon: Globe2,
-      description:
-        'Specialised coaching for candidates seeking study opportunities abroad or direct foreign university placement via IELTS, TOEFL, SAT, GRE, and GMAT.',
-      features: [
-        'English proficiency preparation (IELTS & TOEFL)',
-        'Standardised testing strategy (SAT, GRE & GMAT)',
-        'Overseas admissions advisory and document review support',
-      ],
+      title: "O'Level Preparation",
+      badge: 'Secondary Examination Preparation',
+      icon: BookOpen,
+      description: 'Subject-focused preparation for O’Level examinations, including WAEC, NECO and other examinations configured by UPEC.',
+      features: ['Subject-focused lessons and revision', 'Past-question practice and mock examinations', 'Academic progress support'],
+      tagColor: 'bg-blue-50 text-[#0b1a42] border-blue-200',
+    },
+    {
+      title: 'JAMB (UTME) Coaching',
+      badge: 'University Entrance Preparation',
+      icon: GraduationCap,
+      description: 'Prepare for UTME through syllabus coverage, subject guidance, past-question analysis and CBT practice.',
+      features: ['UTME subject-combination guidance', 'Syllabus coverage and revision', 'Mock CBT and examination strategies'],
+      tagColor: 'bg-red-50 text-[#c62839] border-red-200',
+    },
+    {
+      title: 'Extramural Lessons',
+      badge: 'Flexible Academic Support',
+      icon: Users,
+      description: 'Request additional lessons or academic consultation with flexible delivery arrangements, subject to tutor and centre availability.',
+      features: ['Online or physical lesson requests', 'Choose from available lesson offerings', 'Request preferred sessions and schedules'],
       tagColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     },
   ];

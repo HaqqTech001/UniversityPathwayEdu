@@ -62,6 +62,25 @@ export default function AdminLayout({
   const [selectedSession, setSelectedSession] = useState('2025/2026');
   const [currentTime, setCurrentTime] = useState('10:24 AM');
   const [currentDate, setCurrentDate] = useState(() => new Date().toLocaleDateString(undefined, {weekday:'long',day:'numeric',month:'long',year:'numeric'}));
+  const [unreadNotifications,setUnreadNotifications]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    const refresh=async()=>{
+      const token=sessionStorage.getItem('upec_admin_session')||localStorage.getItem('upec_admin_session');
+      if(!token)return;
+      try{
+        const response=await fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/staff/notifications?limit=1',{headers:{Authorization:'Bearer '+token}});
+        if(!response.ok)return;
+        const data=await response.json();
+        if(active)setUnreadNotifications(Number(data.unreadCount)||0);
+      }catch{/* notification polling must not block admin navigation */}
+    };
+    void refresh();
+    const timer=window.setInterval(()=>void refresh(),20000);
+    window.addEventListener('upec-admin-notifications-changed',refresh);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('upec-admin-notifications-changed',refresh);};
+  },[]);
+
 
   const handleSignOut = () => {
     setProfileDropdownOpen(false);
@@ -181,7 +200,7 @@ export default function AdminLayout({
 
           {/* Right: Notifications, Mail & Administrator Profile */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <button type="button" onClick={()=>onTabChange('notifications')} title="Notifications" aria-label="Open notifications" className="relative inline-flex shrink-0 rounded-xl bg-white/5 p-2 text-slate-200 transition-colors hover:bg-white/15"><Bell size={20}/></button>
+            <button type="button" onClick={()=>{onTabChange('notifications');window.dispatchEvent(new Event('upec-admin-notifications-changed'));}} title="Notifications" aria-label={unreadNotifications?unreadNotifications+' unread notifications':'Open notifications'} className="relative inline-flex shrink-0 rounded-xl bg-white/5 p-2 text-slate-200 transition-colors hover:bg-white/15"><Bell size={20}/>{unreadNotifications>0&&<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C62839] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#08163B]">{unreadNotifications>99?'99+':unreadNotifications}</span>}</button>
 
             {/* Direct Messages Icon */}
             <button

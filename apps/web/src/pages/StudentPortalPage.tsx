@@ -2,14 +2,11 @@ import {notifyPortal} from '../components/PortalToasts';
 import StudentPaymentHistory from '../portal/StudentPaymentHistory';
 import StudentFeeStatement from '../portal/StudentFeeStatement';
 import StudentRegistrationFees from '../portal/StudentRegistrationFees';
-import StudentExamRegistrations from '../portal/StudentExamRegistrations';
 import StudentSupportChat from '../portal/StudentSupportChat';
 import StudentNotifications from '../portal/StudentNotifications';
 import StudentPhotoUpload from '../portal/StudentPhotoUpload';
-import AdditionalServices from '../portal/AdditionalServices';
 import StudentApplicationRegister from '../portal/StudentApplicationRegister';
 import StudentHostelRequests from '../portal/StudentHostelRequests';
-import ExtraServices from '../portal/ExtraServices';
 import CommonApplicationForm from '../portal/CommonApplicationForm';
 import ConductAcknowledgement from '../portal/ConductAcknowledgement';
 import StudentMonthlyFees from '../portal/StudentMonthlyFees';
@@ -107,6 +104,42 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     return () => window.removeEventListener('upec-app-pull-refresh', refreshActiveModule);
   }, [refreshStudent]);
 
+  const [applicationProgress, setApplicationProgress] = useState<Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>>([]);
+  const [serverApplications, setServerApplications] = useState<Array<{id:string;reference_number:string;status:string}>>([]);
+  React.useEffect(() => {
+    if (!isAuthenticated || !currentUser?.id) { setServerApplications([]); return; }
+    const controller = new AbortController();
+    const token = getStudentToken();
+    if (!token) return;
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+    const base = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
+    const loadApplications = () => fetch(base + '/api/student/applications/list', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
+      .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(''); return data; })
+      .then(data => { if (!controller.signal.aborted) setServerApplications(Array.isArray(data.applications) ? data.applications : []); })
+      .catch(() => {});
+    void loadApplications();
+    window.addEventListener('upec:application-submitted', loadApplications);
+    window.addEventListener('upec-app-pull-refresh', loadApplications);
+    return () => { controller.abort(); window.removeEventListener('upec:application-submitted', loadApplications); window.removeEventListener('upec-app-pull-refresh', loadApplications); };
+  }, [isAuthenticated, currentUser?.id]);
+  React.useEffect(() => {
+    const syncProgress = () => {
+      try {
+        const raw = window.localStorage.getItem(`upec_application_progress:${currentUser?.id || ''}`) || '[]';
+        const parsed = JSON.parse(raw);
+        setApplicationProgress(Array.isArray(parsed) ? parsed : []);
+      } catch { setApplicationProgress([]); }
+    };
+    syncProgress();
+    window.addEventListener('upec:application-progress-changed', syncProgress);
+    window.addEventListener('upec:application-submitted', syncProgress);
+    window.addEventListener('storage', syncProgress);
+    return () => {
+      window.removeEventListener('upec:application-progress-changed', syncProgress);
+      window.removeEventListener('upec:application-submitted', syncProgress);
+      window.removeEventListener('storage', syncProgress);
+    };
+  }, [currentUser?.id]);
   const [dashboardPhoto,setDashboardPhoto] = useState<string | null>(null);
   React.useEffect(()=>{
     if (!currentUser?.id || dashboardTab !== 'overview') return;
@@ -159,6 +192,41 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
   const isAdmitted=currentUser?.application?.status==='approved';
+  const latestServerApplication=serverApplications[0];
+  const normalizeApplicationStatus=(status?:string)=>{
+    if(!status)return 'Not started';
+    if(['approved','action_required','rejected','under_review'].includes(status))return status.replace(/_/g,' ');
+    return 'under review';
+  };
+  const hasSubmittedApplication=serverApplications.length>0||Boolean(currentUser?.application&&currentUser.application.status!=='draft');
+  const dashboardApplicationStatus=latestServerApplication
+    ? normalizeApplicationStatus(latestServerApplication.status)
+    : currentUser?.application ? normalizeApplicationStatus(currentUser.application.status)
+    : applicationProgress.length>0 ? 'Not completed' : 'Not started';
+
+  const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
+  const [accessRetry,setAccessRetry]=useState(0);
+  const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
+  React.useEffect(()=>{const restricted=()=>setStudentAccess('restricted');window.addEventListener('upec:student-module-access-restricted',restricted);return()=>window.removeEventListener('upec:student-module-access-restricted',restricted);},[]);
+  React.useEffect(()=>{
+    if (!protectedStudentTab) return;
+    if (!isAuthenticated || !currentUser?.id) { setStudentAccess('restricted'); return; }
+    const token = getStudentToken();
+    if (!token) { setStudentAccess('error'); return; }
+    const controller = new AbortController();
+    setStudentAccess('checking');
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+    const base = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
+    fetch(base + '/api/student/access', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error('Access check failed');
+        return data;
+      })
+      .then(data => { if (!controller.signal.aborted) setStudentAccess(data.approved ? 'approved' : 'restricted'); })
+      .catch(() => { if (!controller.signal.aborted) setStudentAccess('error'); });
+    return () => controller.abort();
+  }, [protectedStudentTab, isAuthenticated, currentUser?.id, accessRetry]);
   React.useEffect(()=>{
     if(!isAuthenticated||!applicationId){setApplicationHistory([]);setHistoryError('');return;}
     const token=getStudentToken();
@@ -283,7 +351,24 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
+      lockedTabs={studentAccess === 'approved' ? [] : ['documents','cbt','resources']}
     >
+      <div className="relative min-h-full">
+      {protectedStudentTab && studentAccess !== 'approved' ? (
+        <section className="absolute inset-0 z-30 flex min-h-[65vh] items-center justify-center overflow-hidden rounded-3xl bg-[#111A43]/20 p-4 backdrop-blur-md sm:p-8" aria-labelledby="student-access-title">
+          <div aria-hidden="true" className="pointer-events-none select-none space-y-4 blur-md opacity-60">
+            <div className="h-12 rounded-xl bg-white"/><div className="grid gap-4 md:grid-cols-3"><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/></div><div className="h-64 rounded-2xl bg-white"/>
+          </div>
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900/20 p-4 backdrop-blur-[2px]">
+            <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 text-center shadow-2xl sm:p-8">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div>
+              <h2 id="student-access-title" className="mt-4 text-xl font-black text-[#111A43]">{studentAccess==='checking'?'Checking module access':!currentUser.profileCompleted?'Complete your profile':studentAccess==='error'?'Application not verified':'Submit application to access this module'}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{studentAccess==='checking'?'Please wait while we securely check your access.':!currentUser.profileCompleted?'Complete your profile before starting your programme application.':studentAccess==='error'?'Your application status could not be confirmed. Complete and submit your application for review to access this module.':'Submit your completed programme application. Access will be available once the Admissions team verifies and approves it.'}</p>
+              {studentAccess==='checking' ? <div className="mx-auto mt-5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#C62839]"/></div> : <div className="mt-5 flex justify-center"><button type="button" onClick={()=>selectPortalTab(currentUser.profileCompleted?'applications':'profile')} className="rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">{currentUser.profileCompleted?'Complete / Submit Application':'Complete Profile'}</button></div>}
+            </div>
+          </div>
+        </section>
+      ) : null}
       <div key={dashboardTab + "-" + moduleRefreshKey} className={dashboardTab === 'messages' ? "app-page-transition flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden" : "app-page-transition mx-auto w-full max-w-[1250px] min-w-0 space-y-4 sm:space-y-5"}>
         {/* Success Alert */}
         {editSuccessMsg && (
@@ -298,7 +383,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
           <div className="space-y-4 sm:space-y-5">
             <section className="relative overflow-hidden rounded-[22px] border border-[#dbe5f3] bg-gradient-to-r from-[#edf3ff] via-[#f0f6ff] to-[#dbe8fa] shadow-sm">
               <div className="absolute inset-y-0 right-0 hidden w-[38%] lg:block">
-                <img src="https://images.pexels.com/photos/9158364/pexels-photo-9158364.jpeg?auto=compress&cs=tinysrgb&w=2200" alt="" className="h-full w-full object-cover opacity-30"/>
+                <img src="/images/UPEC_PORTAL_BACKDROP.jpg" alt="" className="h-full w-full object-cover opacity-30"/>
               </div>
               <div className="relative flex min-h-[184px] flex-col justify-between gap-5 px-5 py-6 sm:px-7 lg:min-h-[205px] lg:flex-row lg:items-center lg:gap-8 lg:px-8">
                 <div className="flex min-w-0 items-start gap-4 sm:items-center sm:gap-5">
@@ -310,7 +395,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     <h1 className="mt-1 break-words text-xl font-black tracking-tight text-[#111A43] sm:text-[28px]">{currentUser.fullName}</h1>
                     <p className="mt-2 text-xs font-medium text-[#435779] sm:text-sm">{currentUser.biodata.targetExam || 'Programme not selected'}</p>
                     <span className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${isAdmitted?'bg-emerald-100 text-emerald-800':currentUser.application?'bg-amber-100 text-amber-800':'bg-white/90 text-[#244274]'}`}>
-                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{currentUser.application?.status?.replace(/_/g,' ') || 'Application not started'}
+                      <span className="h-1.5 w-1.5 rounded-full bg-current"/>{dashboardApplicationStatus}
                     </span>
                   </div>
                 </div>
@@ -327,8 +412,9 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between"><span className="rounded-xl bg-[#fff1df] p-2.5 text-[#bf791d]"><FileText size={22}/></span><span className="text-xs font-semibold text-slate-500">Application status</span></div>
-                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{currentUser.application?.status?.replace(/_/g,' ')||'Not started'}</h2>
-                <p className="mt-2 text-xs text-slate-500">Reference: {currentUser.application?.referenceNumber||'Not issued'}</p>
+                <h2 className="mt-3 break-words text-[19px] font-black capitalize text-[#111A43]">{dashboardApplicationStatus}</h2>
+                {(serverApplications.length>0||applicationProgress.length>0)&&<p className="mt-2 text-xs text-slate-500">{serverApplications.length+applicationProgress.filter(item=>item.status==='completed'&&!serverApplications.some(app=>app.reference_number===item.reference)).length} completed · {applicationProgress.filter(item=>item.status==='not_completed').length} not completed</p>}
+                <p className="mt-2 text-xs text-slate-500">Reference: {serverApplications[0]?.reference_number||currentUser.application?.referenceNumber||'Not issued'}</p>
                 <button type="button" onClick={()=>selectPortalTab('applications')} className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#C62839]">View application <ArrowRight size={15}/></button>
               </article>
               <article className="min-w-0 rounded-2xl border border-[#dce5f0] bg-white p-5 shadow-sm sm:col-span-2 xl:col-span-1">
@@ -350,12 +436,12 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                     {[
                       {label:'Account',done:true},
                       {label:'Profile',done:currentUser.profileCompleted},
-                      {label:'Application',done:!!currentUser.application},
+                      {label:'Application',done:hasSubmittedApplication},
                       {label:'Review & Status',done:isAdmitted}
                     ].map((step,index)=><div key={step.label} className="flex min-w-0 flex-col items-center text-center">
                       <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${step.done?'bg-[#14a376] text-white':'bg-[#eef1f7] text-[#69738a]'}`}>{step.done?<Check size={18}/>:index+1}</span>
                       <span className="mt-3 text-xs font-bold text-[#111A43]">{step.label}</span>
-                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.done?'Completed':'Pending'}</span>
+                      <span className={`mt-1 text-[10px] font-semibold ${step.done?'text-emerald-700':'text-slate-500'}`}>{step.label==='Application'&&step.done?'Submitted':step.label==='Review & Status'&&hasSubmittedApplication&&!isAdmitted?'Under Review':step.done?'Completed':'Pending'}</span>
                     </div>)}
                   </div>
                 </section>
@@ -419,7 +505,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 4: DOCUMENTS & SLIPS (Filter Tabs, Upload Zone, Guidelines)
             ========================================================================= */}
-        {dashboardTab === 'documents' && (
+        {dashboardTab === 'documents' && studentAccess === 'approved' && (
           <DocumentsTabView
             currentUser={currentUser}
             onNavigateTab={selectPortalTab}
@@ -468,6 +554,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         {/* =========================================================================
             TAB 9: PAYMENTS (4 Metric Cards, Subtabs, Approved Accounts & Upload Evidence)
             ========================================================================= */}
+
         {dashboardTab === 'payments' && (
           <PaymentsTabView
             currentUser={currentUser}
@@ -508,6 +595,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
           </div>
         </div>
       )}
+      </div>
     </StudentPortalLayout>
   );
 }
