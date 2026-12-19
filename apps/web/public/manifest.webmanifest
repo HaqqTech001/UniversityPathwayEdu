@@ -1,1 +1,15 @@
-{"name":"University Pathway Educational Consult","short_name":"University Pathway","start_url":"/","display":"standalone","background_color":"#F7F8FC","theme_color":"#111A43","icons":[{"src":"/favicon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"},{"src":"/pwa-logo.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "University Pathway Educational Consult",
+  "short_name": "University Pathway",
+  "description": "The fastest route to university.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111A43",
+  "theme_color": "#C62839",
+  "icons": [
+    { "src": "/pwa-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/pwa-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
