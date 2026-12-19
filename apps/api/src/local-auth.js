@@ -244,7 +244,22 @@ router.post('/login',wrap(async(req,res)=>{
     await delay();
     return respond(res,401,'Incorrect email/Student ID or password.');
   }
-  if(!account.verified_at)return respond(res,403,'Verify your email before signing in');
+  if(!account.verified_at){
+    const {data:lastChallenge,error:lastChallengeError}=await db.from('local_auth_challenges')
+      .select('created_at').eq('account_id',account.id).eq('purpose','signup')
+      .order('created_at',{ascending:false}).limit(1).maybeSingle();
+    if(lastChallengeError)throw lastChallengeError;
+    const createdAt=lastChallenge?.created_at?new Date(lastChallenge.created_at).getTime():0;
+    const retryAfterSeconds=createdAt
+      ? Math.max(0,Math.ceil((60000-(Date.now()-createdAt))/1000))
+      : 0;
+    return res.status(403).json({
+      error:'Your email address has not been verified yet.',
+      code:'EMAIL_NOT_VERIFIED',
+      email:account.email,
+      retryAfterSeconds
+    });
+  }
 
   let studentId = account.student_id;
   if (!studentId) {
