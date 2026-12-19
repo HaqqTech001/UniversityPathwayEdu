@@ -59,7 +59,7 @@ export interface StudentUser {
 interface AuthContextType {
   currentUser: StudentUser | null;
   isAuthenticated: boolean;
-  login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<{ success: boolean; error?: string }>;
+  login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<{ success: boolean; error?: string; requiresEmailVerification?: boolean; email?: string; resendAfterSeconds?: number }>;
   loginWithGoogle: (credential: string) => Promise<{ success: boolean; error?: string }>;
   loginAsDemoStudent: () => void;
   registerAccount: (fullName: string, email: string, phone: string, pass: string) => Promise<{ success: boolean; studentId?: string; error?: string }>;
@@ -179,7 +179,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return {success:true};
     }
-    catch(error){return {success:false,error:error instanceof Error?error.message:'Sign in failed'};}
+    catch(error){
+      if(error instanceof UpecApiError&&error.status===403&&error.code==='EMAIL_NOT_VERIFIED'){
+        return {success:false,error:'Your email address has not been verified yet.',requiresEmailVerification:true,email:error.email,resendAfterSeconds:error.retryAfterSeconds??0};
+      }
+      return {success:false,error:error instanceof Error?error.message:'Sign in failed'};
+    }
   };
 
   const loginWithGoogle=async(credential:string)=>{
