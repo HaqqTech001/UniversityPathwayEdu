@@ -15,9 +15,19 @@ export function getMailer() {
   return { provider };
 }
 
-export async function sendEmail({ to, subject, text, html }) {
+const senderConfig = {
+  noreply: 'MAIL_FROM_NOREPLY',
+  support: 'MAIL_FROM_SUPPORT',
+  admissions: 'MAIL_FROM_ADMISSIONS',
+};
+
+export async function sendEmail({ to, subject, text, html, sender: senderType = 'noreply', replyTo }) {
   if (!to || !subject || (!text && !html)) throw new Error('Missing email fields');
-  const sender = required('MAIL_FROM');
+  const senderKey = senderConfig[senderType];
+  if (!senderKey) throw new Error('Unsupported email sender: ' + senderType);
+  // MAIL_FROM remains a backward-compatible fallback for the default automated sender.
+  const sender = process.env[senderKey]?.trim() || (senderType === 'noreply' ? required('MAIL_FROM') : required(senderKey));
+  const configuredReplyTo = replyTo?.trim() || process.env.MAIL_REPLY_TO?.trim() || '';
   const origin=(process.env.PUBLIC_WEB_URL || process.env.WEB_URL || '').replace(/\/$/,'');
   const safe=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const logo=origin.startsWith('https://') ? origin+'/images/pathway-logos/pathway-header.png' : '';
@@ -32,7 +42,7 @@ export async function sendEmail({ to, subject, text, html }) {
     subject,
     ...(text ? { text } : {}),
     ...(html ? { html } : {}),
-    ...(process.env.MAIL_REPLY_TO?.trim() ? { reply_to: process.env.MAIL_REPLY_TO.trim() } : {}),
+    ...(configuredReplyTo ? { reply_to: configuredReplyTo } : {}),
   };
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
