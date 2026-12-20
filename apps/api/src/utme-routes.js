@@ -339,38 +339,23 @@ router.get('/sessions/:id',async(req,res)=>{
 router.put('/sessions/:id/save',async(req,res)=>{
  try{
   if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
-  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
-  if(!session)return res.status(404).json({error:'Practice session not found.'});
-  if(session.status!=='active')return res.status(409).json({error:'This practice session is not active.'});
-  if(session.timed&&Date.parse(session.deadline_at)<=Date.now()){
-   await finalizePracticeSession(session,'expired');
-   return res.status(409).json({error:'Practice time has ended. Your answers have been saved and submitted.'});
-  }
   const {questionId,answer,currentQuestionIndex}=req.body||{};
-  if(typeof questionId!=='string'||!session.question_snapshot.some(question=>question.id===questionId)||(answer!==null&&answer!==undefined&&!['A','B','C','D'].includes(answer)))return res.status(400).json({error:'Choose a valid question and answer.'});
-  const index=currentQuestionIndex===undefined?session.current_question_index:Number(currentQuestionIndex);
-  if(!Number.isInteger(index)||index<0||index>=session.question_count)return res.status(400).json({error:'Invalid question position.'});
-  const answers={...(session.answers||{})};
-  if(['A','B','C','D'].includes(answer))answers[questionId]=answer;
-  const progress={...(session.subject_progress||{})};
-  const subject=session.question_snapshot.find(question=>question.id===questionId)?.subject;
-  if(subject){
-   const answered=Object.keys(answers).filter(id=>session.question_snapshot.some(question=>question.id===id&&question.subject===subject)).length;
-   progress[subject]={...(progress[subject]||{}),answered,completed:answered>=(progress[subject]?.total||0)};
+  if(typeof questionId!=='string'||(answer!==null&&answer!==undefined&&!['A','B','C','D'].includes(answer)))return res.status(400).json({error:'Choose a valid question and answer.'});
+  const index=currentQuestionIndex===undefined?0:Number(currentQuestionIndex);
+  if(!Number.isInteger(index)||index<0||index>=500)return res.status(400).json({error:'Invalid question position.'});
+  const {data,error}=await db.rpc('upec_save_practice_progress',{
+   p_student:req.actor.sub,p_session:req.params.id,p_question_id:questionId,
+   p_answer:['A','B','C','D'].includes(answer)?answer:null,p_question_index:index
+  });
+  if(error){
+   if(/not found/i.test(error.message))return res.status(404).json({error:'Practice session not found.'});
+   if(/expired/i.test(error.message))return res.status(409).json({error:'Practice time has ended. Your saved answers are safe.'});
+   if(/not active|already submitted/i.test(error.message))return res.status(409).json({error:'This practice session is no longer active.'});
+   if(/question|answer|option|position/i.test(error.message))return res.status(400).json({error:'This answer or question position is not valid.'});
+   throw error;
   }
-  const now=new Date().toISOString();
-  const {error}=await db.from('upec_cbt_practice_sessions').update({
-   answers,current_question_index:index,subject_progress:progress,
-   last_saved_at:now,updated_at:now
-  }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active');
-  if(error)throw error;
-  if(['A','B','C','D'].includes(answer)){
-   const savedQuestion=session.question_snapshot.find(question=>question.id===questionId);
-   const {error:usageError}=await db.rpc('upec_record_practice_answer',{p_student:req.actor.sub,p_session:session.id,p_fingerprint:questionId,p_provider_ids:savedQuestion?.providerIds||[]});
-   if(usageError)console.error('Practice question usage update failed:',usageError.message);
-  }
-  res.json({saved:true,savedAt:now,answers,subjectProgress:progress});
- }catch(error){res.status(503).json({error:'Your answer could not be saved. Please keep this page open and reconnect.'});}
+  res.json({saved:true,savedAt:data.savedAt,answers:data.answers});
+ }catch(error){console.error('Practice autosave failed:',error.message);res.status(503).json({error:'Your answer could not be saved. Please keep this page open and reconnect.'});}
 });
 router.post('/sessions/:id/pause',async(req,res)=>{
  try{
