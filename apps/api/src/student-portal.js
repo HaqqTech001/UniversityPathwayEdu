@@ -323,15 +323,25 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
- const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,shuffle_options').eq('id',attempt.assessment_id).maybeSingle();
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,shuffle_options,question_source').eq('id',attempt.assessment_id).maybeSingle();
  if(examError)throw examError;
- let canonicalAnswers=answers;
- if(exam?.shuffle_options&&Object.keys(answers).length){
+ let canonicalAnswers=answers,optionQuestions=[];
+ if(attempt.paper_id||exam?.question_source==='external_provider'){
+  const {data:paper,error:paperError}=await db.from('upec_cbt_exam_papers').select('question_snapshot').eq('id',attempt.paper_id).eq('status','published').maybeSingle();
+  if(paperError)throw paperError;if(!paper)return res.status(409).json({error:'The examination paper is unavailable.'});
+  const snapshot=Array.isArray(paper.question_snapshot)?paper.question_snapshot:[];
+  const allowed=new Set(snapshot.map(q=>q.id));
+  if(Object.keys(answers).some(questionId=>!allowed.has(questionId)))return res.status(400).json({error:'An answer does not belong to this examination.'});
+  optionQuestions=snapshot.map(q=>({id:q.id,options:q.options||{}}));
+ }else if(exam?.shuffle_options&&Object.keys(answers).length){
   const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,options').in('id',Object.keys(answers));
-  if(questionError)throw questionError;
-  canonicalAnswers=normalizeAssessmentAnswers({answers,attemptId:attempt.id,questions:questions||[],shuffleOptions:true});
+  if(questionError)throw questionError;optionQuestions=questions||[];
  }
- const {data,error}=await db.rpc('upec_submit_assessment',{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers});
+ if(exam?.shuffle_options&&Object.keys(answers).length){
+  canonicalAnswers=normalizeAssessmentAnswers({answers,attemptId:attempt.id,questions:optionQuestions,shuffleOptions:true});
+ }
+ const rpcName=attempt.paper_id?'upec_submit_external_cbt_assessment':'upec_submit_assessment';
+ const {data,error}=await db.rpc(rpcName,{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers});
  if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
  if(error?.code==='22023')return res.status(409).json({error:error.message});
  if(error)throw error;
