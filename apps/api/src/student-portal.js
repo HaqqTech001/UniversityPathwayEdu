@@ -360,6 +360,13 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  const rpcName=attempt.paper_id?'upec_submit_external_cbt_assessment':'upec_submit_assessment';
  const {data,error}=await db.rpc(rpcName,{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers});
  if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
+ if(error?.code==='22023'&&/deadline passed/i.test(error.message)){
+  const {error:expiryError}=await db.rpc('upec_finalize_expired_attempts',{p_student:req.actor.sub});
+  if(expiryError)throw expiryError;
+  const {data:expired,error:expiredError}=await db.from('upec_assessment_attempts').select('id,score,total_questions,submitted_at').eq('id',attempt.id).eq('student_account_id',req.actor.sub).maybeSingle();
+  if(expiredError)throw expiredError;
+  if(expired?.submitted_at)return res.json({result:{attemptId:expired.id,score:null,totalQuestions:null,scorePending:true,submittedAt:expired.submitted_at}});
+ }
  if(error?.code==='22023')return res.status(409).json({error:error.message});
  if(error)throw error;
  const result=data?.[0];
