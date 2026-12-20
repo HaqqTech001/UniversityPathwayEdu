@@ -587,7 +587,13 @@ router.post('/assessments/external-draft',grant('super_admin','admin','cbt_manag
  if(!catalogue||catalogue.length!==subjectIds.length||catalogue.some(s=>!s.active))return res.status(400).json({error:'Choose active academic subjects for this examination.'});
  const papers=[];
  for(const subject of subjects){
-  const fetched=await fetchExternalCbtPaper({subject:subject.subject,year:Number(subject.year),exam:examType,questionCount:Number(subject.questionCount)});
+  let fetched;
+  try{fetched=await fetchExternalCbtPaper({subject:subject.subject,year:Number(subject.year),exam:examType,questionCount:Number(subject.questionCount)});}
+  catch(fetchError){
+   if(fetchError.code==='INSUFFICIENT_QUESTIONS')return res.status(409).json({code:'INSUFFICIENT_QUESTIONS',error:fetchError.message,subject:subject.subject,requested:fetchError.requested,available:fetchError.available});
+   console.error('External CBT paper fetch failed:',fetchError.message);
+   return res.status(503).json({error:'Questions could not be fetched from the configured providers. Please retry later.'});
+  }
   papers.push({subjectId:subject.subjectId,subject:subject.subject,subjectName:catalogue.find(s=>s.id===subject.subjectId)?.name||subject.subject,year:Number(subject.year),questionCount:fetched.length,questions:fetched});
  }
  const snapshot=papers.flatMap(p=>p.questions.map(q=>({...q,subject:p.subject,subjectName:p.subjectName,examYear:p.year})));
