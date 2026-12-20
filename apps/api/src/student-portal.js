@@ -334,7 +334,7 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
  const answers=req.body?.answers;
  if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>500||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid answers.'});
- const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,paper_id,save_revision').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,shuffle_options,question_source,results_published_at').eq('id',attempt.assessment_id).maybeSingle();
@@ -355,7 +355,9 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
   canonicalAnswers=normalizeAssessmentAnswers({answers,attemptId:attempt.id,questions:optionQuestions,shuffleOptions:true});
  }
  const rpcName=attempt.paper_id?'upec_submit_external_cbt_assessment':'upec_submit_assessment';
- const {data,error}=await db.rpc(rpcName,{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers});
+ const requestedRevision=req.body?.saveRevision;
+ if(!Number.isSafeInteger(requestedRevision)||requestedRevision<0)return res.status(400).json({error:'Save your latest answers before submitting.'});
+ const {data,error}=await db.rpc(rpcName,{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers,p_save_revision:requestedRevision});
  if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
  if(error?.code==='22023'&&/deadline passed/i.test(error.message)){
   const {error:expiryError}=await db.rpc('upec_finalize_expired_attempts',{p_student:req.actor.sub});
