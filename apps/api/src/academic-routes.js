@@ -90,6 +90,7 @@ for(const [resource,table] of Object.entries({programmes:'upec_academic_programm
   res.json({record:data});
  }));
  router.delete('/'+resource+'/:id',grant('super_admin','admin'),wrap(async(req,res)=>{
+  if(resource==='attendance')return res.status(409).json({error:'Attendance records are retained for audit purposes. Correct the status with a reason instead of deleting the record.'});
   if(!uuid(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
   const {data,error}=await db.from(table).delete().eq('id',req.params.id).select('id').maybeSingle();
   if(error?.code==='23503')return res.status(409).json({error:'Record is referenced by other academic data.'});
@@ -186,6 +187,7 @@ for(const [resource,config] of Object.entries(academicEntities)){
  router.post('/'+resource,grant('super_admin','admin'),wrap(async(req,res)=>{
   const input=req.body||{},row={};
   for(const field of config.required)if(!academicFieldValid(field,input[field]))return res.status(400).json({error:'Invalid '+field+'.'});
+  if(resource==='attendance'&&(typeof input.notes!=='string'||input.notes.trim().length<5))return res.status(400).json({error:'Attendance notes of at least five characters are required.'});
   for(const field of config.fields)if(Object.hasOwn(input,field)){if(!academicFieldValid(field,input[field]))return res.status(400).json({error:'Invalid '+field+'.'});row[field]=input[field];}
   if(resource==='timetable'&&!row.plan_id&&!row.class_id)return res.status(400).json({error:'Select a timetable plan.'});
   if(resource==='timetable'&&row.starts_at>=row.ends_at)return res.status(400).json({error:'End time must be after start time.'});
