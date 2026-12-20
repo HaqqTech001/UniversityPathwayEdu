@@ -182,17 +182,34 @@ for(const [resource,config] of Object.entries(academicEntities)){
   const {data,error}=await db.from(config.table).insert(row).select('*').single();
   if(error?.code==='23505')return res.status(409).json({error:'A matching record already exists.'});
   if(error?.code==='23503')return res.status(400).json({error:'Referenced academic record does not exist.'});
-  if(error)throw error;res.status(201).json({record:data});
+  if(error)throw error;
+  if(resource==='attendance'){
+   const {error:auditError}=await db.from('upec_academic_attendance_audit').insert({attendance_id:data.id,actor_account_id:req.actor.sub,actor_role:req.staff.role,action:'created',new_status:data.status,reason:String(data.notes||'').slice(0,500)||null});
+   if(auditError)console.error('Attendance audit write failed:',auditError.message);
+  }
+  res.status(201).json({record:data});
  }));
  router.patch('/'+resource+'/:id',grant('super_admin','admin'),wrap(async(req,res)=>{
   if(!uuid(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
   const input=req.body||{},row={};
   for(const field of config.fields)if(Object.hasOwn(input,field)){if(!academicFieldValid(field,input[field]))return res.status(400).json({error:'Invalid '+field+'.'});row[field]=input[field];}
   if(!Object.keys(row).length)return res.status(400).json({error:'No editable fields supplied.'});
+  let previous=null;
+  if(resource==='attendance'){
+   const {data:before,error:beforeError}=await db.from(config.table).select('status,student_id,attendance_date').eq('id',req.params.id).maybeSingle();
+   if(beforeError)throw beforeError;if(!before)return res.status(404).json({error:'Attendance record not found.'});
+   previous=before;
+   if(!String(input.notes||'').trim()||String(input.notes).trim().length<5)return res.status(400).json({error:'A correction reason of at least five characters is required.'});
+  }
   const {data,error}=await db.from(config.table).update(row).eq('id',req.params.id).select('*').maybeSingle();
   if(error?.code==='23505')return res.status(409).json({error:'A matching record already exists.'});
   if(error?.code==='23503')return res.status(400).json({error:'Referenced academic record does not exist.'});
-  if(error)throw error;if(!data)return res.status(404).json({error:'Record not found.'});res.json({record:data});
+  if(error)throw error;if(!data)return res.status(404).json({error:'Record not found.'});
+  if(resource==='attendance'&&previous.status!==data.status){
+   const {error:auditError}=await db.from('upec_academic_attendance_audit').insert({attendance_id:data.id,actor_account_id:req.actor.sub,actor_role:req.staff.role,action:'corrected',previous_status:previous.status,new_status:data.status,reason:String(input.notes).trim().slice(0,500)});
+   if(auditError)console.error('Attendance correction audit write failed:',auditError.message);
+  }
+  res.json({record:data});
  }));
  router.delete('/'+resource+'/:id',grant('super_admin','admin'),wrap(async(req,res)=>{
   if(!uuid(req.params.id))return res.status(400).json({error:'Invalid record ID.'});
