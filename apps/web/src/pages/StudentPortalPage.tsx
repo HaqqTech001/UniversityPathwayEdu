@@ -4,6 +4,7 @@ import StudentFeeStatement from '../portal/StudentFeeStatement';
 import StudentRegistrationFees from '../portal/StudentRegistrationFees';
 import StudentSupportChat from '../portal/StudentSupportChat';
 import StudentNotifications from '../portal/StudentNotifications';
+import PushNotifications from '../components/PushNotifications';
 import StudentPhotoUpload from '../portal/StudentPhotoUpload';
 import StudentApplicationRegister from '../portal/StudentApplicationRegister';
 import StudentHostelRequests from '../portal/StudentHostelRequests';
@@ -365,6 +366,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       lockedTabs={studentAccess === 'approved' ? [] : ['documents','cbt','resources']}
     >
       <div className="relative min-h-full">
+      {isAuthenticated && <PushNotifications />}
       {protectedStudentTab && studentAccess !== 'approved' ? (
         <section className="absolute inset-0 z-30 flex min-h-[65vh] items-center justify-center overflow-hidden rounded-3xl bg-[#111A43]/20 p-4 backdrop-blur-md sm:p-8" aria-labelledby="student-access-title">
           <div aria-hidden="true" className="pointer-events-none select-none space-y-4 blur-md opacity-60">
