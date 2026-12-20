@@ -182,21 +182,28 @@ const practiceCanonicalQuestion=(question,subject,year)=>{
 const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
  const reqExam=practiceExamAliases[exam];
  const status=providerStatus();
- const collected=[];
+ const collected=[],providerErrors=[];
  for(const provider of ['aloc','sdashapi']){
   if(!status[provider].configured)continue;
   let cursor='';
-  for(let page=0;page<5&&collected.length<needed*3;page++){
-   const result=await fetchQuestions(provider,subject,year,Math.min(50,Math.max(needed,15)),cursor,reqExam);
-   if(result.unconfigured||result.unsupportedCursor||!result.questions?.length)break;
-   collected.push(...result.questions);
-   cursor=typeof result.pagination?.nextCursor==='string'?result.pagination.nextCursor:'';
-   if(provider!=='aloc'||!cursor)break;
-  }
+  try{
+   for(let page=0;page<5&&collected.length<needed*3;page++){
+    const result=await fetchQuestions(provider,subject,year,Math.min(50,Math.max(needed,15)),cursor,reqExam);
+    if(result.unconfigured||result.unsupportedCursor||!result.questions?.length)break;
+    collected.push(...result.questions);
+    cursor=typeof result.pagination?.nextCursor==='string'?result.pagination.nextCursor:'';
+    if(provider!=='aloc'||!cursor)break;
+   }
+  }catch(error){providerErrors.push({provider,message:error.message});}
  }
- return deduplicateQuestions(collected).questions
+ const canonical=deduplicateQuestions(collected).questions
   .map(question=>practiceCanonicalQuestion(question,subject,year))
   .filter(Boolean);
+ if(!canonical.length&&providerErrors.length){
+  const error=new Error('All configured question providers failed for '+subject+'.');
+  error.providerErrors=providerErrors;throw error;
+ }
+ return canonical;
 };
 export const fetchExternalCbtPaper=async({subject,year,exam,questionCount})=>{
  const canonicalExam=String(exam||'utme').toLowerCase();
