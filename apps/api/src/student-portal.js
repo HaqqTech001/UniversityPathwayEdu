@@ -356,8 +356,9 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  }
  const rpcName=attempt.paper_id?'upec_submit_external_cbt_assessment':'upec_submit_assessment';
  const requestedRevision=req.body?.saveRevision;
+ const useSavedAnswers=req.body?.useSavedAnswers===true;
  if(!Number.isSafeInteger(requestedRevision)||requestedRevision<0)return res.status(400).json({error:'Save your latest answers before submitting.'});
- const {data,error}=await db.rpc(rpcName,{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers,p_save_revision:requestedRevision});
+ const {data,error}=await db.rpc(rpcName,{p_attempt:req.params.id,p_student:req.actor.sub,p_answers:canonicalAnswers,p_save_revision:requestedRevision,p_use_saved_answers:useSavedAnswers});
  if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
  if(error?.code==='22023'&&/deadline passed/i.test(error.message)){
   const {error:expiryError}=await db.rpc('upec_finalize_expired_attempts',{p_student:req.actor.sub});
