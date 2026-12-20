@@ -1,56 +1,57 @@
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {getStudentToken} from '../context/AuthContext';
 import {upecAuthApi} from '../lib/upecAuthApi';
-type Exam={id:string;title:string;duration_minutes:number};
-type Question={id:string;prompt:string;options:Record<string,string>};
+import {ChevronLeft,ChevronRight,Clock,CheckCircle2,ShieldCheck,BookOpenCheck} from 'lucide-react';
+
+type Exam={id:string;title:string;duration_minutes:number;opens_at?:string|null;closes_at?:string|null;restricted?:boolean};
+type Question={id:string;prompt:string;options:Record<string,string>;subject?:string;subjectName?:string};
+type ResultRow={id:string;assessment_id:string;title?:string;submitted_at:string;score:number|null;total_questions:number|null;scorePending?:boolean;correctionsAvailable?:boolean;correctionsMessage?:string};
+type Correction={id:string;prompt:string;options:Record<string,string>;selectedAnswer:string|null;correctAnswer:string;isCorrect:boolean;explanation?:string;solutionSteps?:string;subject?:string};
 export default function InstitutionalAssessments(){
- const [history,setHistory]=useState<Array<{id:string;assessment_id:string;submitted_at:string;score:number|null;total_questions:number|null;scorePending?:boolean}>>([]);
- const [exams,setExams]=useState<Exam[]>([]),[attempt,setAttempt]=useState(''),[questions,setQuestions]=useState<Question[]>([]),[expires,setExpires]=useState(''),[answers,setAnswers]=useState<Record<string,string>>({}),[result,setResult]=useState<{score:number|null;totalQuestions:number|null;scorePending?:boolean}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[seconds,setSeconds]=useState(0);
+ const [history,setHistory]=useState<ResultRow[]>([]);
+ const [exams,setExams]=useState<Exam[]>([]);
+ const [attempt,setAttempt]=useState('');
+ const [questions,setQuestions]=useState<Question[]>([]);
+ const [expires,setExpires]=useState('');
+ const [answers,setAnswers]=useState<Record<string,string>>({});
+ const [result,setResult]=useState<{score:number|null;totalQuestions:number|null;scorePending?:boolean}|null>(null);
+ const [corrections,setCorrections]=useState<Correction[]|null>(null);
+ const [correctionTitle,setCorrectionTitle]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [seconds,setSeconds]=useState(0);
+ const [activeIndex,setActiveIndex]=useState(0);
+ const [saveState,setSaveState]=useState('Saved');
+ const [loading,setLoading]=useState(true);
+ const submitLock=useRef(false);
  const token=()=>{const value=getStudentToken();if(!value)throw Error('Please sign in again.');return value;};
- useEffect(()=>{const key=getStudentToken();if(!key)return;Promise.all([upecAuthApi.studentAssessments(key),upecAuthApi.assessmentResults(key)]).then(([a,b])=>{setExams(a.assessments);setHistory(b.results);}).catch(e=>setError(e.message));},[]);
- useEffect(()=>{if(!expires)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((new Date(expires).getTime()-Date.now())/1000)));tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer);},[expires]);
- useEffect(()=>{
-  if(!attempt||!expires||result||seconds!==0)return;
-  let cancelled=false;
-  const timer=window.setTimeout(async()=>{
-   try{
-    const response=await upecAuthApi.assessmentResults(token());
-    if(cancelled)return;
-    setHistory(response.results);
-    const completed=response.results.find(item=>item.id===attempt);
-    if(completed)setResult({score:completed.score??null,totalQuestions:completed.total_questions??null,scorePending:Boolean(completed.scorePending)});
-    else{
-     setError('Your examination time has ended. The system is finalising the attempt; refresh your results shortly.');
-     setAttempt('');
-    }
-    setQuestions([]);
-    setExpires('');
-   }catch(e){if(!cancelled)setError(e instanceof Error?e.message:'The expired attempt could not be finalised yet.');}
-  },35000);
-  return()=>{cancelled=true;window.clearTimeout(timer);};
- },[attempt,expires,result,seconds===0]);
- useEffect(()=>{
-  if(!attempt||!expires||result)return;
-  const timer=window.setTimeout(()=>{try{void upecAuthApi.saveAssessmentAnswers(token(),attempt,answers).catch(e=>setError(e instanceof Error?e.message:'Answers could not be saved.'));}catch(e){setError(e instanceof Error?e.message:'Please sign in again to save your answers.');}},650);
-  return()=>window.clearTimeout(timer);
- },[attempt,expires,result,answers]);
- useEffect(()=>{
-  if(!attempt||!expires||result)return;
-  const heartbeat=()=>{try{void upecAuthApi.assessmentTelemetry(token(),attempt).catch(()=>{});}catch{}};
-  const onVisibilityChange=()=>{if(document.visibilityState==='hidden'){try{void upecAuthApi.assessmentTelemetry(token(),attempt,undefined,'tab-focus-lost').catch(()=>{});}catch{}}else heartbeat();};
-  heartbeat();
-  const interval=window.setInterval(heartbeat,15000);
-  document.addEventListener('visibilitychange',onVisibilityChange);
-  return()=>{window.clearInterval(interval);document.removeEventListener('visibilitychange',onVisibilityChange);};
- },[attempt,expires,result]);
- const open=async(id:string)=>{setBusy(true);setError('');try{const started=await upecAuthApi.startAssessment(token(),id);const details=await upecAuthApi.assessmentAttempt(token(),started.attemptId);setAttempt(started.attemptId);setQuestions(details.questions||[]);setExpires(details.attempt.expiresAt||'');setAnswers(details.attempt.answers||{});setResult(details.attempt.submittedAt?{score:details.attempt.score??null,totalQuestions:details.attempt.totalQuestions??null,scorePending:Boolean(details.attempt.scorePending)}:null);}catch(e){setError(e instanceof Error?e.message:'Unable to start assessment.');}finally{setBusy(false);}};
- const submit=async()=>{if(!expires||Date.now()>=Date.parse(expires)){setError('The examination time has expired. Submission is no longer available.');return;}setBusy(true);setError('');try{await upecAuthApi.saveAssessmentAnswers(token(),attempt,answers);const response=await upecAuthApi.submitAssessment(token(),attempt,answers);setResult(response.result);setQuestions([]);setExpires('');void upecAuthApi.assessmentResults(token()).then(r=>setHistory(r.results)).catch(()=>{});}catch(e){setError(e instanceof Error?e.message:'Submission failed.');}finally{setBusy(false);}};
- return <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7" aria-labelledby="institutional-tests"><h3 id="institutional-tests" className="text-lg font-bold text-[#111a43]">University Pathway Institutional Assessments</h3><p className="mt-2 text-sm text-slate-600">Teacher-authored assessments are separate from JAMB historical practice.</p>
- {error&&<p role="alert" className="my-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
- {result&&<div role="status" className="my-4 rounded-lg bg-emerald-50 p-4 text-emerald-800"><p className="font-semibold">Assessment submitted successfully.</p><p className="mt-1">{result.scorePending||result.score===null?'Your score is being withheld until the examination closes.':'Score: '+result.score+' / '+result.totalQuestions+'.'}</p><button type="button" onClick={()=>{setAttempt('');setResult(null);}} className="mt-3 rounded-lg bg-[#111a43] px-4 py-2 text-sm font-semibold text-white">Back to assessments</button></div>}
- {!attempt&&<div className="mt-4 space-y-3">{exams.length===0?<p className="text-sm text-slate-500">No published assessments currently available.</p>:exams.map(e=><div key={e.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><span className="font-semibold">{e.title} · {e.duration_minutes} minutes</span><button disabled={busy} type="button" onClick={()=>void open(e.id)} className="rounded-lg bg-[#c62839] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Start / Resume</button></div>)}</div>}
- {attempt&&!result&&seconds===0&&<p role="alert" className="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">Time has expired. This attempt can no longer be submitted. Contact your examination administrator if you need assistance.</p>}
- {attempt&&!result&&seconds>0&&<div className="mt-5"><p className="rounded-lg bg-[#111a43] p-3 text-sm font-semibold text-white" role="timer">Time remaining: {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</p><ol className="mt-5 space-y-6">{questions.map((q,i)=><li key={q.id} className="rounded-xl border border-slate-200 p-4"><p className="mb-3 font-semibold">{i+1}. {q.prompt}</p><div className="space-y-2">{Object.entries(q.options).map(([key,value])=><label className="flex cursor-pointer gap-3 rounded-lg border border-slate-100 p-3 text-sm" key={key}><input type="radio" name={'assessment-'+q.id} checked={answers[q.id]===key} onChange={()=>setAnswers(a=>({...a,[q.id]:key}))}/><span>{key}. {value}</span></label>)}</div></li>)}</ol><button disabled={busy||seconds===0} onClick={()=>void submit()} type="button" className="mt-6 rounded-lg bg-[#c62839] px-5 py-3 font-bold text-white disabled:opacity-50">Submit examination</button></div>}
-  <div className="mt-8 border-t border-slate-200 pt-6"><h4 className="font-bold text-[#111a43]">My previous results</h4>{history.length===0?<p className="mt-2 text-sm text-slate-500">No submitted assessments yet.</p>:<ul className="mt-3 space-y-2">{history.map(h=><li className="rounded-lg border border-slate-200 p-3 text-sm" key={h.id}>{new Date(h.submitted_at).toLocaleDateString()} · Score: <strong>{h.scorePending||h.score===null?'Pending release':h.score+'/'+(h.total_questions??'—')}</strong></li>)}</ul>}</div>
+ const refresh=useCallback(async()=>{const key=getStudentToken();if(!key)return;const [a,b]=await Promise.all([upecAuthApi.studentAssessments(key),upecAuthApi.assessmentResults(key)]);setExams(a.assessments||[]);setHistory(b.results||[]);},[]);
+ useEffect(()=>{let live=true;setLoading(true);refresh().catch(e=>{if(live)setError(e.message||'Unable to load examinations.');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[refresh]);
+ const activeQuestion=questions[activeIndex];
+ const answeredCount=useMemo(()=>Object.keys(answers).length,[answers]);
+ const subjectGroups=useMemo(()=>{const map=new Map<string,number[]>();questions.forEach((q,i)=>{const s=q.subjectName||q.subject||'Questions';if(!map.has(s))map.set(s,[]);map.get(s)!.push(i);});return [...map.entries()];},[questions]);
+ const save=useCallback(async(nextAnswers:Record<string,string>,index:number)=>{if(!attempt||!expires||result)return;setSaveState('Saving…');try{await upecAuthApi.saveAssessmentAnswers(token(),attempt,nextAnswers,index);setSaveState('All changes saved');}catch(e){setSaveState('Not saved');setError(e instanceof Error?e.message:'Your answer could not be saved. Check your connection.');}},[attempt,expires,result]);
+ useEffect(()=>{if(!attempt||!expires||result)return;const timer=window.setTimeout(()=>{void save(answers,activeIndex);},500);return()=>window.clearTimeout(timer);},[attempt,expires,result,answers,activeIndex,save]);
+ useEffect(()=>{if(!expires||result)return;const tick=()=>setSeconds(Math.max(0,Math.ceil((Date.parse(expires)-Date.now())/1000)));tick();const timer=window.setInterval(tick,500);return()=>window.clearInterval(timer);},[expires,result]);
+ const finish=useCallback(async(auto=false)=>{if(!attempt||submitLock.current||result)return;submitLock.current=true;setBusy(true);setError('');try{await save(answers,activeIndex);const response=await upecAuthApi.submitAssessment(token(),attempt,answers);setResult(response.result);setQuestions([]);setExpires('');setSaveState('Submitted');await refresh();}catch(e){setError(e instanceof Error?e.message:'Submission failed. Please reconnect and try again.');}finally{submitLock.current=false;setBusy(false);}},[attempt,result,save,answers,activeIndex,refresh]);
+ useEffect(()=>{if(attempt&&expires&&seconds===0&&!result&&!submitLock.current)void finish(true);},[attempt,expires,seconds,result,finish]);
+ useEffect(()=>{if(!attempt||!expires||result)return;const heartbeat=()=>{void upecAuthApi.assessmentTelemetry(token(),attempt,activeIndex).catch(()=>{});};heartbeat();const timer=window.setInterval(heartbeat,15000);const onVisibility=()=>{if(document.visibilityState==='hidden')void upecAuthApi.assessmentTelemetry(token(),attempt,activeIndex,'tab-focus-lost').catch(()=>{});else heartbeat();};document.addEventListener('visibilitychange',onVisibility);return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility);};},[attempt,expires,result,activeIndex]);
+ const open=async(id:string)=>{setBusy(true);setError('');setResult(null);setCorrections(null);try{const started=await upecAuthApi.startAssessment(token(),id);const details=await upecAuthApi.assessmentAttempt(token(),started.attemptId);setAttempt(started.attemptId);setQuestions(details.questions||[]);setExpires(details.attempt.expiresAt||'');setAnswers(details.attempt.answers||{});setActiveIndex(0);if(details.attempt.submittedAt){setResult({score:details.attempt.score??null,totalQuestions:details.attempt.totalQuestions??null,scorePending:Boolean(details.attempt.scorePending)});setExpires('');}}catch(e){setError(e instanceof Error?e.message:'Unable to start or resume this examination.');}finally{setBusy(false);}};
+ const showCorrections=async(id:string)=>{setBusy(true);setError('');try{const data=await upecAuthApi.assessmentCorrections(token(),id);setCorrections(data.questions||[]);setCorrectionTitle(data.title||'Examination corrections');}catch(e){setError(e instanceof Error?e.message:'Corrections are not available yet.');}finally{setBusy(false);}};
+ const back=()=>{setAttempt('');setQuestions([]);setExpires('');setResult(null);setCorrections(null);setError('');void refresh();};
+ return <section className="mt-6 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-7" aria-labelledby="institutional-tests">
+  <header className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="institutional-tests" className="text-lg font-bold text-[#111a43]">Scheduled examinations</h3><p className="mt-1 text-sm text-slate-600">School examinations are separate from your personal practice.</p></div>{(attempt||corrections)&&<button type="button" onClick={back} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Back to examinations</button>}</header>
+  {error&&<p role="alert" className="my-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+  {corrections&&<div className="mt-5"><h4 className="font-bold text-[#111a43]">{correctionTitle}</h4><div className="mt-3 space-y-4">{corrections.map((q,i)=><article key={q.id} className="rounded-xl border border-slate-200 p-4"><p className="font-semibold">{i+1}. {q.prompt}</p><div className="mt-3 space-y-2">{Object.entries(q.options||{}).map(([key,value])=><div key={key} className={'rounded-lg border p-3 text-sm '+(key===q.correctAnswer?'border-emerald-300 bg-emerald-50':key===q.selectedAnswer?'border-red-300 bg-red-50':'border-slate-100')}>{key}. {value} {key===q.correctAnswer?'· Correct answer':key===q.selectedAnswer?'· Your answer':''}</div>)}</div>{q.explanation&&<p className="mt-3 text-sm text-slate-600">{q.explanation}</p>}{q.solutionSteps&&<p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{q.solutionSteps}</p>}</article>)}</div></div>}
+  {attempt&&!corrections&&result&&<div role="status" className="mt-5 rounded-xl bg-emerald-50 p-4 text-emerald-900"><p className="font-bold">Examination submitted successfully.</p><p className="mt-1 text-sm">{result.scorePending||result.score===null?'Your result is awaiting publication by the academic team.':`Score: ${result.score} / ${result.totalQuestions}.`}</p><button onClick={back} className="mt-3 rounded-lg bg-[#111a43] px-4 py-2 text-sm font-semibold text-white">Return to examinations</button></div>}
+  {attempt&&!corrections&&!result&&<div className="mt-5">
+   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#111a43] p-3 text-white"><div className="flex items-center gap-2"><Clock size={17}/><span role="timer" className="font-bold tabular-nums">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</span></div><div className="text-xs">{answeredCount} of {questions.length} answered · {saveState}</div></div>
+   <div className="mt-4 flex flex-wrap gap-2">{subjectGroups.map(([subject,indices])=><button key={subject} onClick={()=>setActiveIndex(indices[0])} className={'rounded-full border px-3 py-2 text-xs font-semibold '+(indices.includes(activeIndex)?'border-[#111a43] bg-[#111a43] text-white':'border-slate-300 text-[#111a43]')}>{subject} · {indices.filter(i=>answers[questions[i]?.id]).length}/{indices.length}</button>)}</div>
+   {activeQuestion&&<article className="mt-4 rounded-xl border border-slate-200 p-4 sm:p-6"><div className="flex items-center justify-between gap-3 text-xs text-slate-500"><span>Question {activeIndex+1} of {questions.length}</span><span>{activeQuestion.subjectName||activeQuestion.subject||''}</span></div><h4 className="mt-4 whitespace-pre-wrap text-base font-semibold leading-7 text-[#111a43]">{activeQuestion.prompt}</h4><div className="mt-4 space-y-2">{Object.entries(activeQuestion.options||{}).map(([key,value])=><label key={key} className={'flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm '+(answers[activeQuestion.id]===key?'border-[#111a43] bg-[#111a43]/5':'border-slate-200')}><input type="radio" name={'scheduled-'+activeQuestion.id} checked={answers[activeQuestion.id]===key} onChange={()=>setAnswers(old=>({...old,[activeQuestion.id]:key}))} className="mt-0.5 h-4 w-4 accent-[#111a43]"/><span className="min-w-0 break-words"><strong>{key}.</strong> {value}</span></label>)}</div></article>}
+   <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between"><button disabled={activeIndex===0} onClick={()=>setActiveIndex(i=>Math.max(0,i-1))} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-semibold disabled:opacity-40"><ChevronLeft size={16}/> Previous</button><button disabled={activeIndex>=questions.length-1} onClick={()=>setActiveIndex(i=>Math.min(questions.length-1,i+1))} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-semibold disabled:opacity-40">Next <ChevronRight size={16}/></button><button disabled={busy} onClick={()=>void finish(false)} className="col-span-2 min-h-11 rounded-lg bg-[#c62839] px-5 text-sm font-bold text-white disabled:opacity-50 sm:ml-auto">Submit examination</button></div>
+   <div className="mt-4 grid grid-cols-8 gap-2 sm:grid-cols-12">{questions.map((q,i)=><button key={q.id} aria-label={'Go to question '+(i+1)} onClick={()=>setActiveIndex(i)} className={'aspect-square rounded-lg text-xs font-semibold '+(i===activeIndex?'bg-[#111a43] text-white':answers[q.id]?'bg-emerald-100 text-emerald-800':'bg-slate-100 text-slate-600')}>{i+1}</button>)}</div>
+  </div>}
+  {!attempt&&!corrections&&<div className="mt-5 space-y-3">{loading?<p className="text-sm text-slate-500">Loading examinations…</p>:exams.length===0?<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No scheduled examinations are available at the moment.</p>:exams.map(exam=><article key={exam.id} className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words font-semibold text-[#111a43]">{exam.title}</p><p className="mt-1 text-xs text-slate-500">{exam.duration_minutes} minutes{exam.opens_at?' · Opens '+new Date(exam.opens_at).toLocaleString():''}</p></div><button disabled={busy} onClick={()=>void open(exam.id)} className="min-h-10 shrink-0 rounded-lg bg-[#c62839] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Start / Resume</button></article>)}</div>}
+  {!attempt&&!corrections&&<div className="mt-7 border-t border-slate-200 pt-5"><h4 className="font-bold text-[#111a43]">My previous examination results</h4>{history.length===0?<p className="mt-2 text-sm text-slate-500">No submitted examinations yet.</p>:<ul className="mt-3 space-y-2">{history.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-sm"><div><p className="font-semibold">{item.title||'Scheduled examination'}</p><p className="text-xs text-slate-500">{new Date(item.submitted_at).toLocaleString()}</p><p className="mt-1 font-semibold">{item.scorePending||item.score===null?'Awaiting result publication':item.score+'/'+(item.total_questions??'—')}</p></div>{item.correctionsAvailable&&<button disabled={busy} onClick={()=>void showCorrections(item.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Review answers</button>}</li>)}</ul>}</div>}
  </section>;
 }
