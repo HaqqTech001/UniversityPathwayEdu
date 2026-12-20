@@ -51,7 +51,7 @@ begin
   for update;
 
   if p_event='connection_restored' and v_attempt.last_heartbeat_at is not null then
-    v_gap:=greatest(0,floor(extract(epoch from (v_now-v_attempt.last_heartbeat_at)))::integer-30);
+    v_gap:=case when extract(epoch from (v_now-v_attempt.last_heartbeat_at))>30 then floor(extract(epoch from (v_now-v_attempt.last_heartbeat_at)))::integer else 0 end;
     v_remaining:=greatest(0,v_assessment.interruption_grace_seconds-coalesce(v_attempt.accumulated_grace_seconds,0));
     v_grant:=least(v_gap,v_remaining);
   end if;
