@@ -37,7 +37,7 @@ test('submission revision conflicts are returned as HTTP conflicts', () => {
 test('manual submission confirms the latest autosave before submitting', () => {
   assert.match(studentUi, /const saved=await save\(answers,activeIndex\)/);
   assert.match(studentUi, /if\(!saved\)throw new Error/);
-  assert.match(studentUi, /submitAssessment\(token\(\),attempt,answers,revision\)/);
+  assert.match(studentUi, /submitAssessment\(token\(\),attempt,answers,revision(?:,auto)?\)/);
 });
 
 test('automatic submission uses the last confirmed revision instead of attempting a late autosave', () => {
