@@ -186,14 +186,16 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
  for(const provider of ['aloc','sdashapi']){
   if(!status[provider].configured)continue;
   let cursor='';
+  const providerQuestions=[];
   try{
-   for(let page=0;page<5&&collected.length<needed*3;page++){
+   for(let page=0;page<5&&providerQuestions.length<needed*3;page++){
     const result=await fetchQuestions(provider,subject,year,Math.min(50,Math.max(needed,15)),cursor,reqExam);
     if(result.unconfigured||result.unsupportedCursor||!result.questions?.length)break;
-    collected.push(...result.questions);
+    providerQuestions.push(...result.questions);
     cursor=typeof result.pagination?.nextCursor==='string'?result.pagination.nextCursor:'';
     if(provider!=='aloc'||!cursor)break;
    }
+   collected.push(...providerQuestions);
   }catch(error){providerErrors.push({provider,message:error.message});}
  }
  const canonical=deduplicateQuestions(collected).questions
@@ -277,8 +279,8 @@ router.post('/sessions',async(req,res)=>{
   }
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
-    !Number.isInteger(questionCount)||questionCount<1||questionCount>200)
-   return res.status(400).json({error:'Choose valid subjects, an examination year and a question count.'});
+    !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
+   return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
   const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*90):null;
   const perSubject=Math.floor(questionCount/selectedSubjects.length),remainder=questionCount%selectedSubjects.length;
