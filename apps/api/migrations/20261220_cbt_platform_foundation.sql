@@ -489,3 +489,59 @@ revoke all on function public.upec_publish_external_cbt_paper(uuid,uuid) from pu
 revoke all on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.upec_publish_external_cbt_paper(uuid,uuid) to service_role;
 grant execute on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb) to service_role;
+
+
+create or replace function public.upec_begin_external_cbt_assessment(
+  p_assessment uuid,
+  p_student uuid
+) returns uuid
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_exam public.upec_assessments%rowtype;
+  v_paper public.upec_cbt_exam_papers%rowtype;
+  v_attempt uuid;
+begin
+  select * into v_exam from public.upec_assessments
+    where id=p_assessment and status='published' and question_source='external_provider'
+    for update;
+  if not found then raise exception 'Assessment unavailable' using errcode='P0002'; end if;
+  if v_exam.opens_at is not null and now()<v_exam.opens_at then
+    raise exception 'Assessment has not opened' using errcode='P0002';
+  end if;
+  if v_exam.closes_at is not null and now()>=v_exam.closes_at then
+    raise exception 'Assessment is closed' using errcode='P0002';
+  end if;
+  if v_exam.restricted and not exists(
+    select 1 from public.upec_assessment_eligibility
+    where assessment_id=p_assessment and student_account_id=p_student
+  ) then raise exception 'Candidate is not eligible' using errcode='42501'; end if;
+  select * into v_paper from public.upec_cbt_exam_papers
+    where assessment_id=p_assessment and status='published'
+    order by version desc limit 1;
+  if not found then raise exception 'Published question paper unavailable' using errcode='P0002'; end if;
+
+  insert into public.upec_assessment_attempts(
+    assessment_id,student_account_id,expires_at,paper_id
+  ) values (
+    p_assessment,p_student,
+    least(now()+make_interval(mins=>v_exam.duration_minutes),
+      coalesce(v_exam.closes_at,now()+make_interval(mins=>v_exam.duration_minutes))),
+    v_paper.id
+  ) on conflict(assessment_id,student_account_id) do nothing
+    returning id into v_attempt;
+
+  if v_attempt is null then
+    select id into v_attempt from public.upec_assessment_attempts
+      where assessment_id=p_assessment and student_account_id=p_student;
+    if not exists(select 1 from public.upec_assessment_attempts where id=v_attempt and paper_id=v_paper.id) then
+      raise exception 'This candidate already has an attempt on another paper version';
+    end if;
+  end if;
+  return v_attempt;
+end;
+$$;
+
+revoke all on function public.upec_begin_external_cbt_assessment(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.upec_begin_external_cbt_assessment(uuid,uuid) to service_role;
