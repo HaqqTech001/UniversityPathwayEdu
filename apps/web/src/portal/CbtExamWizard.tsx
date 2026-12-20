@@ -87,7 +87,7 @@ export default function CbtExamWizard() {
   const [providerError,setProviderError]=useState('');
   const [durationMinutes, setDurationMinutes] = useState(15); // 15 mins for realistic mini-mock
   useEffect(() => {
-    if (questionSource !== 'aloc' || !isUtme || !selectedSubjects.length) return;
+    if (questionSource !== 'aloc' || (examType !== 'JAMB (UTME)' && examType !== 'Post-UTME Drills') || !selectedSubjects.length) return;
     let active = true;
     const token = getStudentToken();
     if (!token) {
@@ -134,7 +134,7 @@ export default function CbtExamWizard() {
       if (active) setHistoricalYearsLoading(false);
     });
     return () => { active = false; };
-  }, [questionSource, isUtme, selectedSubjects.join('|')]);
+  }, [questionSource, examType, selectedSubjects.join('|')]);
 
 
   // Examination state
@@ -242,7 +242,7 @@ export default function CbtExamWizard() {
   const unavailableSubjects = selectedSubjects.filter(subject => !subjectsWithQuestions.has(subject));
   const isUtme = examType === 'JAMB (UTME)' || examType === 'Post-UTME Drills';
   const requiredSubjectCount = isUtme ? 4 : 1;
-  const canStartExam = selectedSubjects.length === requiredSubjectCount && (questionSource==='aloc'||unavailableSubjects.length===0) && !providerLoading;
+  const canStartExam = selectedSubjects.length === requiredSubjectCount && (questionSource==='aloc' ? historicalYears.includes(historicalYear) && !historicalYearsLoading : unavailableSubjects.length===0) && !providerLoading;
 
   // Filter current subject's questions
   const currentSubjectQuestions = examQuestions.filter(
