@@ -287,17 +287,29 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  if(attempt.submitted_at)return res.status(409).json({error:'This examination has already been submitted.'});
  if(Date.parse(attempt.expires_at)<=Date.now())return res.status(409).json({error:'The examination time has expired.'});
- const {data:links,error:linksError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',attempt.assessment_id).limit(100);
- if(linksError)throw linksError;
- const allowed=new Set((links||[]).map(link=>link.question_id));
- if(Object.keys(answers).some(questionId=>!allowed.has(questionId)))return res.status(400).json({error:'An answer does not belong to this examination.'});
- const {data:exam,error:examError}=await db.from('upec_assessments').select('shuffle_options').eq('id',attempt.assessment_id).maybeSingle();
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('shuffle_options,question_source').eq('id',attempt.assessment_id).maybeSingle();
  if(examError)throw examError;
+ let allowed=new Set(),optionQuestions=[];
+ if(attempt.paper_id||exam?.question_source==='external_provider'){
+  const {data:paper,error:paperError}=await db.from('upec_cbt_exam_papers').select('question_snapshot').eq('id',attempt.paper_id).eq('status','published').maybeSingle();
+  if(paperError)throw paperError;
+  if(!paper)return res.status(409).json({error:'The examination paper is unavailable.'});
+  const snapshot=Array.isArray(paper.question_snapshot)?paper.question_snapshot:[];
+  allowed=new Set(snapshot.map(q=>q.id));
+  optionQuestions=snapshot.map(q=>({id:q.id,options:q.options||{}}));
+ }else{
+  const {data:links,error:linksError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',attempt.assessment_id).limit(100);
+  if(linksError)throw linksError;
+  allowed=new Set((links||[]).map(link=>link.question_id));
+  if(exam?.shuffle_options&&Object.keys(answers).length){
+   const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,options').in('id',Object.keys(answers));
+   if(questionError)throw questionError;optionQuestions=questions||[];
+  }
+ }
+ if(Object.keys(answers).some(questionId=>!allowed.has(questionId)))return res.status(400).json({error:'An answer does not belong to this examination.'});
  let canonicalAnswers=answers;
  if(exam?.shuffle_options&&Object.keys(answers).length){
-  const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,options').in('id',Object.keys(answers));
-  if(questionError)throw questionError;
-  canonicalAnswers=normalizeAssessmentAnswers({answers,attemptId:attempt.id,questions:questions||[],shuffleOptions:true});
+  canonicalAnswers=normalizeAssessmentAnswers({answers,attemptId:attempt.id,questions:optionQuestions,shuffleOptions:true});
  }
  const {data,error}=await db.from('upec_assessment_attempts').update({answers:canonicalAnswers}).eq('id',attempt.id).eq('student_account_id',req.actor.sub).is('submitted_at',null).gt('expires_at',now).select('id').maybeSingle();
  if(error)throw error;
