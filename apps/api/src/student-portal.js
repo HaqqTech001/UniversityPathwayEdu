@@ -233,7 +233,7 @@ router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
  if(Date.now()>Date.parse(attempt.expires_at))return res.status(409).json({error:'This examination has expired. Answer review is unavailable after the deadline.',expiresAt:attempt.expires_at});
  const {data:exam,error:examError}=await db.from('upec_assessments').select('shuffle_questions,shuffle_options').eq('id',attempt.assessment_id).maybeSingle();
  if(examError)throw examError;
- const {data:links,error:linkError}=await db.from('upec_assessment_questions').select('question_id,position').eq('assessment_id',attempt.assessment_id).order('position').limit(100);
+ const {data:links,error:linkError}=await db.from('upec_assessment_questions').select('question_id,position').eq('assessment_id',attempt.assessment_id).order('position').limit(500);
  if(linkError)throw linkError;
  const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,prompt,options').in('id',(links||[]).map(l=>l.question_id));
  if(questionError)throw questionError;
@@ -272,7 +272,7 @@ router.put('/assessments/attempts/:id/telemetry',wrap(async(req,res)=>{
 router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
  const answers=req.body?.answers;
- if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>100||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid saved answers.'});
+ if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>500||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid saved answers.'});
  const now=new Date().toISOString();
  const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,expires_at,submitted_at,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attemptError)throw attemptError;
@@ -290,7 +290,7 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
   allowed=new Set(snapshot.map(q=>q.id));
   optionQuestions=snapshot.map(q=>({id:q.id,options:q.options||{}}));
  }else{
-  const {data:links,error:linksError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',attempt.assessment_id).limit(100);
+  const {data:links,error:linksError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',attempt.assessment_id).limit(500);
   if(linksError)throw linksError;
   allowed=new Set((links||[]).map(link=>link.question_id));
   if(exam?.shuffle_options&&Object.keys(answers).length){
@@ -333,7 +333,7 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
 router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
  const answers=req.body?.answers;
- if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>100||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid answers.'});
+ if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>500||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid answers.'});
  const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
