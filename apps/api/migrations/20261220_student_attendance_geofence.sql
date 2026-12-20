@@ -25,9 +25,11 @@ ALTER TABLE public.upec_academic_attendance
       AND location_accuracy_m IS NOT NULL)
   );
 
-CREATE UNIQUE INDEX IF NOT EXISTS upec_attendance_one_student_self_checkin_per_day
-  ON public.upec_academic_attendance (student_id, attendance_date)
-  WHERE check_in_source = 'student';
+-- One student has one attendance result per scheduled day, regardless of entry source.
+CREATE UNIQUE INDEX IF NOT EXISTS upec_attendance_one_student_per_day
+  ON public.upec_academic_attendance (student_id, attendance_date);
+
+DROP INDEX IF EXISTS public.upec_attendance_one_student_self_checkin_per_day;
 
 CREATE INDEX IF NOT EXISTS upec_attendance_student_date_idx
   ON public.upec_academic_attendance (student_id, attendance_date DESC);
