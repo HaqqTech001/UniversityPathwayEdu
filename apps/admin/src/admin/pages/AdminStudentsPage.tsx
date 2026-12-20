@@ -234,9 +234,25 @@ export default function AdminStudentsPage() {
         method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
         body:JSON.stringify({status:reviewStatus,note})
       });
-      const data=await response.json();
+      let data=await response.json();
       if(!response.ok)throw new Error(data.error||'Could not save review.');
-      setReviewNote('');setReviewFeedback('Review saved successfully.');
+      // Newly submitted applications must first enter the review queue. Preserve
+      // that audit transition, then apply the requested decision in the same action.
+      if(reviewStatus==='approved'&&currentApplication?.status==='submitted'){
+        const second=await fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/applications/'+encodeURIComponent(selectedStudent.applicationId)+'/status',{
+          method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({status:'approved',note})
+        });
+        data=await second.json();
+        if(!second.ok)throw new Error(data.error||'The application was moved into review, but approval could not be completed. Verify the application payment in Finance and try again.');
+      }
+      setReviewNote('');
+      const notification=data.notification;
+      const deliverySummary=notification
+        ? ' In-app update: '+(notification.inApp?'created':'not confirmed')+'. Email: '+(notification.email?.status|| (notification.email?.queued?'queued':'not queued'))+'. Browser push: '+(notification.push?.status|| (notification.push?.configured?(notification.push?.queued?'queued':'not queued'):'not configured'))+'.'
+        : '';
+      setReviewFeedback('Review saved successfully.'+deliverySummary);
+      window.dispatchEvent(new Event('upec-admin-refresh-active-module'));
       setDetailReload(n=>n+1);setReload(n=>n+1);
     }catch(error){setReviewFeedback(error instanceof Error?error.message:'Could not save review.');}
     finally{setReviewSaving(false);processing.end();}
@@ -357,11 +373,25 @@ export default function AdminStudentsPage() {
     };
     return <span className={'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none '+(styles[status]||'bg-slate-100 text-slate-800 border-slate-300')}>{status==='Not Applied'?'Not applied':status}</span>;
   };
-  const displayValue=(value:unknown)=>{
-    if(value===null||value===undefined||String(value).trim()==='')return 'Not provided yet';
+  const humanizeField=(key:string)=>key.replace(/([A-Z])/g,' $1').replace(/_/g,' ').replace(/^./,letter=>letter.toUpperCase());
+  const displayValue=(value:unknown):string=>{
+    if(value===null||value===undefined||value==='')return 'Not provided yet';
     if(typeof value==='boolean')return value?'Yes':'No';
-    if(Array.isArray(value))return value.length?value.map(item=>typeof item==='object'?JSON.stringify(item):String(item)).join(', '):'Not provided yet';
-    if(typeof value==='object')return Object.entries(value as Record<string,unknown>).map(([key,val])=>key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')+': '+String(val??'Not provided')).join(' · ');
+    if(Array.isArray(value)){
+      if(!value.length)return 'Not provided yet';
+      return value.map((item,index)=>{
+        if(item&&typeof item==='object'&&!Array.isArray(item)){
+          const details=Object.entries(item as Record<string,unknown>)
+            .filter(([,entry])=>entry!==null&&entry!==undefined&&entry!=='')
+            .map(([key,entry])=>humanizeField(key)+': '+displayValue(entry));
+          return (value.length>1?'Record '+(index+1)+': ':'')+details.join(' · ');
+        }
+        return displayValue(item);
+      }).join('\n');
+    }
+    if(typeof value==='object')return Object.entries(value as Record<string,unknown>)
+      .filter(([,entry])=>entry!==null&&entry!==undefined&&entry!=='')
+      .map(([key,entry])=>humanizeField(key)+': '+displayValue(entry)).join(' · ')||'Not provided yet';
     return String(value);
   };
   const detailApplications=applicationDetail?.applications||[];
@@ -421,7 +451,7 @@ export default function AdminStudentsPage() {
             <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={studentPermissions.programme_change_allowed} disabled={permissionsSaving} onChange={()=>toggleStudentPermission('programme_change_allowed')}/> Allow programme change</label>
           </div></section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 2xl:col-span-2"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">All submitted biodata fields</h3><span className="text-xs text-slate-500">{detailFields.length} fields</span></div>
-            {detailFields.length?<dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">{detailFields.map(([key,value])=><div key={key} className="min-w-0"><dt className="text-xs font-medium text-slate-400">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</dt><dd className="mt-0.5 break-words text-sm font-bold text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">No biodata fields have been submitted yet.</p>}
+            {detailFields.length?<dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">{detailFields.map(([key,value])=><div key={key} className="min-w-0"><dt className="text-xs font-medium text-slate-400">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</dt><dd className="mt-0.5 whitespace-pre-line break-words text-sm font-bold leading-6 text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">No biodata fields have been submitted yet.</p>}
           </section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 2xl:col-span-2"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Application review history</h3>
             {applicationDetail?.reviews?.length?<div className="space-y-3">{applicationDetail.reviews.map(review=><div key={review.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#111A43]">{review.new_status.replace(/_/g,' ')}</strong><span className="text-xs text-slate-500">{review.created_at?new Date(review.created_at).toLocaleString('en-NG'):'Date unavailable'}</span></div><p className="mt-1 text-sm text-slate-700">{displayValue(review.note)}</p></div>)}</div>:<p className="text-sm text-slate-500">No review history recorded.</p>}
@@ -431,7 +461,7 @@ export default function AdminStudentsPage() {
           </section>
         </div>}
         {activeProfileTab==='Documents'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">Submitted documents</h3></div>{documentsLoading?<p className="text-sm text-slate-500">Loading documents…</p>:null}{documentError&&<p role="alert" className="mb-3 text-sm text-rose-700">{documentError}</p>}{documents.length===0&&!documentsLoading?<p className="text-sm text-slate-500">No submitted documents found for the latest application.</p>:null}<div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">{documents.map(doc=><article key={doc.id} className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-[#111A43]">{doc.original_filename||doc.document_type}</h4><p className="mt-1 text-xs text-slate-500">{doc.document_type} · {doc.review_status}</p>{doc.review_note&&<p className="mt-2 text-sm text-slate-600">Review note: {doc.review_note}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>viewDocument(doc.id)} className="rounded-lg border px-3 py-2 text-sm font-semibold">View document</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'verified')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Verify</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'rejected')} className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Reject</button></div><textarea aria-label={'Review note for '+doc.original_filename} value={documentNote[doc.id]||''} onChange={event=>setDocumentNote(previous=>({...previous,[doc.id]:event.target.value}))} rows={2} placeholder="Add a review note; required when rejecting" className="mt-3 w-full rounded-lg border border-slate-300 p-2 text-sm"/></article>)}</div></section>}
-        {activeProfileTab==='Applications'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Programme applications</h3>{detailApplications.length?<div className="space-y-3">{detailApplications.map(app=><article key={app.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-[#111A43]">{app.programme||'Programme not specified'}</h4><p className="font-mono text-xs text-slate-500">{app.reference_number||'No reference assigned'} · {app.academic_session||'Session not specified'}</p></div>{getStatusBadge(applicationStatus(String(app.status||'')))}</div><p className="mt-2 text-xs text-slate-500">Submitted: {displayValue(app.submitted_at)}</p><div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(app.form_data||{}).map(([key,value])=><div key={key}><p className="text-xs font-semibold uppercase text-slate-500">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</p><p className="mt-1 break-words [overflow-wrap:anywhere] text-sm text-slate-800">{displayValue(value)}</p></div>)}</div></article>)}</div>:<p className="text-sm text-slate-500">No programme applications have been submitted.</p>}</section>}
+        {activeProfileTab==='Applications'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Programme applications</h3>{detailApplications.length?<div className="space-y-3">{detailApplications.map(app=><article key={app.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-[#111A43]">{app.programme||'Programme not specified'}</h4><p className="font-mono text-xs text-slate-500">{app.reference_number||'No reference assigned'} · {app.academic_session||'Session not specified'}</p></div>{getStatusBadge(applicationStatus(String(app.status||'')))}</div><p className="mt-2 text-xs text-slate-500">Submitted: {displayValue(app.submitted_at)}</p><div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(app.form_data||{}).map(([key,value])=><div key={key}><p className="text-xs font-semibold uppercase text-slate-500">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</p><p className="mt-1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-6 text-slate-800">{displayValue(value)}</p></div>)}</div></article>)}</div>:<p className="text-sm text-slate-500">No programme applications have been submitted.</p>}</section>}
 
       </div>
     );

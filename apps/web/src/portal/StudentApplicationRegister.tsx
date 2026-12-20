@@ -43,11 +43,12 @@ export default function StudentApplicationRegister({onStartApplication,studentId
   const onVisible=()=>{if(document.visibilityState==='visible')void refresh();};
   const onPullRefresh=()=>{void refresh();};
   window.addEventListener('focus',onFocus);
+  const statusTimer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh(true);},20000);
   window.addEventListener('upec-app-pull-refresh',onPullRefresh);
   window.addEventListener('upec:application-submitted',onFocus);
   window.addEventListener('upec:application-documents-updated',onFocus);
   document.addEventListener('visibilitychange',onVisible);
-  return()=>{window.removeEventListener('upec:application-progress-changed',onProgressChanged);window.removeEventListener('focus',onFocus);window.removeEventListener('upec-app-pull-refresh',onPullRefresh);window.removeEventListener('upec:application-submitted',onFocus);window.removeEventListener('upec:application-documents-updated',onFocus);document.removeEventListener('visibilitychange',onVisible);};
+  return()=>{window.clearInterval(statusTimer);window.removeEventListener('upec:application-progress-changed',onProgressChanged);window.removeEventListener('focus',onFocus);window.removeEventListener('upec-app-pull-refresh',onPullRefresh);window.removeEventListener('upec:application-submitted',onFocus);window.removeEventListener('upec:application-documents-updated',onFocus);document.removeEventListener('visibilitychange',onVisible);};
  },[studentId]);
  return <section className="min-w-0 space-y-5" aria-labelledby="student-applications-heading">
  <div className="relative overflow-hidden rounded-[26px] border border-[#26356a] bg-gradient-to-br from-[#111A43] via-[#1a285b] to-[#101936] p-6 text-white shadow-[0_18px_44px_rgba(17,26,67,.15)] sm:p-8"><div className="absolute -right-16 -top-24 size-72 rounded-full border border-white/10" aria-hidden="true"/><div className="relative flex items-start gap-4"><span className="rounded-2xl bg-white/10 p-3 text-[#f2ca7b]"><GraduationCap size={27}/></span><div><p className="text-[11px] font-extrabold uppercase tracking-[.2em] text-[#f2ca7b]">Student admissions</p><h2 id="student-applications-heading" className="mt-1 font-serif text-2xl font-bold sm:text-3xl">My Programme Applications</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-200">Track each programme independently. Registration numbers are issued only after admission approval.</p></div></div></div>

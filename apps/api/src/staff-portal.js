@@ -1,6 +1,6 @@
 import {staffBachsPayments} from './bachs-payments.js';
 import {studentLessonFeeChangeEmail,lessonFeeChangeEmail} from './fee-email-templates.js';
-import {queueEmail,queuePush} from './notification-worker.js';
+import {queueEmail,queuePush,processEmailOutbox,processPushOutbox} from './notification-worker.js';
 import academicRoutes from './academic-routes.js';
 import {siteContentStaff} from './site-content.js';
 import guardianCbtRoutes from './guardian-cbt-routes.js';
@@ -50,7 +50,7 @@ router.use('/finance/bachs-payments',staffBachsPayments);
 router.use('/academic',academicRoutes);
 router.use('/website-content',siteContentStaff);
 router.use('/assessments',guardianCbtRoutes);
-router.get('/me',(req,res)=>res.json({role:req.staff.role,permissions:req.staff.permissions}));
+router.get('/me',(req,res)=>res.json({id:req.actor.sub,role:req.staff.role,permissions:req.staff.permissions}));
 const permit=permission=>(req,res,next)=>req.staff.permissions.includes(permission)?next():res.status(403).json({error:'Insufficient staff permissions.'});
 const staffRoles=['super_admin','admin','admissions_officer','teacher','cbt_manager','content_editor'];
 const staffPermissionKeys=['applications.read','applications.review','staff.manage','content.manage','cbt.manage','finance.manage','students.manage'];
@@ -356,26 +356,57 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
   throw error;
  }
  if(!data?.length)return res.status(409).json({error:'Review could not be completed.'});
- // Email is best-effort; a mail transport failure must not undo a committed review.
+ // The review audit row is the durable in-app notification source. Queue email
+ // and browser push independently so one provider failure cannot suppress the other.
+ const delivery={email:{queued:false,sent:false,error:null},push:{queued:false,sent:false,configured:Boolean(process.env.ONESIGNAL_APP_ID?.trim()&&process.env.ONESIGNAL_REST_API_KEY?.trim()),sent:false,error:null}};
+ let notificationKey=null;
  try{
   const application=await db.from('local_student_applications').select('account_id,reference_number').eq('id',req.params.id).maybeSingle();
   if(application.error)throw application.error;
   if(application.data){
    const account=await db.from('local_accounts').select('email').eq('id',application.data.account_id).maybeSingle();
    if(account.error)throw account.error;
+   const reviewEvent=await db.from('local_application_reviews').select('id').eq('application_id',req.params.id).eq('new_status',status).eq('reviewer_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(1).maybeSingle();
+   if(reviewEvent.error)throw reviewEvent.error;
+   if(!reviewEvent.data?.id)throw Error('Could not resolve review event for notification');
+   notificationKey=reviewEvent.data.id;
+   const plainStatus=status.replaceAll('_',' ');
    if(account.data?.email){
-    const plainStatus=status.replaceAll('_',' ');
-    const reviewEvent=await db.from('local_application_reviews').select('id').eq('application_id',req.params.id).eq('new_status',status).eq('reviewer_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(1).maybeSingle();
-    if(reviewEvent.error)throw reviewEvent.error;
-    if(!reviewEvent.data?.id)throw Error('Could not resolve review event for email notification');
-    await queueEmail({key:'review:'+reviewEvent.data.id,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
-    await queuePush({key:'application-review:'+reviewEvent.data.id,to:application.data.account_id,title:'Application '+plainStatus,body:'Your application ('+application.data.reference_number+') has been updated. Sign in to review the latest status and next steps.',url:'/student/portal#applications',data:{type:'application',reference:application.data.reference_number}});
-   }
+    try{
+     delivery.email.queued=await queueEmail({key:'review:'+notificationKey,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
+    }catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Application review email queue failed:',error);}
+   }else delivery.email.error='Student account has no email address.';
+   try{
+    delivery.push.queued=await queuePush({key:'application-review:'+notificationKey,to:application.data.account_id,title:'Application '+plainStatus,body:'Your application ('+application.data.reference_number+') has been updated. Sign in to review the latest status and next steps.',url:'/student/portal#applications',data:{type:'application',reference:application.data.reference_number}});
+   }catch(error){delivery.push.error=String(error?.message||error).slice(0,300);console.error('Application review push queue failed:',error);}
   }
- }catch(mailError){console.error('Application status notification email failed:',mailError);}
+ }catch(error){
+  delivery.email.error=delivery.email.error||String(error?.message||error).slice(0,300);
+  delivery.push.error=delivery.push.error||String(error?.message||error).slice(0,300);
+  console.error('Application review notification preparation failed:',error);
+ }
+ // Try immediate delivery; the scheduled worker remains the retry/recovery path.
+ if(delivery.email.queued){
+  try{const result=await processEmailOutbox();delivery.email.sent=result.sent>0;}
+  catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Immediate application email delivery failed:',error);}
+ }
+ if(delivery.push.queued&&delivery.push.configured){
+  try{const result=await processPushOutbox();delivery.push.sent=result.sent>0;}
+  catch(error){delivery.push.error=String(error?.message||error).slice(0,300);console.error('Immediate application push delivery failed:',error);}
+ }
+ if(notificationKey){
+  const [emailState,pushState]=await Promise.all([
+   db.from('upec_email_outbox').select('status,last_error,sent_at').eq('dedupe_key','review:'+notificationKey).maybeSingle(),
+   db.from('upec_push_outbox').select('status,last_error,sent_at').eq('dedupe_key','application-review:'+notificationKey).maybeSingle()
+  ]);
+  if(emailState.error)delivery.email.error=delivery.email.error||String(emailState.error.message||'Unable to read email delivery status');
+  else if(emailState.data){delivery.email.status=emailState.data.status;delivery.email.error=delivery.email.error||emailState.data.last_error||null;delivery.email.sent=emailState.data.status==='sent';}
+  if(pushState.error)delivery.push.error=delivery.push.error||String(pushState.error.message||'Unable to read push delivery status');
+  else if(pushState.data){delivery.push.status=pushState.data.status;delivery.push.error=delivery.push.error||pushState.data.last_error||null;delivery.push.sent=pushState.data.status==='sent';}
+ }
  const refreshed=await db.from('local_student_applications').select('id,reference_number,status,student_registration_number').eq('id',req.params.id).maybeSingle();
  if(refreshed.error)throw refreshed.error;
- res.json({application:refreshed.data||data[0]});
+ res.json({application:refreshed.data||data[0],notification:{inApp:!!notificationKey,email:delivery.email,push:delivery.push}});
 }));
 router.get('/students/:id/edit-permissions',permit('students.manage'),wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_student_edit_grants').select('biodata_edit_allowed,programme_change_allowed,updated_at').eq('student_account_id',req.params.id).maybeSingle();
