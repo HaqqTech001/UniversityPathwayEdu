@@ -66,6 +66,8 @@ create table if not exists public.upec_cbt_question_usage (
   times_served integer not null default 1 check (times_served > 0),
   times_attempted integer not null default 0 check (times_attempted >= 0),
   provider_ids jsonb not null default '[]'::jsonb,
+  last_session_id uuid references public.upec_cbt_practice_sessions(id) on delete set null,
+  reservation_expires_at timestamptz,
   constraint upec_cbt_question_usage_unique unique(student_account_id, content_fingerprint),
   constraint upec_cbt_question_usage_provider_ids_array check (jsonb_typeof(provider_ids) = 'array')
 );
@@ -180,3 +182,111 @@ revoke all on public.upec_cbt_practice_sessions from anon, authenticated;
 revoke all on public.upec_cbt_question_usage from anon, authenticated;
 revoke all on public.upec_cbt_exam_papers from anon, authenticated;
 revoke all on public.upec_cbt_attempt_events from anon, authenticated;
+
+
+-- A reservation is temporary and session-scoped. An unanswered question can
+-- be offered again after the prior session ends; an answered question remains
+-- excluded from ordinary practice until the student deliberately chooses revision.
+create or replace function public.upec_reserve_practice_questions(
+  p_student uuid,
+  p_session uuid,
+  p_questions jsonb
+) returns integer
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  item jsonb;
+  reserved_count integer := 0;
+  changed integer := 0;
+begin
+  if jsonb_typeof(p_questions) <> 'array' then
+    raise exception 'Question reservations must be an array';
+  end if;
+
+  for item in select value from jsonb_array_elements(p_questions)
+  loop
+    if coalesce(item->>'content_fingerprint','') !~ '^sha256:[0-9a-f]{64}$' then
+      raise exception 'Invalid question fingerprint';
+    end if;
+
+    insert into public.upec_cbt_question_usage (
+      student_account_id, content_fingerprint, provider_ids,
+      last_session_id, reservation_expires_at
+    ) values (
+      p_student,
+      item->>'content_fingerprint',
+      coalesce(item->'provider_ids','[]'::jsonb),
+      p_session,
+      now() + interval '2 hours'
+    )
+    on conflict (student_account_id, content_fingerprint) do update
+      set last_session_id = excluded.last_session_id,
+          reservation_expires_at = excluded.reservation_expires_at,
+          last_seen_at = now(),
+          times_served = public.upec_cbt_question_usage.times_served + 1,
+          provider_ids = (
+            select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
+            from jsonb_array_elements(
+              public.upec_cbt_question_usage.provider_ids || excluded.provider_ids
+            )
+          )
+      where public.upec_cbt_question_usage.last_attempted_at is null
+        and (
+          public.upec_cbt_question_usage.reservation_expires_at is null
+          or public.upec_cbt_question_usage.reservation_expires_at <= now()
+          or public.upec_cbt_question_usage.last_session_id = p_session
+        );
+
+    get diagnostics changed = row_count;
+    if changed = 0 then
+      raise exception 'One or more questions have already been attempted or reserved';
+    end if;
+    reserved_count := reserved_count + 1;
+  end loop;
+  return reserved_count;
+end;
+$$;
+
+create or replace function public.upec_record_practice_answer(
+  p_student uuid,
+  p_session uuid,
+  p_fingerprint text,
+  p_provider_ids jsonb default '[]'::jsonb
+) returns void
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if coalesce(p_fingerprint,'') !~ '^sha256:[0-9a-f]{64}$' then
+    raise exception 'Invalid question fingerprint';
+  end if;
+
+  insert into public.upec_cbt_question_usage (
+    student_account_id, content_fingerprint, first_attempted_at,
+    last_attempted_at, times_attempted, last_session_id,
+    reservation_expires_at, provider_ids
+  ) values (
+    p_student, p_fingerprint, now(), now(), 1, p_session, null,
+    coalesce(p_provider_ids,'[]'::jsonb)
+  )
+  on conflict (student_account_id, content_fingerprint) do update
+    set first_attempted_at = coalesce(public.upec_cbt_question_usage.first_attempted_at, now()),
+        last_attempted_at = now(),
+        times_attempted = public.upec_cbt_question_usage.times_attempted + 1,
+        last_session_id = p_session,
+        reservation_expires_at = null,
+        provider_ids = (
+          select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
+          from jsonb_array_elements(
+            public.upec_cbt_question_usage.provider_ids || excluded.provider_ids
+          )
+        );
+end;
+$$;
+
+revoke all on function public.upec_reserve_practice_questions(uuid, uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.upec_record_practice_answer(uuid, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.upec_reserve_practice_questions(uuid, uuid, jsonb) to service_role;
+grant execute on function public.upec_record_practice_answer(uuid, uuid, text, jsonb) to service_role;
+
