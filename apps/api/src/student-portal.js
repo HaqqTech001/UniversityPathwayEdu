@@ -48,9 +48,15 @@ router.get('/attendance',wrap(async(req,res)=>{
  const date=attendanceDateInLagos(),weekday=attendanceWeekday(date);
  const schedule=await attendanceSchedule(req.actor.sub);
  if(!schedule.approved)return res.status(403).json({code:'ADMISSION_REQUIRED',error:'Attendance becomes available after your programme application is approved.'});
- const {data:records,error}=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',req.actor.sub).order('attendance_date',{ascending:false}).limit(180);
- if(error)throw error;
- const own=records||[];
+ const own=[];
+ for(let offset=0;offset<20000;offset+=1000){
+  const {data:records,error}=await db.from('upec_academic_attendance')
+   .select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode')
+   .eq('student_id',req.actor.sub).order('attendance_date',{ascending:false}).range(offset,offset+999);
+  if(error)throw error;
+  own.push(...(records||[]));
+  if(!records||records.length<1000)break;
+ }
  const scheduleDays=[...new Set(schedule.timetable.filter(t=>t.learning_mode==='physical').map(t=>t.weekday).filter(day=>day>=1&&day<=6))].sort((a,b)=>a-b);
  const todayScheduled=scheduleDays.includes(weekday),todayRecord=own.find(r=>r.attendance_date===date)||null;
  const todayRows=schedule.timetable.filter(t=>t.weekday===weekday&&t.weekday>=1&&t.weekday<=6&&t.learning_mode==='physical');
