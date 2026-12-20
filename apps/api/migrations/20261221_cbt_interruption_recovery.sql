@@ -27,7 +27,7 @@ begin
   if p_event not in ('heartbeat','tab-focus-lost','connection_restored') then
     raise exception 'Unsupported heartbeat event' using errcode='22023';
   end if;
-  if p_current_question_index is not null and p_current_question_index not between 0 and 99 then
+  if p_current_question_index is not null and p_current_question_index not between 0 and 500 then
     raise exception 'Invalid question position' using errcode='22023';
   end if;
 
