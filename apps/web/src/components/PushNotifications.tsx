@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, BellOff, CheckCircle2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { enableBrowserPush, isBrowserPushConfigured } from '../lib/onesignal';
+import { enableBrowserPush, isBrowserPushConfigured, syncBrowserPushSubscription } from '../lib/onesignal';
 
 const DISMISSED_KEY = 'upec_push_prompt_dismissed';
 
@@ -28,6 +28,11 @@ export default function PushNotifications() {
       if (nextPermission === 'granted') {
         setMessage('Notifications are allowed on this browser. We are checking this device subscription.');
         setOpen(false);
+        void syncBrowserPushSubscription(currentUser.id).then(result => {
+          if (active) setEnabled(result.enabled);
+        }).catch(error => {
+          if (active) setMessage(error instanceof Error ? error.message : 'We could not restore this device subscription.');
+        });
       } else if (nextPermission === 'denied') {
         setMessage('Notifications are blocked in your browser. Open your browser site settings and change Notifications to Allow.');
         setOpen(true);
