@@ -198,6 +198,22 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
   .map(question=>practiceCanonicalQuestion(question,subject,year))
   .filter(Boolean);
 };
+export const fetchExternalCbtPaper=async({subject,year,exam,questionCount})=>{
+ const canonicalExam=String(exam||'utme').toLowerCase();
+ if(!practiceExamAliases[canonicalExam]||!subjects.has(String(subject||'').toLowerCase())||
+    !Number.isInteger(Number(year))||Number(year)<YEAR_MIN||Number(year)>YEAR_MAX||
+    !Number.isInteger(Number(questionCount))||Number(questionCount)<1||Number(questionCount)>100)
+  throw new Error('Invalid external examination paper request.');
+ const questions=await fetchPracticeSubjectQuestions({
+  subject:String(subject).toLowerCase(),year:Number(year),exam:canonicalExam,needed:Number(questionCount)
+ });
+ if(questions.length<Number(questionCount)){
+  const error=new Error('Not enough unique provider questions are available for '+subject+'.');
+  error.code='INSUFFICIENT_QUESTIONS';error.available=questions.length;error.requested=Number(questionCount);throw error;
+ }
+ return questions.slice(0,Number(questionCount));
+};
+
 const practiceScore=(snapshot,answers)=>{
  const bySubject={};
  for(const question of snapshot){
