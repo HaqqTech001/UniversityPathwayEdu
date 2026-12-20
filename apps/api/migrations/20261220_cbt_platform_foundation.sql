@@ -67,6 +67,7 @@ create table if not exists public.upec_cbt_question_usage (
   times_attempted integer not null default 0 check (times_attempted >= 0),
   provider_ids jsonb not null default '[]'::jsonb,
   last_session_id uuid references public.upec_cbt_practice_sessions(id) on delete set null,
+  last_answered_session_id uuid references public.upec_cbt_practice_sessions(id) on delete set null,
   reservation_expires_at timestamptz,
   constraint upec_cbt_question_usage_unique unique(student_account_id, content_fingerprint),
   constraint upec_cbt_question_usage_provider_ids_array check (jsonb_typeof(provider_ids) = 'array')
@@ -272,9 +273,10 @@ begin
   )
   on conflict (student_account_id, content_fingerprint) do update
     set first_attempted_at = coalesce(public.upec_cbt_question_usage.first_attempted_at, now()),
-        last_attempted_at = case when public.upec_cbt_question_usage.last_session_id = p_session then public.upec_cbt_question_usage.last_attempted_at else now() end,
-        times_attempted = public.upec_cbt_question_usage.times_attempted + case when public.upec_cbt_question_usage.last_session_id = p_session then 0 else 1 end,
+        last_attempted_at = case when public.upec_cbt_question_usage.last_answered_session_id = p_session then public.upec_cbt_question_usage.last_attempted_at else now() end,
+        times_attempted = public.upec_cbt_question_usage.times_attempted + case when public.upec_cbt_question_usage.last_answered_session_id = p_session then 0 else 1 end,
         last_session_id = p_session,
+        last_answered_session_id = p_session,
         reservation_expires_at = null,
         provider_ids = (
           select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
