@@ -659,7 +659,7 @@ router.patch('/assessments/:id/results-publication',grant('super_admin','admin',
 }));
 
 router.get('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
- let query=db.from('upec_assessments').select('id,subject_id,title,duration_minutes,status,created_by,created_at,opens_at,closes_at,correction_release_mode,corrections_release_at,corrections_released_at').order('created_at',{ascending:false}).limit(100);
+ let query=db.from('upec_assessments').select('id,subject_id,title,duration_minutes,status,created_by,created_at,opens_at,closes_at,correction_release_mode,corrections_release_at,corrections_released_at,question_source,results_published_at,interruption_grace_seconds,auto_submit,result_release_policy,restricted').order('created_at',{ascending:false}).limit(100);
  if(req.staff.role==='teacher')query=query.eq('created_by',req.actor.sub);
  const {data,error}=await query;if(error)throw error;res.json({assessments:data||[]});
 }));
