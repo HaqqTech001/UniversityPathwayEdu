@@ -93,7 +93,7 @@ router.post('/attendance/check-in',wrap(async(req,res)=>{
  if(typeof latitude!=='number'||typeof longitude!=='number'||typeof accuracy!=='number'||!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||latitude< -90||latitude>90||longitude< -180||longitude>180||accuracy<=0||accuracy>maxAccuracy)return res.status(400).json({code:'LOCATION_ACCURACY',error:'We could not get a reliable location. Please enable precise location and try again.'});
  const distance=attendanceDistanceMeters(lat,lon,latitude,longitude);
  if(distance>radius)return res.status(403).json({code:'OUTSIDE_CAMPUS',error:'You need to be at Pathway before you can mark today’s attendance.'});
- const existing=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at').eq('student_id',req.actor.sub).eq('attendance_date',date).eq('check_in_source','student').maybeSingle();
+ const existing=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at').eq('student_id',req.actor.sub).eq('attendance_date',date).maybeSingle();
  if(existing.error)throw existing.error;
  if(existing.data)return res.status(409).json({code:'ALREADY_MARKED',error:'Your attendance has already been marked for today.',attendance:existing.data});
  const plan=schedule.plans.find(p=>dayRows.some(t=>t.plan_id===p.id));
