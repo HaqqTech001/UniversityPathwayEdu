@@ -394,6 +394,16 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
   try{const result=await processPushOutbox();delivery.push.sent=result.sent>0;}
   catch(error){delivery.push.error=String(error?.message||error).slice(0,300);console.error('Immediate application push delivery failed:',error);}
  }
+ if(notificationKey){
+  const [emailState,pushState]=await Promise.all([
+   db.from('upec_email_outbox').select('status,last_error,sent_at').eq('dedupe_key','review:'+notificationKey).maybeSingle(),
+   db.from('upec_push_outbox').select('status,last_error,sent_at').eq('dedupe_key','application-review:'+notificationKey).maybeSingle()
+  ]);
+  if(emailState.error)delivery.email.error=delivery.email.error||String(emailState.error.message||'Unable to read email delivery status');
+  else if(emailState.data){delivery.email.status=emailState.data.status;delivery.email.error=delivery.email.error||emailState.data.last_error||null;delivery.email.sent=emailState.data.status==='sent';}
+  if(pushState.error)delivery.push.error=delivery.push.error||String(pushState.error.message||'Unable to read push delivery status');
+  else if(pushState.data){delivery.push.status=pushState.data.status;delivery.push.error=delivery.push.error||pushState.data.last_error||null;delivery.push.sent=pushState.data.status==='sent';}
+ }
  const refreshed=await db.from('local_student_applications').select('id,reference_number,status,student_registration_number').eq('id',req.params.id).maybeSingle();
  if(refreshed.error)throw refreshed.error;
  res.json({application:refreshed.data||data[0],notification:{inApp:!!notificationKey,email:delivery.email,push:delivery.push}});
