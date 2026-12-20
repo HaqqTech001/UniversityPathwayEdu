@@ -545,3 +545,100 @@ $$;
 
 revoke all on function public.upec_begin_external_cbt_assessment(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.upec_begin_external_cbt_assessment(uuid,uuid) to service_role;
+
+
+-- Preserve the answers already autosaved by the candidate when an attempt expires.
+-- Score external papers from their immutable snapshot and institutional papers from
+-- the approved question links; never replace saved answers with an empty object.
+create or replace function public.upec_finalize_expired_attempts(p_student uuid)
+returns integer
+language plpgsql security definer
+set search_path=public,pg_temp
+as $$
+declare
+  attempt_row public.upec_assessment_attempts%rowtype;
+  total integer;
+  correct integer;
+  affected integer := 0;
+begin
+  for attempt_row in
+    select * from public.upec_assessment_attempts
+    where student_account_id=p_student
+      and submitted_at is null
+      and expires_at < now() - interval '30 seconds'
+    for update
+  loop
+    if attempt_row.paper_id is not null then
+      select count(*),count(*) filter(
+        where attempt_row.answers->>(q->>'id')=q->>'correctAnswer'
+      ) into total,correct
+      from public.upec_cbt_exam_papers paper,
+           jsonb_array_elements(paper.question_snapshot) q
+      where paper.id=attempt_row.paper_id;
+    else
+      select count(*),count(*) filter(
+        where attempt_row.answers->>q.id::text=q.correct_option
+      ) into total,correct
+      from public.upec_assessment_questions link
+      join public.upec_teacher_questions q on q.id=link.question_id
+      where link.assessment_id=attempt_row.assessment_id;
+    end if;
+    update public.upec_assessment_attempts
+      set submitted_at=expires_at,
+          score=coalesce(correct,0),
+          total_questions=coalesce(total,0),
+          last_saved_at=now()
+      where id=attempt_row.id and submitted_at is null;
+    affected:=affected+1;
+  end loop;
+  return affected;
+end;
+$$;
+revoke all on function public.upec_finalize_expired_attempts(uuid) from public,anon,authenticated;
+grant execute on function public.upec_finalize_expired_attempts(uuid) to service_role;
+
+-- Server-side autosave for external scheduled papers. The row lock serialises
+-- simultaneous devices and records the latest subject/question progress.
+create or replace function public.upec_save_external_cbt_progress(
+  p_attempt uuid,
+  p_student uuid,
+  p_answers jsonb,
+  p_current_question_index integer,
+  p_subject_progress jsonb default '{}'::jsonb
+) returns timestamptz
+language plpgsql security definer
+set search_path=public,pg_temp
+as $$
+declare
+  v_attempt public.upec_assessment_attempts%rowtype;
+  v_paper public.upec_cbt_exam_papers%rowtype;
+  v_now timestamptz:=now();
+begin
+  select * into v_attempt from public.upec_assessment_attempts
+    where id=p_attempt and student_account_id=p_student for update;
+  if not found then raise exception 'Attempt not found' using errcode='P0002'; end if;
+  if v_attempt.submitted_at is not null then raise exception 'Attempt already submitted' using errcode='22023'; end if;
+  if v_now>v_attempt.expires_at then raise exception 'Examination time expired' using errcode='22023'; end if;
+  if v_attempt.paper_id is null then raise exception 'External paper not attached' using errcode='22023'; end if;
+  if p_current_question_index<0 or p_current_question_index>500 then raise exception 'Invalid question position' using errcode='22023'; end if;
+  if jsonb_typeof(p_answers) is distinct from 'object' or jsonb_typeof(p_subject_progress) is distinct from 'object'
+     or octet_length(p_answers::text)>100000 then raise exception 'Invalid progress payload' using errcode='22023'; end if;
+  select * into v_paper from public.upec_cbt_exam_papers
+    where id=v_attempt.paper_id and status='published';
+  if not found then raise exception 'Published paper unavailable' using errcode='P0002'; end if;
+  if exists(
+    select 1 from jsonb_each_text(p_answers) a
+    where a.value not in ('A','B','C','D')
+       or not exists(select 1 from jsonb_array_elements(v_paper.question_snapshot) q where q->>'id'=a.key)
+  ) then raise exception 'Invalid saved answer' using errcode='22023'; end if;
+  update public.upec_assessment_attempts
+    set answers=p_answers,current_question_index=p_current_question_index,
+        subject_progress=p_subject_progress,last_saved_at=v_now
+    where id=p_attempt;
+  insert into public.upec_cbt_attempt_events(attempt_id,event_type,event_data,occurred_at)
+    values(p_attempt,'answer_saved',jsonb_build_object('answered',jsonb_object_length(p_answers),'currentQuestionIndex',p_current_question_index),v_now);
+  return v_now;
+end;
+$$;
+revoke all on function public.upec_save_external_cbt_progress(uuid,uuid,jsonb,integer,jsonb) from public,anon,authenticated;
+grant execute on function public.upec_save_external_cbt_progress(uuid,uuid,jsonb,integer,jsonb) to service_role;
