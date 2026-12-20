@@ -120,6 +120,9 @@ type Attempt = {
   total_questions: number | null;
   status?: 'expired' | 'submitted' | 'time-expired' | 'in-progress';
   last_heartbeat_at?: string | null;
+  last_saved_at?: string | null;
+  connection_state?: 'Finished' | 'Awaiting signal' | 'Connected' | 'No recent signal';
+  remaining_seconds?: number;
   tab_focus_lost_count?: number | null;
   current_question_index?: number | null;
 };
@@ -2522,6 +2525,9 @@ export default function AdminCbtPage() {
                         <div className="rounded-lg bg-slate-50 p-2"><p className="text-[10px] text-slate-500">Timer expiry</p><p className="text-xs font-semibold text-slate-700">{attempt.expires_at ? new Date(attempt.expires_at).toLocaleTimeString() : '—'}</p></div>
                       </div>
                       <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-xs">
+                        <div><p className="text-slate-500">Connection</p><strong className={attempt.connection_state==='Connected'?'text-emerald-700':attempt.connection_state==='No recent signal'?'text-amber-700':'text-slate-700'}>{attempt.connection_state||'Not recorded'}</strong></div>
+                        <div><p className="text-slate-500">Last answer save</p><strong className="text-slate-700">{attempt.last_saved_at?new Date(attempt.last_saved_at).toLocaleTimeString():'Not recorded'}</strong></div>
+                        <div><p className="text-slate-500">Time remaining</p><strong className="text-slate-700">{attempt.status==='in-progress'?Math.floor((attempt.remaining_seconds||0)/60)+'m '+((attempt.remaining_seconds||0)%60)+'s':'—'}</strong></div>
                         <div><p className="text-slate-500">Last heartbeat</p><strong className="text-slate-700">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</strong></div>
                         <div><p className="text-slate-500">Focus losses</p><strong className="text-slate-700">{attempt.tab_focus_lost_count??'Not recorded'}</strong></div>
                         <div className="col-span-2"><p className="text-slate-500">Last question viewed</p><strong className="text-slate-700">{attempt.current_question_index===null||attempt.current_question_index===undefined?'Not recorded':'Question '+(attempt.current_question_index+1)}</strong></div>
@@ -2538,6 +2544,9 @@ export default function AdminCbtPage() {
                       <th className="py-2.5 px-3">Session Start</th>
                       <th className="py-2.5 px-3">Timer Expiry</th>
                       <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">Connection</th>
+                      <th className="py-2.5 px-3">Last answer save</th>
+                      <th className="py-2.5 px-3">Time left</th>
                       <th className="py-2.5 px-3">Last heartbeat</th>
                       <th className="py-2.5 px-3 text-right">Focus losses</th>
                       <th className="py-2.5 px-3">Question viewed</th>
@@ -2584,6 +2593,9 @@ export default function AdminCbtPage() {
                               </span>
                             )}
                           </td>
+                          <td className="py-2.5 px-3"><span className={attempt.connection_state==='Connected'?'font-semibold text-emerald-700':attempt.connection_state==='No recent signal'?'font-semibold text-amber-700':'text-slate-600'}>{attempt.connection_state||'—'}</span></td>
+                          <td className="py-2.5 px-3 text-slate-600">{attempt.last_saved_at?new Date(attempt.last_saved_at).toLocaleTimeString():'—'}</td>
+                          <td className="py-2.5 px-3 tabular-nums text-slate-600">{attempt.status==='in-progress'?Math.floor((attempt.remaining_seconds||0)/60)+'m '+((attempt.remaining_seconds||0)%60)+'s':'—'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</td>
                           <td className="py-2.5 px-3 text-right text-slate-600">{attempt.tab_focus_lost_count??'—'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.current_question_index===null||attempt.current_question_index===undefined?'—':attempt.current_question_index+1}</td>
