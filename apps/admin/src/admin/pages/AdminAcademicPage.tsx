@@ -847,7 +847,10 @@ export default function AdminAcademicPage() {
                       <div>
                         <strong className="text-[#111A43] font-bold block">{studentName}</strong>
                         <span className="text-slate-400 text-[11px] font-mono">{row.attendance_date}</span>
-                        {row.notes && <span className="text-slate-500 ml-2">· {row.notes}</span>}
+                        <span className="ml-2 text-[10px] font-semibold text-slate-500">{row.check_in_source === 'student' ? 'Student self check-in' : 'Staff entry'}</span>
+                        {row.location_verified && <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700"><ShieldCheck size={12}/> Location verified</span>}
+                        {row.created_at && <span className="ml-2 text-[10px] text-slate-400">{new Date(row.created_at).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Lagos'})}</span>}
+                        {row.notes && <span className="block mt-1 text-slate-500">{row.notes}</span>}
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${
