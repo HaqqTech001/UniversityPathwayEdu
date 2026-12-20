@@ -434,8 +434,9 @@ router.get('/assessment-results',wrap(async(req,res)=>{
   const released=mode==='after_close'||
    (mode==='scheduled'&&exam.corrections_release_at&&Date.parse(exam.corrections_release_at)<=now)||
    (mode==='manual'&&Boolean(exam.corrections_released_at));
-  const available=Boolean(ended&&!activeIds.has(exam.id)&&released);
-  const reason=!ended?'The examination is still open.':activeIds.has(exam.id)?'Other candidates are still completing this examination.':available?'Corrections are available.':mode==='scheduled'?'Corrections are scheduled for a later time.':'Corrections have not been released by the academic team.';
+  const resultPublished=exam.question_source!=='external_provider'||Boolean(exam.results_published_at);
+  const available=Boolean(ended&&!activeIds.has(exam.id)&&released&&resultPublished);
+  const reason=!ended?'The examination is still open.':activeIds.has(exam.id)?'Other candidates are still completing this examination.':!resultPublished?'The academic team has not published these results yet.':available?'Corrections are available.':mode==='scheduled'?'Corrections are scheduled for a later time.':'Corrections have not been released by the academic team.';
   const scoreHidden=Boolean(exam.hide_score_until_closed&&!ended)||(exam.question_source==='external_provider'&&!exam.results_published_at);
   return {...row,score:scoreHidden?null:row.score,total_questions:scoreHidden?null:row.total_questions,scorePending:scoreHidden,title:exam.title,correctionsAvailable:available,correctionsMessage:reason};
  });
