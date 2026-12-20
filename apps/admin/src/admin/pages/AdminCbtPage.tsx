@@ -267,7 +267,7 @@ export default function AdminCbtPage() {
     setMonitoringEvents([]);
     setMonitoringEventsLoading(true);
     try {
-      const response = await api('/api/academic/assessments/' + encodeURIComponent(monitoringExamId) + '/attempts/' + encodeURIComponent(attemptId) + '/events');
+      const response = await api('/api/staff/academic/assessments/' + encodeURIComponent(monitoringExamId) + '/attempts/' + encodeURIComponent(attemptId) + '/events');
       setMonitoringEvents(Array.isArray(response.events) ? response.events : []);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to load candidate activity.', 'error');
