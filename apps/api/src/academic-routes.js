@@ -99,7 +99,7 @@ for(const [resource,table] of Object.entries({programmes:'upec_academic_programm
  }));
 }
 
-router.get('/attendance/students',grant('super_admin','admin','teacher'),wrap(async(req,res)=>{
+router.get('/attendance/students',grant('super_admin','admin'),wrap(async(req,res)=>{
  const {data:applications,error}=await db.from('local_student_applications').select('account_id,programme,status').eq('status','approved').limit(500);
  if(error)throw error;
  const ids=[...new Set((applications||[]).map(a=>a.account_id).filter(uuid))];
@@ -169,7 +169,7 @@ const academicFieldValid=(key,value)=>{
  return typeof value==='string'&&value.trim().length>0&&value.length<= (key==='instructions'?5000:key==='notes'?500:160);
 };
 for(const [resource,config] of Object.entries(academicEntities)){
- router.get('/'+resource,grant('super_admin','admin','teacher','cbt_manager'),wrap(async(req,res)=>{
+ router.get('/'+resource,(resource==='attendance'?grant('super_admin','admin'):grant('super_admin','admin','teacher','cbt_manager')),wrap(async(req,res)=>{
   const {data,error}=await db.from(config.table).select('*').order('created_at',{ascending:false}).limit(500);
   if(error)throw error;
   if(resource==='attendance'&&data?.length){
