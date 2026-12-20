@@ -5,7 +5,8 @@ create or replace function public.upec_submit_assessment(
   p_attempt uuid,
   p_student uuid,
   p_answers jsonb,
-  p_save_revision bigint
+  p_save_revision bigint,
+  p_use_saved_answers boolean default false
 ) returns table(attempt_id uuid,correct_count integer,question_count integer,submitted_time timestamptz)
 language plpgsql security definer
 set search_path=public,pg_temp
@@ -26,6 +27,9 @@ begin
   end if;
   if p_save_revision is null or p_save_revision<>coalesce(v_attempt.save_revision,0) then
     raise exception 'Answers changed on another session. Reload the latest saved answers before submitting.' using errcode='40001';
+  end if;
+  if coalesce(p_use_saved_answers,false) then
+    p_answers:=coalesce(v_attempt.answers,'{}'::jsonb);
   end if;
   if now()>v_attempt.expires_at+interval '30 seconds' then
     raise exception 'Examination submission deadline passed' using errcode='22023';
@@ -82,6 +86,9 @@ begin
   if p_save_revision is null or p_save_revision<>coalesce(v_attempt.save_revision,0) then
     raise exception 'Answers changed on another session. Reload the latest saved answers before submitting.' using errcode='40001';
   end if;
+  if coalesce(p_use_saved_answers,false) then
+    p_answers:=coalesce(v_attempt.answers,'{}'::jsonb);
+  end if;
   if now()>v_attempt.expires_at+interval '30 seconds' then
     raise exception 'Examination submission deadline passed' using errcode='22023';
   end if;
@@ -109,7 +116,7 @@ begin
 end;
 $$;
 
-revoke all on function public.upec_submit_assessment(uuid,uuid,jsonb,bigint) from public,anon,authenticated;
-revoke all on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb,bigint) from public,anon,authenticated;
-grant execute on function public.upec_submit_assessment(uuid,uuid,jsonb,bigint) to service_role;
-grant execute on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb,bigint) to service_role;
+revoke all on function public.upec_submit_assessment(uuid,uuid,jsonb,bigint,boolean) from public,anon,authenticated;
+revoke all on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb,bigint,boolean) from public,anon,authenticated;
+grant execute on function public.upec_submit_assessment(uuid,uuid,jsonb,bigint,boolean) to service_role;
+grant execute on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb,bigint,boolean) to service_role;
