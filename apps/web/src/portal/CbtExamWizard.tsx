@@ -80,10 +80,62 @@ export default function CbtExamWizard() {
   ]);
   const [questionSource,setQuestionSource]=useState<'sample'|'aloc'>('sample');
   const [historicalYear,setHistoricalYear]=useState(2025);
+  const [historicalYears,setHistoricalYears]=useState<number[]>([]);
+  const [historicalYearsLoading,setHistoricalYearsLoading]=useState(false);
   const [historicalLength,setHistoricalLength]=useState<'drill'|'full'>('drill');
   const [providerLoading,setProviderLoading]=useState(false);
   const [providerError,setProviderError]=useState('');
   const [durationMinutes, setDurationMinutes] = useState(15); // 15 mins for realistic mini-mock
+  useEffect(() => {
+    if (questionSource !== 'aloc' || !isUtme || !selectedSubjects.length) return;
+    let active = true;
+    const token = getStudentToken();
+    if (!token) {
+      setHistoricalYears([]);
+      setProviderError('Please sign in again to access past questions.');
+      return;
+    }
+    const aliases: Record<string, string> = {
+      'Use of English': 'english',
+      'Agricultural Science': 'agricultural-science',
+      'Literature in English': 'literature-in-english',
+      'Christian Religious Studies': 'crs',
+      'Islamic Religious Studies': 'irs',
+    };
+    const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\\/$/, '');
+    setHistoricalYearsLoading(true);
+    setHistoricalYears([]);
+    Promise.all(selectedSubjects.map(async subject => {
+      const code = aliases[subject] || subject.toLowerCase().replaceAll(' ', '-');
+      const response = await fetch(base + '/api/student/practice/utme/subjects/' + encodeURIComponent(code) + '/years', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to load available question years.');
+      return (Array.isArray(data.years) ? data.years : [])
+        .map((row: any) => Number(typeof row === 'number' || typeof row === 'string' ? row : row?.year))
+        .filter((value: number) => Number.isInteger(value));
+    })).then(yearLists => {
+      if (!active) return;
+      const commonYears = yearLists.length
+        ? yearLists[0].filter((year: number) => yearLists.every((list: number[]) => list.includes(year)))
+        : [];
+      const sortedYears = [...new Set(commonYears)].sort((a, b) => b - a);
+      setHistoricalYears(sortedYears);
+      setHistoricalYear(previous => sortedYears.includes(previous) ? previous : sortedYears[0] || 0);
+      if (!sortedYears.length) setProviderError('No common past-question years are available for the selected subjects. Try another subject combination.');
+      else setProviderError('');
+    }).catch(error => {
+      if (active) {
+        setHistoricalYears([]);
+        setProviderError(error instanceof Error ? error.message : 'Unable to load available question years.');
+      }
+    }).finally(() => {
+      if (active) setHistoricalYearsLoading(false);
+    });
+    return () => { active = false; };
+  }, [questionSource, isUtme, selectedSubjects.join('|')]);
+
 
   // Examination state
   const [examQuestions, setExamQuestions] = useState<CbtQuestion[]>([]);
@@ -234,7 +286,7 @@ export default function CbtExamWizard() {
   // Start Exam Handler
   const handleStartExam = async () => {
     if (!canStartExam) return;
-    if(questionSource==='aloc'&&(!Number.isInteger(historicalYear)||historicalYear<1990||historicalYear>2030)){setProviderError('Select a valid historical question year.');return;}
+    if(questionSource==='aloc'&&(!Number.isInteger(historicalYear)||!historicalYears.includes(historicalYear))){setProviderError('Choose an available examination year.');return;}
     setProviderError('');
     let questions:CbtQuestion[]=[];
     if(questionSource==='aloc'){
@@ -604,7 +656,7 @@ export default function CbtExamWizard() {
             </div>
 
             {recoverable&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4"><h3 className="font-bold text-[#111A43]">Resume saved sample practice?</h3><p className="mt-2 text-sm">A previous sample practice session was saved on this browser. The original deadline still applies.</p><div className="mt-3 flex gap-3"><button type="button" onClick={resumeSample} className="rounded-lg bg-[#111A43] px-4 py-2 font-bold text-white">Resume practice</button><button type="button" onClick={()=>{clearSampleSession(ownerId);setRecoverable(null);}} className="rounded-lg border border-slate-300 px-4 py-2">Discard</button></div></div>}
-            <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Practice question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original sample questions</option>{isUtme && <option value="aloc">Historical JAMB questions (provider required)</option>}</select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold">Historical question year<input className="mt-2 block w-full rounded-lg border border-slate-300 p-3" type="number" min="1990" max="2030" value={historicalYear} onChange={e=>setHistoricalYear(Number(e.target.value))}/></label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Short historical practice drill</option><option value="full">Full UTME-style mock · 180 questions · 120 minutes</option></select></label><p className="text-xs text-amber-900">{historicalLength==='full'?'Requires 60 unique, valid English questions and 40 for each other subject. No paper starts if the provider has insufficient coverage. Fixed 120-minute timer. This is practice, not an official JAMB exam.':'Short practice drill using historical questions. Counts vary by provider availability; this is not a full UTME paper.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
+            <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original practice questions</option>{isUtme && <option value="aloc">JAMB past questions</option>}</select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold">Examination year<select className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-3" value={historicalYear || ''} disabled={historicalYearsLoading || !historicalYears.length} onChange={e=>setHistoricalYear(Number(e.target.value))}><option value="">{historicalYearsLoading?'Loading available years…':'Select examination year'}</option>{historicalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Practice drill</option><option value="full">Full UTME practice · 180 questions · 120 minutes</option></select></label><p className="text-xs text-slate-600">{historicalLength==='full'?'A full practice paper requires 60 English questions and 40 questions for each of the other three subjects.':'A shorter practice session using available past questions.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
             {/* 4. Duration Setting for Timed Mode */}
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
               <div>
