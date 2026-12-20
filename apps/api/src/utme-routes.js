@@ -1,7 +1,8 @@
+import crypto from 'node:crypto';
 import {Router} from 'express';
 import {requireRole} from './security.js';
 import {supabaseAdmin as db} from './db.js';
-import {deduplicateQuestions} from './question-identity.js';
+import {deduplicateQuestions,questionFingerprint} from './question-identity.js';
 
 const router=Router();
 router.use(requireRole('student'));
@@ -267,9 +268,10 @@ router.post('/sessions',async(req,res)=>{
   const allQuestions=fetched.flatMap(row=>row.questions);
   const unique=deduplicateQuestions(allQuestions).questions;
   const {data:used,error:usageError}=await db.from('upec_cbt_question_usage')
-   .select('content_fingerprint').eq('student_account_id',req.actor.sub).limit(10000);
+   .select('content_fingerprint,last_attempted_at,reservation_expires_at').eq('student_account_id',req.actor.sub).limit(10000);
   if(usageError)throw usageError;
-  const previouslySeen=new Set((used||[]).map(row=>row.content_fingerprint));
+  const nowMs=Date.now();
+  const previouslySeen=new Set((used||[]).filter(row=>row.last_attempted_at||(row.reservation_expires_at&&Date.parse(row.reservation_expires_at)>nowMs)).map(row=>row.content_fingerprint));
   const eligible=mode==='revision'?unique:unique.filter(question=>!previouslySeen.has(question.contentFingerprint));
   const selected=[];
   for(const request of requested){
@@ -296,14 +298,11 @@ router.post('/sessions',async(req,res)=>{
   }).select('*').single();
   if(sessionError)throw sessionError;
   if(mode==='practice'){
-   const usageRows=selected.map(question=>({
-    student_account_id:req.actor.sub,content_fingerprint:question.contentFingerprint,
-    last_session_id:sessionId,provider_ids:question.providerIds
-   }));
-   const {data:reserved,error:reserveError}=await db.from('upec_cbt_question_usage')
-    .upsert(usageRows,{onConflict:'student_account_id,content_fingerprint',ignoreDuplicates:true})
-    .select('content_fingerprint');
-   if(reserveError||!reserved||reserved.length!==selected.length){
+   const {data:reservedCount,error:reserveError}=await db.rpc('upec_reserve_practice_questions',{
+    p_student:req.actor.sub,p_session:sessionId,
+    p_questions:selected.map(question=>({content_fingerprint:question.contentFingerprint,provider_ids:question.providerIds}))
+   });
+   if(reserveError||reservedCount!==selected.length){
     await db.from('upec_cbt_practice_sessions').delete().eq('id',sessionId).eq('student_account_id',req.actor.sub);
     if(reserveError)throw reserveError;
     return res.status(409).json({code:'QUESTIONS_ALREADY_USED',error:'Some questions were just used in another session. Please start again to receive a fresh set.'});
@@ -329,6 +328,7 @@ router.get('/sessions/:id',async(req,res)=>{
   if(!session)return res.status(404).json({error:'Practice session not found.'});
   if(session.timed&&session.status==='active'&&Date.parse(session.deadline_at)<=Date.now()){
    session=await finalizePracticeSession(session,'expired');
+   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   }
   if(['submitted','expired'].includes(session.status)){
    return res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
@@ -365,7 +365,8 @@ router.put('/sessions/:id/save',async(req,res)=>{
   }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active');
   if(error)throw error;
   if(['A','B','C','D'].includes(answer)){
-   const {error:usageError}=await db.rpc('upec_record_practice_answer',{p_student:req.actor.sub,p_fingerprint:questionId});
+   const savedQuestion=session.question_snapshot.find(question=>question.id===questionId);
+   const {error:usageError}=await db.rpc('upec_record_practice_answer',{p_student:req.actor.sub,p_session:session.id,p_fingerprint:questionId,p_provider_ids:savedQuestion?.providerIds||[]});
    if(usageError)console.error('Practice question usage update failed:',usageError.message);
   }
   res.json({saved:true,savedAt:now,answers,subjectProgress:progress});
@@ -410,6 +411,7 @@ router.post('/sessions/:id/submit',async(req,res)=>{
   if(!session)return res.status(404).json({error:'Practice session not found.'});
   if(!['active','paused'].includes(session.status))return res.status(409).json({error:'This practice session has already been submitted.'});
   session=await finalizePracticeSession(session,'submitted');
+  await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
  }catch(error){res.status(503).json({error:'Could not submit practice right now.'});}
 });
