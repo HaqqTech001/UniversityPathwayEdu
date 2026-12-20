@@ -129,6 +129,19 @@ export async function enableBrowserPush(accountId: string) {
   return { enabled: true };
 }
 
+export async function syncBrowserPushSubscription(accountId: string) {
+  if (!accountId) throw new Error('Sign in before syncing browser notifications.');
+  const sdk = await loadOneSignal();
+  await sdk.login(accountId);
+  if (browserPermission() === 'granted' && !sdk.User.PushSubscription.optedIn) {
+    await sdk.User.PushSubscription.optIn();
+  }
+  return {
+    enabled: Boolean(sdk.User.PushSubscription.optedIn),
+    permission: browserPermission(),
+  };
+}
+
 export async function disableBrowserPush() {
   const sdk = await loadOneSignal();
   await sdk.User.PushSubscription.optOut();
