@@ -198,7 +198,7 @@ router.post('/assessments/:id/start',wrap(async(req,res)=>{
 }));
 router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
- const {data:attempt,error}=await db.from('upec_assessment_attempts').select('id,assessment_id,started_at,expires_at,submitted_at,score,total_questions,answers').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:attempt,error}=await db.from('upec_assessment_attempts').select('id,assessment_id,started_at,expires_at,submitted_at,score,total_questions,answers,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  if(!attempt.submitted_at&&Date.now()>Date.parse(attempt.expires_at)+30000){
