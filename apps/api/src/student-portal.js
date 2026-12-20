@@ -311,6 +311,23 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
  if(exam?.shuffle_options&&Object.keys(answers).length){
   canonicalAnswers=normalizeAssessmentAnswers({answers,attemptId:attempt.id,questions:optionQuestions,shuffleOptions:true});
  }
+ if(attempt.paper_id){
+  const {data:paper,error:paperError}=await db.from('upec_cbt_exam_papers').select('question_snapshot').eq('id',attempt.paper_id).eq('status','published').maybeSingle();
+  if(paperError)throw paperError;if(!paper)return res.status(409).json({error:'The examination paper is unavailable.'});
+  const snapshot=Array.isArray(paper.question_snapshot)?paper.question_snapshot:[];
+  const subjectProgress={};
+  for(const question of snapshot){const key=question.subject||'general';subjectProgress[key]??={total:0,answered:0,completed:false};subjectProgress[key].total++;if(canonicalAnswers[question.id])subjectProgress[key].answered++;}
+  Object.values(subjectProgress).forEach(row=>{row.completed=row.answered>=row.total;});
+  const {data:savedAt,error:saveError}=await db.rpc('upec_save_external_cbt_progress',{
+   p_attempt:attempt.id,p_student:req.actor.sub,p_answers:canonicalAnswers,
+   p_current_question_index:Number.isInteger(req.body?.currentQuestionIndex)?req.body.currentQuestionIndex:0,
+   p_subject_progress:subjectProgress
+  });
+  if(saveError?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
+  if(saveError?.code==='22023')return res.status(409).json({error:saveError.message});
+  if(saveError)throw saveError;
+  return res.json({saved:true,savedAt});
+ }
  const {data,error}=await db.from('upec_assessment_attempts').update({answers:canonicalAnswers}).eq('id',attempt.id).eq('student_account_id',req.actor.sub).is('submitted_at',null).gt('expires_at',now).select('id').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'The examination is no longer accepting answers.'});
