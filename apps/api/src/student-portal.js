@@ -326,7 +326,7 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
   p_subject_progress:{},p_save_revision:Number.isSafeInteger(req.body?.saveRevision)?req.body.saveRevision:0
  });
  if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
- if(error?.code==='22023')return res.status(409).json({error:error.message});
+ if(error?.code==='22023'||error?.code==='40001')return res.status(409).json({error:error.message});
  if(error)throw error;
  res.json({saved:Boolean(saveResult?.saved),stale:Boolean(saveResult?.stale),saveRevision:saveResult?.saveRevision||0,savedAt:saveResult?.savedAt||now});
 }));
