@@ -6,7 +6,7 @@ import { enableBrowserPush, isBrowserPushConfigured } from '../lib/onesignal';
 const DISMISSED_KEY = 'upec_push_prompt_dismissed';
 
 export default function PushNotifications() {
-  const { currentUser, ready } = useAuth();
+  const { currentUser } = useAuth();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -14,7 +14,7 @@ export default function PushNotifications() {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
 
   useEffect(() => {
-    if (!ready || !currentUser?.id || !isBrowserPushConfigured()) {
+    if (!currentUser?.id || !isBrowserPushConfigured()) {
       setOpen(false);
       return;
     }
@@ -47,7 +47,7 @@ export default function PushNotifications() {
       document.removeEventListener('visibilitychange', onReady);
       window.removeEventListener('upec-push-permission', onReady);
     };
-  }, [ready, currentUser?.id]);
+  }, [currentUser?.id]);
 
   const enable = async () => {
     if (!currentUser?.id || busy) return;
