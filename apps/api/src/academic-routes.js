@@ -171,7 +171,17 @@ const academicFieldValid=(key,value)=>{
 for(const [resource,config] of Object.entries(academicEntities)){
  router.get('/'+resource,grant('super_admin','admin','teacher','cbt_manager'),wrap(async(req,res)=>{
   const {data,error}=await db.from(config.table).select('*').order('created_at',{ascending:false}).limit(500);
-  if(error)throw error;res.json({records:data||[]});
+  if(error)throw error;
+  if(resource==='attendance'&&data?.length){
+   const {data:audit,error:auditError}=await db.from('upec_academic_attendance_audit')
+    .select('id,attendance_id,actor_account_id,actor_role,action,previous_status,new_status,reason,created_at')
+    .in('attendance_id',data.map(row=>row.id)).order('created_at',{ascending:false}).limit(1500);
+   if(auditError)throw auditError;
+   const auditByAttendance=new Map();
+   for(const entry of audit||[]){const list=auditByAttendance.get(entry.attendance_id)||[];list.push(entry);auditByAttendance.set(entry.attendance_id,list);}
+   return res.json({records:data.map(row=>({...row,audit:auditByAttendance.get(row.id)||[]}))});
+  }
+  res.json({records:data||[]});
  }));
  router.post('/'+resource,grant('super_admin','admin'),wrap(async(req,res)=>{
   const input=req.body||{},row={};
@@ -205,7 +215,7 @@ for(const [resource,config] of Object.entries(academicEntities)){
   if(error?.code==='23505')return res.status(409).json({error:'A matching record already exists.'});
   if(error?.code==='23503')return res.status(400).json({error:'Referenced academic record does not exist.'});
   if(error)throw error;if(!data)return res.status(404).json({error:'Record not found.'});
-  if(resource==='attendance'&&previous.status!==data.status){
+  if(resource==='attendance'){
    const {error:auditError}=await db.from('upec_academic_attendance_audit').insert({attendance_id:data.id,actor_account_id:req.actor.sub,actor_role:req.staff.role,action:'corrected',previous_status:previous.status,new_status:data.status,reason:String(input.notes).trim().slice(0,500)});
    if(auditError)console.error('Attendance correction audit write failed:',auditError.message);
   }
