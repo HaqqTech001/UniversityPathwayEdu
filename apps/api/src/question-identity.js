@@ -116,7 +116,11 @@ export function deduplicateQuestions(questions = []) {
     const sources = source && !existing.sources.includes(source)
       ? [...existing.sources, source]
       : existing.sources;
-    unique[existingIndex] = { ...existing, sources };
+    const providerIds = [...new Set([
+      ...(Array.isArray(existing.providerIds) ? existing.providerIds : existing.id == null ? [] : [String(existing.id)]),
+      ...(question.id == null ? [] : [String(question.id)])
+    ])];
+    unique[existingIndex] = { ...existing, sources, providerIds };
     duplicates.push({
       fingerprint,
       duplicateProvider: source ?? null,
