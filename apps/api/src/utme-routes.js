@@ -1,5 +1,6 @@
 import {Router} from 'express';
 import {requireRole} from './security.js';
+import {deduplicateQuestions} from './question-identity.js';
 
 const router=Router();
 router.use(requireRole('student'));
@@ -132,7 +133,9 @@ router.get('/utme/questions',async(req,res)=>{
    const result=await fetchQuestions(provider,subject,year,limit,cursor,reqExam);
    if(result.unconfigured||result.unsupportedCursor)continue;
    if(!result.questions.length){lastError=new Error('No questions returned by '+result.provider);continue;}
-   return res.json({provider:result.provider,mode:'practice',source:'third-party',officialJambApi:false,questions:result.questions,pagination:result.pagination,requestedYear:year,requestedExam:examKey,solutionsEnabled:provider==='sdashapi'});
+   const deduplicated=deduplicateQuestions(result.questions);
+   if(!deduplicated.questions.length){lastError=new Error('No unique questions returned by '+result.provider);continue;}
+   return res.json({provider:result.provider,mode:'practice',source:'third-party',officialJambApi:false,questions:deduplicated.questions,duplicatesRemoved:deduplicated.duplicates.length,pagination:result.pagination,requestedYear:year,requestedExam:examKey,solutionsEnabled:provider==='sdashapi'});
   }catch(error){lastError=error;}
  }
  if(!status.aloc.configured&&!status.sdashapi.configured)return res.status(503).json({error:'Configure ALOC_API_KEY or SDASH_API_TOKEN in the API environment.'});
