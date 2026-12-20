@@ -785,7 +785,7 @@ export default function AdminAcademicPage() {
             <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search student name or ID…" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43] outline-none focus:border-[#111A43]"/>
             <input type="date" value={attendanceDateFilter} onChange={e=>setAttendanceDateFilter(e.target.value)} aria-label="Filter attendance by date" className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43]"/>
             <select value={attendanceStatusFilter} onChange={e=>setAttendanceStatusFilter(e.target.value)} aria-label="Filter attendance status" className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43]"><option value="All">All statuses</option><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select>
-            <button type="button" onClick={()=>{setQuery('');setAttendanceDateFilter('');setAttendanceStatusFilter('All');}} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Clear filters</button>
+            <button type="button" onClick={()=>{setQuery('');setAttendanceDateFilter('');setAttendanceStatusFilter('All');setProgrammeFilter('All');}} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Clear filters</button>
           </div>
 
           {/* Breakdown Stats */}
@@ -858,9 +858,9 @@ export default function AdminAcademicPage() {
                 .map((row:any) => {
                   const studentName = students.find((s) => s.id === row.student_id)?.name || row.student_id;
                   return (
-                    <button type="button" key={row.id} onClick={()=>setAttendanceStudent(row.student_id)} className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-slate-50">
+                    <div key={row.id} className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-slate-50">
                       <div>
-                        <strong className="text-[#111A43] font-bold block">{studentName}</strong>
+                        <button type="button" onClick={()=>setAttendanceStudent(row.student_id)} className="text-left font-bold text-[#111A43] hover:text-[#C62839] hover:underline">{studentName}</button>
                         <span className="text-slate-400 text-[11px] font-mono">{row.attendance_date}</span>
                         <span className="ml-2 text-[10px] font-semibold text-slate-500">{row.check_in_source === 'student' ? 'Student self check-in' : 'Staff entry'}</span>
                         {row.location_verified && <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700"><ShieldCheck size={12}/> Location verified · GPS ±{Number(row.location_accuracy_m||0).toFixed(0)}m</span>}
@@ -881,7 +881,7 @@ export default function AdminAcademicPage() {
                       >
                         {row.status}
                       </span>
-                    </button>
+                    </div>
                   );
                 })}
               {!filteredAttendanceRows.length && (
