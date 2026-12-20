@@ -397,3 +397,95 @@ $$;
 
 revoke all on function public.upec_save_practice_progress(uuid, uuid, text, text, integer) from public, anon, authenticated;
 grant execute on function public.upec_save_practice_progress(uuid, uuid, text, text, integer) to service_role;
+
+
+-- Publish an external paper and its assessment together, after validation.
+create or replace function public.upec_publish_external_cbt_paper(
+  p_assessment uuid,
+  p_staff uuid
+) returns uuid
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_assessment public.upec_assessments%rowtype;
+  v_paper public.upec_cbt_exam_papers%rowtype;
+begin
+  select * into v_assessment from public.upec_assessments
+  where id=p_assessment for update;
+  if not found then raise exception 'Assessment not found'; end if;
+  if v_assessment.status <> 'draft' or v_assessment.question_source <> 'external_provider' then
+    raise exception 'Only an external-provider draft can be published';
+  end if;
+  select * into v_paper from public.upec_cbt_exam_papers
+  where assessment_id=p_assessment and status in ('draft','validated')
+  order by version desc limit 1 for update;
+  if not found or v_paper.status <> 'validated' or v_paper.question_count < 1 then
+    raise exception 'The external question paper has not passed validation';
+  end if;
+  update public.upec_cbt_exam_papers
+    set status='published', published_at=now()
+    where id=v_paper.id;
+  update public.upec_assessments
+    set status='published'
+    where id=p_assessment and status='draft';
+  return v_paper.id;
+end;
+$$;
+
+-- External paper submissions are scored only against the immutable published snapshot.
+create or replace function public.upec_submit_external_cbt_assessment(
+  p_attempt uuid,
+  p_student uuid,
+  p_answers jsonb
+) returns table(attempt_id uuid, correct_count integer, question_count integer, submitted_time timestamptz)
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_attempt public.upec_assessment_attempts%rowtype;
+  v_paper public.upec_cbt_exam_papers%rowtype;
+  v_total integer;
+  v_correct integer;
+begin
+  select * into v_attempt from public.upec_assessment_attempts
+    where id=p_attempt and student_account_id=p_student for update;
+  if not found then raise exception 'Attempt not found' using errcode='P0002'; end if;
+  if v_attempt.submitted_at is not null then
+    return query select v_attempt.id,v_attempt.score,v_attempt.total_questions,v_attempt.submitted_at;
+    return;
+  end if;
+  if now()>v_attempt.expires_at+interval '30 seconds' then
+    raise exception 'Examination submission deadline passed' using errcode='22023';
+  end if;
+  if v_attempt.paper_id is null then raise exception 'External examination paper is missing'; end if;
+  select * into v_paper from public.upec_cbt_exam_papers
+    where id=v_attempt.paper_id and status='published';
+  if not found then raise exception 'Published examination paper is unavailable'; end if;
+  if jsonb_typeof(p_answers) is distinct from 'object' or octet_length(p_answers::text)>100000 then
+    raise exception 'Invalid answer payload' using errcode='22023';
+  end if;
+  if exists(
+    select 1 from jsonb_each_text(p_answers) answer
+    where answer.value not in ('A','B','C','D')
+      or not exists(
+        select 1 from jsonb_array_elements(v_paper.question_snapshot) q
+        where q->>'id'=answer.key
+      )
+  ) then raise exception 'Invalid answer selection' using errcode='22023'; end if;
+
+  select count(*),count(*) filter(where p_answers->>(q->>'id')=q->>'correctAnswer')
+    into v_total,v_correct
+    from jsonb_array_elements(v_paper.question_snapshot) q;
+
+  update public.upec_assessment_attempts
+    set answers=p_answers,score=v_correct,total_questions=v_total,submitted_at=now()
+    where id=p_attempt returning * into v_attempt;
+  return query select v_attempt.id,v_attempt.score,v_attempt.total_questions,v_attempt.submitted_at;
+end;
+$$;
+
+revoke all on function public.upec_publish_external_cbt_paper(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.upec_publish_external_cbt_paper(uuid,uuid) to service_role;
+grant execute on function public.upec_submit_external_cbt_assessment(uuid,uuid,jsonb) to service_role;
