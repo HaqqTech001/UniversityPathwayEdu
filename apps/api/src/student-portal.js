@@ -49,35 +49,33 @@ router.get('/attendance',wrap(async(req,res)=>{
  if(!schedule.approved)return res.status(403).json({code:'ADMISSION_REQUIRED',error:'Attendance becomes available after your programme application is approved.'});
  const {data:records,error}=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',req.actor.sub).order('attendance_date',{ascending:false}).limit(180);
  if(error)throw error;
- const own=(records||[]),present=own.filter(r=>['present','late'].includes(r.status)).length;
+ const own=records||[];
  const scheduleDays=[...new Set(schedule.timetable.map(t=>t.weekday).filter(day=>day>=1&&day<=6))].sort((a,b)=>a-b);
- const todayScheduled=scheduleDays.includes(weekday);
- const todayRecord=own.find(r=>r.attendance_date===date)||null;
- const todayRows=schedule.timetable.filter(t=>t.weekday===weekday);
+ const todayScheduled=scheduleDays.includes(weekday),todayRecord=own.find(r=>r.attendance_date===date)||null;
+ const todayRows=schedule.timetable.filter(t=>t.weekday===weekday&&t.weekday>=1&&t.weekday<=6);
  const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
  const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
  const timezoneConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
  const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&timezoneConfigured;
- const eligibleDates=new Set();
- const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):(own.length?own.reduce((v,r)=>r.attendance_date<v?r.attendance_date:v,date):date);
+ const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):date;
  const [sy,sm,sd]=earliest.split('-').map(Number),[ey,em,ed]=date.split('-').map(Number);
  const start=Date.UTC(sy,sm-1,sd),end=Date.UTC(ey,em-1,ed);
- for(let t=start;t<=end;t+=86400000){const d=new Date(t),day=d.getUTCDay()||7;if(scheduleDays.includes(day))eligibleDates.add(d.toISOString().slice(0,10));}
- const completedDays=[...eligibleDates].filter(d=>d<date||Boolean(own.find(r=>r.attendance_date===d)));
- const attendedDays=own.filter(r=>['present','late'].includes(r.status)&&eligibleDates.has(r.attendance_date)).length;
+ const eligibleDates=[];
+ for(let t=start;t<=end;t+=86400000){const d=new Date(t),day=d.getUTCDay()||7;if(scheduleDays.includes(day))eligibleDates.push(d.toISOString().slice(0,10));}
+ const completedDays=eligibleDates.filter(d=>d<date||Boolean(own.find(r=>r.attendance_date===d)));
+ const attendedDays=own.filter(r=>['present','late'].includes(r.status)&&completedDays.includes(r.attendance_date)).length;
+ const recordedScheduledDays=new Set(own.map(r=>r.attendance_date).filter(d=>eligibleDates.includes(d)));
+ const absentDates=completedDays.filter(d=>!recordedScheduledDays.has(d));
+ const present=own.filter(r=>r.status==='present').length,late=own.filter(r=>r.status==='late').length;
  const nextDays=scheduleDays.map(day=>({day,delta:(day-weekday+7)%7||7})).sort((a,b)=>a.delta-b.delta);
- const next= todayScheduled&&!todayRecord?{delta:0}:nextDays[0];
+ const next=todayScheduled&&!todayRecord?{delta:0}:nextDays[0];
  const nextDate=next?new Date(Date.UTC(ey,em-1,ed+next.delta)).toISOString().slice(0,10):null;
  res.json({
-  date,weekday,todayScheduled,todayRecord,attendanceEnabled,
-  locationConfigured:timezoneConfigured,
+  date,weekday,todayScheduled,todayRecord,attendanceEnabled,locationConfigured:timezoneConfigured,
   locationName:'Pathway Educational Consult',
   locationAddress:'23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State, Nigeria',
-  geofenceRadiusMeters:configuredRadius,
-  scheduleDays,
-  todaySchedule:todayRows,
-  nextAttendanceDate:nextDate,
-  metrics:{present:own.filter(r=>r.status==='present').length,late:own.filter(r=>r.status==='late').length,absent:own.filter(r=>r.status==='absent').length,excused:own.filter(r=>r.status==='excused').length,percentage:completedDays.length?Math.round(attendedDays/completedDays.length*100):0,eligibleDays:completedDays.length},
+  geofenceRadiusMeters:configuredRadius,scheduleDays,todaySchedule:todayRows,nextAttendanceDate:nextDate,
+  metrics:{present,late,absent:own.filter(r=>r.status==='absent').length+absentDates.length,excused:own.filter(r=>r.status==='excused').length,percentage:completedDays.length?Math.round(attendedDays/completedDays.length*100):0,eligibleDays:completedDays.length},
   history:own
  });
 }));
