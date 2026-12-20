@@ -235,12 +235,16 @@ begin
       where public.upec_cbt_question_usage.last_attempted_at is null
         and (
           public.upec_cbt_question_usage.last_session_id = p_session
-          or public.upec_cbt_question_usage.reservation_expires_at <= now()
           or not exists (
             select 1 from public.upec_cbt_practice_sessions prior_session
             where prior_session.id = public.upec_cbt_question_usage.last_session_id
-              and prior_session.status in ('active','paused')
-              and (not prior_session.timed or prior_session.deadline_at > now())
+              and (
+                prior_session.status = 'paused'
+                or (
+                  prior_session.status = 'active'
+                  and (not prior_session.timed or prior_session.deadline_at > now())
+                )
+              )
           )
         );
 
