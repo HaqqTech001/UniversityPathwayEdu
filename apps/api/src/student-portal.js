@@ -198,7 +198,7 @@ router.post('/assessments/:id/start',wrap(async(req,res)=>{
 }));
 router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
- const {data:attempt,error}=await db.from('upec_assessment_attempts').select('id,assessment_id,started_at,expires_at,submitted_at,score,total_questions,answers,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:attempt,error}=await db.from('upec_assessment_attempts').select('id,assessment_id,started_at,expires_at,submitted_at,score,total_questions,answers,paper_id,save_revision').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  if(!attempt.submitted_at&&Date.now()>Date.parse(attempt.expires_at)+30000){
@@ -228,7 +228,7 @@ router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
   });
   const answers=attempt.answers&&typeof attempt.answers==='object'?attempt.answers:{};
   const visibleAnswers=exam?.shuffle_options?displayAssessmentAnswers({answers,attemptId:attempt.id,questions:snapshot,shuffleOptions:true}):answers;
-  return res.json({attempt:{id:attempt.id,startedAt:attempt.started_at,expiresAt:attempt.expires_at,answers:visibleAnswers,paperId:paper.id,questionSource:'external_provider'},questions:visibleQuestions});
+  return res.json({attempt:{id:attempt.id,startedAt:attempt.started_at,expiresAt:attempt.expires_at,answers:visibleAnswers,paperId:paper.id,questionSource:'external_provider',saveRevision:attempt.save_revision||0},questions:visibleQuestions});
  }
  if(Date.now()>Date.parse(attempt.expires_at))return res.status(409).json({error:'This examination has expired. Answer review is unavailable after the deadline.',expiresAt:attempt.expires_at});
  const {data:exam,error:examError}=await db.from('upec_assessments').select('shuffle_questions,shuffle_options').eq('id',attempt.assessment_id).maybeSingle();
@@ -247,7 +247,7 @@ router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
   if(!exam?.shuffle_options)return question;
   return {...question,options:assessmentOptionPermutation(attempt.id,question.id,question.options||{}).displayOptions};
  }).filter(Boolean);
- res.json({attempt:{id:attempt.id,startedAt:attempt.started_at,expiresAt:attempt.expires_at,answers:visibleAnswers},questions:visibleQuestions});
+ res.json({attempt:{id:attempt.id,startedAt:attempt.started_at,expiresAt:attempt.expires_at,answers:visibleAnswers,saveRevision:attempt.save_revision||0},questions:visibleQuestions});
 }));
 router.put('/assessments/attempts/:id/telemetry',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
@@ -310,20 +310,25 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
   const subjectProgress={};
   for(const question of snapshot){const key=question.subject||'general';subjectProgress[key]??={total:0,answered:0,completed:false};subjectProgress[key].total++;if(canonicalAnswers[question.id])subjectProgress[key].answered++;}
   Object.values(subjectProgress).forEach(row=>{row.completed=row.answered>=row.total;});
-  const {data:savedAt,error:saveError}=await db.rpc('upec_save_external_cbt_progress',{
+  const {data:saveResult,error:saveError}=await db.rpc('upec_save_cbt_attempt_progress',{
    p_attempt:attempt.id,p_student:req.actor.sub,p_answers:canonicalAnswers,
    p_current_question_index:Number.isInteger(req.body?.currentQuestionIndex)?req.body.currentQuestionIndex:0,
-   p_subject_progress:subjectProgress
+   p_subject_progress:subjectProgress,p_save_revision:Number.isSafeInteger(req.body?.saveRevision)?req.body.saveRevision:0
   });
   if(saveError?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
   if(saveError?.code==='22023')return res.status(409).json({error:saveError.message});
   if(saveError)throw saveError;
-  return res.json({saved:true,savedAt});
+  return res.json({saved:Boolean(saveResult?.saved),stale:Boolean(saveResult?.stale),saveRevision:saveResult?.saveRevision||0,savedAt:saveResult?.savedAt||now});
  }
- const {data,error}=await db.from('upec_assessment_attempts').update({answers:canonicalAnswers}).eq('id',attempt.id).eq('student_account_id',req.actor.sub).is('submitted_at',null).gt('expires_at',now).select('id').maybeSingle();
+ const {data:saveResult,error}=await db.rpc('upec_save_cbt_attempt_progress',{
+  p_attempt:attempt.id,p_student:req.actor.sub,p_answers:canonicalAnswers,
+  p_current_question_index:Number.isInteger(req.body?.currentQuestionIndex)?req.body.currentQuestionIndex:0,
+  p_subject_progress:{},p_save_revision:Number.isSafeInteger(req.body?.saveRevision)?req.body.saveRevision:0
+ });
+ if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
+ if(error?.code==='22023')return res.status(409).json({error:error.message});
  if(error)throw error;
- if(!data)return res.status(409).json({error:'The examination is no longer accepting answers.'});
- res.json({saved:true,savedAt:now});
+ res.json({saved:Boolean(saveResult?.saved),stale:Boolean(saveResult?.stale),saveRevision:saveResult?.saveRevision||0,savedAt:saveResult?.savedAt||now});
 }));
 router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
