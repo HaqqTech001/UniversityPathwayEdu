@@ -332,7 +332,7 @@ begin
   end if;
 
   select item into saved_question
-  from jsonb_array_elements(current_session.question_snapshot) item
+  from jsonb_array_elements(current_session.question_snapshot) as question_items(item)
   where item->>'id' = p_question_id
   limit 1;
 
@@ -383,7 +383,7 @@ begin
         from (
           select item->>'subject' as subject, count(*)::integer as total,
             count(*) filter (where saved_answers ? (item->>'id'))::integer as answered
-          from jsonb_array_elements(current_session.question_snapshot) item
+          from jsonb_array_elements(current_session.question_snapshot) as question_items(item)
           group by item->>'subject'
         ) progress_rows
       ),
