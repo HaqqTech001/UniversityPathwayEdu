@@ -1,18 +1,20 @@
 import {useEffect,useState} from 'react';
-type Sdk={init(o:{appId:string}):Promise<void>;login(id:string):Promise<void>;Notifications:{permission:boolean;requestPermission():Promise<void>};User:{PushSubscription:{optedIn:boolean;optIn():Promise<void>}}};
+type Sdk={init(o:{appId:string;allowLocalhostAsSecureOrigin?:boolean}):Promise<void>;login(id:string):Promise<void>;logout():Promise<void>;Notifications:{permission:boolean;requestPermission():Promise<void>};User:{PushSubscription:{optedIn:boolean;optIn():Promise<void>}}};
 declare global{interface Window{OneSignal?:Sdk;OneSignalDeferred?:Array<(sdk:Sdk)=>void|Promise<void>>}}
 let loading:Promise<Sdk>|null=null;
+let initializedAppId='';
+export async function unlinkAdminBrowserPushIdentity(){if(!import.meta.env.VITE_ONESIGNAL_APP_ID)return;const sdk=await getSdk();await sdk.logout();}
 function getSdk():Promise<Sdk>{
  const appId=String(import.meta.env.VITE_ONESIGNAL_APP_ID||'').trim();
  if(!appId)return Promise.reject(new Error('Browser notifications are not configured.'));
- if(window.OneSignal)return Promise.resolve(window.OneSignal);
+ if(initializedAppId===appId&&window.OneSignal)return Promise.resolve(window.OneSignal);
  if(loading)return loading;
  loading=new Promise((resolve,reject)=>{
   const timer=window.setTimeout(()=>{loading=null;reject(new Error('Notification service took too long to load.'));},20000);
   window.OneSignalDeferred=window.OneSignalDeferred||[];
-  window.OneSignalDeferred.push(async sdk=>{try{await sdk.init({appId});window.clearTimeout(timer);resolve(sdk);}catch(e){window.clearTimeout(timer);loading=null;reject(e);}});
+  window.OneSignalDeferred.push(async sdk=>{try{await sdk.init({appId,...(['localhost','127.0.0.1'].includes(window.location.hostname)?{allowLocalhostAsSecureOrigin:true}:{})});initializedAppId=appId;window.clearTimeout(timer);resolve(sdk);}catch(e){window.clearTimeout(timer);loading=null;initializedAppId='';reject(e);}});
   let script=document.querySelector<HTMLScriptElement>('script[data-onesignal-sdk]');
-  if(!script){script=document.createElement('script');script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';script.async=true;script.defer=true;script.dataset.onesignalSdk='true';script.onerror=()=>{window.clearTimeout(timer);loading=null;reject(new Error('Unable to load notification service.'));};document.head.appendChild(script);}
+  if(!script){script=document.createElement('script');script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';script.async=true;script.defer=true;script.dataset.onesignalSdk='true';script.onerror=()=>{window.clearTimeout(timer);loading=null;initializedAppId='';reject(new Error('Unable to load notification service.'));};document.head.appendChild(script);}
  });
  return loading;
 }
