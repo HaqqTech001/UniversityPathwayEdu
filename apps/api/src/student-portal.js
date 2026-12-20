@@ -382,7 +382,7 @@ const correctionWindow = async assessment => {
 };
 router.get('/assessments/attempts/:id/corrections',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
- const {data:attempt,error}=await db.from('upec_assessment_attempts').select('id,assessment_id,answers,score,total_questions,submitted_at').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:attempt,error}=await db.from('upec_assessment_attempts').select('id,assessment_id,answers,score,total_questions,submitted_at,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  if(!attempt.submitted_at)return res.status(409).json({error:'Corrections are available only after submission.'});
