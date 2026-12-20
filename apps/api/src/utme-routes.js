@@ -240,7 +240,7 @@ const finalizePracticeSession=async(session,status='submitted')=>{
 router.post('/sessions',async(req,res)=>{
  try{
   const body=req.body||{};
-  const subjects=Array.isArray(body.subjects)?[...new Set(body.subjects.map(value=>String(value).toLowerCase()))]:[];
+  const selectedSubjects=Array.isArray(body.subjects)?[...new Set(body.subjects.map(value=>String(value).toLowerCase()))]:[];
   const exam=String(body.exam||'utme').toLowerCase();
   const year=Number(body.year);
   const mode=body.mode==='revision'?'revision':'practice';
@@ -251,14 +251,14 @@ router.post('/sessions',async(req,res)=>{
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
    questionCount=Math.floor(durationMinutes/1.5);
   }
-  if(!subjects.length||subjects.length>10||subjects.some(subject=>!subjects.has(subject))||
+  if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200)
    return res.status(400).json({error:'Choose valid subjects, an examination year and a question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
   const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*90):null;
-  const perSubject=Math.floor(questionCount/subjects.length),remainder=questionCount%subjects.length;
-  const requested=subjects.map((subject,index)=>({subject,count:perSubject+(index<remainder?1:0)})).filter(row=>row.count>0);
+  const perSubject=Math.floor(questionCount/selectedSubjects.length),remainder=questionCount%selectedSubjects.length;
+  const requested=selectedSubjects.map((subject,index)=>({subject,count:perSubject+(index<remainder?1:0)})).filter(row=>row.count>0);
   const providerState=providerStatus();
   if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
   const fetched=await Promise.all(requested.map(async row=>({
@@ -346,11 +346,12 @@ router.put('/sessions/:id/save',async(req,res)=>{
    await finalizePracticeSession(session,'expired');
    return res.status(409).json({error:'Practice time has ended. Your answers have been saved and submitted.'});
   }
-  const {questionId,answer,currentQuestionIndex,subjectProgress}=req.body||{};
-  if(typeof questionId!=='string'||!session.question_snapshot.some(question=>question.id===questionId)||!['A','B','C','D'].includes(answer))return res.status(400).json({error:'Choose a valid question and answer.'});
+  const {questionId,answer,currentQuestionIndex}=req.body||{};
+  if(typeof questionId!=='string'||!session.question_snapshot.some(question=>question.id===questionId)||(answer!==null&&answer!==undefined&&!['A','B','C','D'].includes(answer)))return res.status(400).json({error:'Choose a valid question and answer.'});
   const index=currentQuestionIndex===undefined?session.current_question_index:Number(currentQuestionIndex);
   if(!Number.isInteger(index)||index<0||index>=session.question_count)return res.status(400).json({error:'Invalid question position.'});
-  const answers={...(session.answers||{}),[questionId]:answer};
+  const answers={...(session.answers||{})};
+  if(['A','B','C','D'].includes(answer))answers[questionId]=answer;
   const progress={...(session.subject_progress||{})};
   const subject=session.question_snapshot.find(question=>question.id===questionId)?.subject;
   if(subject){
@@ -359,14 +360,14 @@ router.put('/sessions/:id/save',async(req,res)=>{
   }
   const now=new Date().toISOString();
   const {error}=await db.from('upec_cbt_practice_sessions').update({
-   answers,current_question_index:index,subject_progress:subjectProgress&&typeof subjectProgress==='object'&&!Array.isArray(subjectProgress)?{...progress,...subjectProgress}:progress,
+   answers,current_question_index:index,subject_progress:progress,
    last_saved_at:now,updated_at:now
   }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active');
   if(error)throw error;
-  const {error:usageError}=await db.from('upec_cbt_question_usage').update({
-   first_attempted_at:undefined,last_attempted_at:now,times_attempted:1
-  }).eq('student_account_id',req.actor.sub).eq('content_fingerprint',questionId).is('last_attempted_at',null);
-  if(usageError)console.error('Practice question usage update failed:',usageError.message);
+  if(['A','B','C','D'].includes(answer)){
+   const {error:usageError}=await db.rpc('upec_record_practice_answer',{p_student:req.actor.sub,p_fingerprint:questionId});
+   if(usageError)console.error('Practice question usage update failed:',usageError.message);
+  }
   res.json({saved:true,savedAt:now,answers,subjectProgress:progress});
  }catch(error){res.status(503).json({error:'Your answer could not be saved. Please keep this page open and reconnect.'});}
 });
