@@ -120,7 +120,12 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     void loadApplications();
     window.addEventListener('upec:application-submitted', loadApplications);
     window.addEventListener('upec-app-pull-refresh', loadApplications);
-    return () => { controller.abort(); window.removeEventListener('upec:application-submitted', loadApplications); window.removeEventListener('upec-app-pull-refresh', loadApplications); };
+    const syncStatus=()=>{if(document.visibilityState==='visible'){void loadApplications();void refreshStudent();}};
+    const statusTimer=window.setInterval(syncStatus,20000);
+    window.addEventListener('focus',syncStatus);
+    document.addEventListener('visibilitychange',syncStatus);
+    window.addEventListener('upec:student-application-status-changed',syncStatus);
+    return () => { controller.abort();window.clearInterval(statusTimer);window.removeEventListener('focus',syncStatus);document.removeEventListener('visibilitychange',syncStatus);window.removeEventListener('upec:student-application-status-changed',syncStatus);window.removeEventListener('upec:application-submitted', loadApplications); window.removeEventListener('upec-app-pull-refresh', loadApplications); };
   }, [isAuthenticated, currentUser?.id]);
   React.useEffect(() => {
     const syncProgress = () => {
@@ -161,10 +166,16 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     if(dashboardTab!=='overview'||!isAuthenticated)return;
     const token=getStudentToken();if(!token)return;
     let active=true;setNoticesLoading(true);setNoticesError('');
-    upecAuthApi.studentNotifications(token).then(result=>{
+    const loadNotices=()=>upecAuthApi.studentNotifications(token).then(result=>{
       if(active)setDashboardNotices((result.notifications||[]).slice(0,3));
-    }).catch(error=>{if(active){setDashboardNotices([]);setNoticesError(error instanceof Error?error.message:'Unable to load notifications.');}}).finally(()=>{if(active)setNoticesLoading(false);});
-    return()=>{active=false;};
+    }).catch(error=>{if(active)setNoticesError(error instanceof Error?error.message:'Unable to load notifications.');}).finally(()=>{if(active)setNoticesLoading(false);});
+    void loadNotices();
+    const sync=()=>{if(document.visibilityState==='visible')void loadNotices();};
+    const timer=window.setInterval(sync,20000);
+    window.addEventListener('focus',sync);
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('upec:student-notifications-refresh-request',sync);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',sync);document.removeEventListener('visibilitychange',sync);window.removeEventListener('upec:student-notifications-refresh-request',sync);};
   },[dashboardTab,isAuthenticated]);
 
   React.useEffect(() => {
