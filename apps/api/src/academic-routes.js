@@ -572,6 +572,8 @@ router.post('/assessments/external-draft',grant('super_admin','admin','cbt_manag
  const examType=String(body.examType||'').toLowerCase();
  const subjects=Array.isArray(body.subjects)?body.subjects:[];
  const durationMinutes=Number(body.durationMinutes);
+ const opensAt=body.opensAt?new Date(body.opensAt):null,closesAt=body.closesAt?new Date(body.closesAt):null;
+ if((body.opensAt&&(!opensAt||Number.isNaN(opensAt.getTime())))||(body.closesAt&&(!closesAt||Number.isNaN(closesAt.getTime())))||(opensAt&&closesAt&&closesAt<=opensAt))return res.status(400).json({error:'Choose a valid opening and closing schedule.'});
  const shuffleQuestions=body.shuffleQuestions===true,shuffleOptions=body.shuffleOptions===true;
  const interruptionGraceSeconds=Number(body.interruptionGraceSeconds||0);
  if(title.length<5||title.length>160||!externalExamTypes.has(examType)||!subjects.length||subjects.length>10||
@@ -603,6 +605,7 @@ router.post('/assessments/external-draft',grant('super_admin','admin','cbt_manag
  const {data:assessment,error:assessmentError}=await db.from('upec_assessments').insert({
   subject_id:subjectId,title,duration_minutes:durationMinutes,status:'draft',created_by:req.actor.sub,
   question_source:'external_provider',shuffle_questions:shuffleQuestions,shuffle_options:shuffleOptions,
+  opens_at:opensAt?opensAt.toISOString():null,closes_at:closesAt?closesAt.toISOString():null,
   hide_score_until_closed:true,interruption_grace_seconds:interruptionGraceSeconds,auto_submit:true,
   result_release_policy:'manual'
  }).select('id,title,status').single();
