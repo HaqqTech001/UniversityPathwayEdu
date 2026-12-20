@@ -183,7 +183,14 @@ const displayAssessmentAnswers=({answers,attemptId,questions,shuffleOptions})=>{
 };
 router.post('/assessments/:id/start',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid assessment ID.'});
- const {data:attemptId,error}=await db.rpc('upec_begin_assessment',{p_assessment:req.params.id,p_student:req.actor.sub});
+ const {data:assessment,error:assessmentError}=await db.from('upec_assessments').select('id,question_source,status,opens_at,closes_at').eq('id',req.params.id).maybeSingle();
+ if(assessmentError)throw assessmentError;
+ if(!assessment||assessment.status!=='published')return res.status(404).json({error:'Assessment is unavailable.'});
+ if(assessment.opens_at&&Date.parse(assessment.opens_at)>Date.now())return res.status(409).json({error:'This examination has not opened yet.'});
+ if(assessment.closes_at&&Date.parse(assessment.closes_at)<=Date.now())return res.status(409).json({error:'This examination is closed.'});
+ const {data:attemptId,error}=assessment.question_source==='external_provider'
+  ?await db.rpc('upec_begin_external_cbt_assessment',{p_assessment:req.params.id,p_student:req.actor.sub})
+  :await db.rpc('upec_begin_assessment',{p_assessment:req.params.id,p_student:req.actor.sub});
  if(error?.code==='P0002')return res.status(404).json({error:'Assessment is unavailable.'});
  if(error?.code==='42501')return res.status(403).json({error:'You are not assigned to this assessment.'});
  if(error)throw error;
