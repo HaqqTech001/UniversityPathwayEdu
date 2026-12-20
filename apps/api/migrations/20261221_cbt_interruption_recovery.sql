@@ -27,7 +27,7 @@ begin
   if p_event not in ('heartbeat','tab-focus-lost','connection_restored') then
     raise exception 'Unsupported heartbeat event' using errcode='22023';
   end if;
-  if p_current_question_index is not null and p_current_question_index not between 0 and 500 then
+  if p_current_question_index is not null and p_current_question_index not between 0 and 99 then
     raise exception 'Invalid question position' using errcode='22023';
   end if;
 
@@ -69,8 +69,7 @@ begin
   set expires_at=v_new_expiry,
       accumulated_grace_seconds=coalesce(accumulated_grace_seconds,0)+v_grant,
       last_heartbeat_at=v_now,
-      current_question_index=coalesce(p_current_question_index,current_question_index),
-      last_saved_at=v_now
+      current_question_index=coalesce(p_current_question_index,current_question_index)
   where id=p_attempt;
 
   if v_telemetry.id is null then
