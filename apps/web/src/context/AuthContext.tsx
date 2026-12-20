@@ -12,6 +12,7 @@ export interface Biodata {
   gender: 'Male' | 'Female';
   dateOfBirth: string;
   phone: string;
+  whatsappPhone: string;
   email: string;
   address: string;
   stateOfOrigin: string;
@@ -78,7 +79,7 @@ const emptyBiodata = (email: string, fullName: string, phone: string): Biodata =
   const parts = fullName.trim().split(/\s+/);
   return {
     surname: parts[parts.length - 1] || '', firstName: parts[0] || '',
-    gender: 'Male', dateOfBirth: '', phone, email, address: '',
+    gender: 'Male', dateOfBirth: '', phone, whatsappPhone: '', email, address: '',
     stateOfOrigin: '', lga: '', guardianName: '', guardianPhone: '',
     guardianRelationship: '', guardianAddress: '', previousSchool: '',
     targetExam: '', targetCourse: '', targetInstitution: '',

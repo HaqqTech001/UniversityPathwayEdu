@@ -288,13 +288,13 @@ export default function ProfileTabView({
               <div>
                 <span className="text-slate-400 font-medium block">Mobile Phone Number</span>
                 <strong className="text-[#111A43] font-bold text-sm block mt-0.5">
-                  {currentUser.phone || '—'}
+                  {currentUser.biodata.phone || currentUser.phone || '—'}
                 </strong>
               </div>
               <div>
                 <span className="text-slate-400 font-medium block">WhatsApp Contact</span>
                 <strong className="text-[#111A43] font-bold text-sm block mt-0.5">
-                  {currentUser.phone || '—'}
+                  {currentUser.biodata.whatsappPhone || '—'}
                 </strong>
               </div>
               <div>
