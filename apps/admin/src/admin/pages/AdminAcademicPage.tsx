@@ -21,6 +21,7 @@ import {
   MoreVertical,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
   UserCheck,
