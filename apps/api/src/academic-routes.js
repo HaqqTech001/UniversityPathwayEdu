@@ -863,6 +863,19 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
  });
  res.json({assessment:exam,attempts:formatted});
 }));
+router.get('/assessments/:id/attempts/:attemptId/events',grant(...questionRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam)return res.status(404).json({error:'Assessment not found.'});
+ if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ const {data:events,error}=await db.from('upec_cbt_attempt_events').select('id,event_type,event_data,occurred_at').eq('attempt_id',attempt.id).order('occurred_at',{ascending:false}).limit(100);
+ if(error)throw error;
+ res.json({events:events||[]});
+}));
 // Limited, verified student directory for assessment assignment; no email or phone exposed.
 router.get('/students/search',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
  const q=String(req.query.q||'').trim();
