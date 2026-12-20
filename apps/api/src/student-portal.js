@@ -254,7 +254,7 @@ router.put('/assessments/attempts/:id/telemetry',wrap(async(req,res)=>{
  const currentQuestionIndex=req.body?.currentQuestionIndex;
  const event=req.body?.event||'heartbeat';
  if(currentQuestionIndex!==undefined&&(!Number.isInteger(currentQuestionIndex)||currentQuestionIndex<0||currentQuestionIndex>500))return res.status(400).json({error:'Invalid current question index.'});
- if(!['heartbeat','tab-focus-lost'].includes(event))return res.status(400).json({error:'Unsupported telemetry event.'});
+ if(!['heartbeat','tab-focus-lost','connection_restored'].includes(event))return res.status(400).json({error:'Unsupported telemetry event.'});
  const {data,error}=await db.rpc('upec_record_cbt_heartbeat',{
   p_attempt:req.params.id,
   p_student:req.actor.sub,
