@@ -27,10 +27,11 @@ const attendanceDateInLagos=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Afric
 const attendanceWeekday=(date)=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()||7;};
 const attendanceDistanceMeters=(lat1,lon1,lat2,lon2)=>{const rad=v=>v*Math.PI/180,R=6371000,dLat=rad(lat2-lat1),dLon=rad(lon2-lon1),a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(a));};
 const attendanceSchedule=async(accountId)=>{
- const {data:apps,error:appsError}=await db.from('local_student_applications').select('programme,academic_session,submitted_at').eq('account_id',accountId).eq('status','approved').order('submitted_at',{ascending:false}).limit(20);
+ const {data:apps,error:appsError}=await db.from('local_student_applications').select('programme,academic_session,submitted_at,form_data').eq('account_id',accountId).eq('status','approved').order('submitted_at',{ascending:false}).limit(20);
  if(appsError)throw appsError;
  if(!apps?.length)return {approved:false,plans:[],timetable:[],programmeIds:[]};
- const programmeCodes=[...new Set(apps.map(a=>a.programme).filter(Boolean))];
+ const physicalApps=apps.filter(app=>app.form_data?.coachingMode!=='online');
+ const programmeCodes=[...new Set(physicalApps.map(a=>a.programme).filter(Boolean))];
  const {data:programmes,error:programmeError}=await db.from('upec_academic_programmes').select('id,code,name').in('code',programmeCodes);
  if(programmeError)throw programmeError;
  const programmeIds=(programmes||[]).map(p=>p.id);
@@ -41,7 +42,7 @@ const attendanceSchedule=async(accountId)=>{
  if(!planIds.length)return {approved:true,plans:plans||[],timetable:[],programmeIds};
  const {data:timetable,error:timetableError}=await db.from('upec_academic_timetable').select('id,plan_id,weekday,starts_at,ends_at,subject_id,room,learning_mode').in('plan_id',planIds);
  if(timetableError)throw timetableError;
- return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds,approvedSince:apps[0]?.submitted_at||null};
+ return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds,approvedSince:physicalApps[0]?.submitted_at||null};
 };
 router.get('/attendance',wrap(async(req,res)=>{
  const date=attendanceDateInLagos(),weekday=attendanceWeekday(date);
