@@ -258,6 +258,23 @@ export default function AdminCbtPage() {
   // Selected Exam Targets
   const [selectedExamForResults, setSelectedExamForResults] = useState<string>('');
   const [monitoringExamId, setMonitoringExamId] = useState<string>('');
+  const [selectedMonitoringAttemptId, setSelectedMonitoringAttemptId] = useState('');
+  const [monitoringEvents, setMonitoringEvents] = useState<Array<{id:string;event_type:string;event_data:Record<string,unknown>;occurred_at:string}>>([]);
+  const [monitoringEventsLoading, setMonitoringEventsLoading] = useState(false);
+
+  const loadMonitoringEvents = async (attemptId: string) => {
+    setSelectedMonitoringAttemptId(attemptId);
+    setMonitoringEvents([]);
+    setMonitoringEventsLoading(true);
+    try {
+      const response = await api('/api/academic/assessments/' + encodeURIComponent(monitoringExamId) + '/attempts/' + encodeURIComponent(attemptId) + '/events');
+      setMonitoringEvents(Array.isArray(response.events) ? response.events : []);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to load candidate activity.', 'error');
+    } finally {
+      setMonitoringEventsLoading(false);
+    }
+  };
 
   // Modals & Action Forms
   const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
@@ -2490,6 +2507,24 @@ export default function AdminCbtPage() {
               </div>
             </div>
 
+            {selectedMonitoringAttemptId && (
+              <section className="shrink-0 border-b border-slate-200 bg-white p-3 sm:p-4" aria-live="polite">
+                <div className="flex items-center justify-between gap-3">
+                  <div><h3 className="text-sm font-bold text-[#111A43]">Candidate activity history</h3><p className="text-xs text-slate-500">Recent saved events for the selected attempt.</p></div>
+                  <button type="button" onClick={()=>{setSelectedMonitoringAttemptId('');setMonitoringEvents([]);}} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Close</button>
+                </div>
+                {monitoringEventsLoading ? <p className="py-4 text-xs text-slate-500">Loading activity…</p> : !monitoringEvents.length ? <p className="py-4 text-xs text-slate-500">No activity events have been recorded for this attempt.</p> : (
+                  <ol className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+                    {monitoringEvents.map(event=><li key={event.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                      <div><p className="text-xs font-semibold text-slate-800">{event.event_type.replaceAll('_',' ')}</p>
+                        {event.event_data && Object.keys(event.event_data).length>0 && <p className="mt-0.5 text-[11px] text-slate-500">{Object.entries(event.event_data).map(([key,value])=>key+': '+String(value)).join(' · ')}</p>}
+                      </div><time className="text-[11px] text-slate-500">{new Date(event.occurred_at).toLocaleString()}</time>
+                    </li>)}
+                  </ol>
+                )}
+              </section>
+            )}
+
             {/* Attempts Live Table */}
             <div className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto">
               {attemptsState.loading ? (
@@ -2531,6 +2566,7 @@ export default function AdminCbtPage() {
                         <div><p className="text-slate-500">Last heartbeat</p><strong className="text-slate-700">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</strong></div>
                         <div><p className="text-slate-500">Focus losses</p><strong className="text-slate-700">{attempt.tab_focus_lost_count??'Not recorded'}</strong></div>
                         <div className="col-span-2"><p className="text-slate-500">Last question viewed</p><strong className="text-slate-700">{attempt.current_question_index===null||attempt.current_question_index===undefined?'Not recorded':'Question '+(attempt.current_question_index+1)}</strong></div>
+                        <button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-[#111A43] hover:bg-slate-50">View candidate activity</button>
                         <div className="col-span-2"><p className="text-slate-500">Recorded score</p><strong className="text-[#111A43]">{submitted && attempt.score !== null && attempt.total_questions !== null ? String(attempt.score) + ' / ' + String(attempt.total_questions) : '—'}</strong></div>
                       </div>
                     </article>;
@@ -2551,6 +2587,7 @@ export default function AdminCbtPage() {
                       <th className="py-2.5 px-3 text-right">Focus losses</th>
                       <th className="py-2.5 px-3">Question viewed</th>
                       <th className="py-2.5 px-3 text-right">Score</th>
+                      <th className="py-2.5 px-3">Activity</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2599,6 +2636,7 @@ export default function AdminCbtPage() {
                           <td className="py-2.5 px-3 text-slate-600">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</td>
                           <td className="py-2.5 px-3 text-right text-slate-600">{attempt.tab_focus_lost_count??'—'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.current_question_index===null||attempt.current_question_index===undefined?'—':attempt.current_question_index+1}</td>
+                          <td className="py-2.5 px-3"><button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="font-semibold text-[#111A43] underline underline-offset-2">View activity</button></td>
                           <td className="py-2.5 px-3 text-right font-bold text-[#111A43]">
                             {isSubmitted && attempt.score !== null && attempt.total_questions !== null
                               ? `${attempt.score} / ${attempt.total_questions}`
