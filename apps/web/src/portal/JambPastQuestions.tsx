@@ -105,8 +105,7 @@ export default function JambPastQuestions() {
       .then(data => {
         if (!active) return;
         const years = (Array.isArray(data.years) ? data.years : [])
-          .filter((row: any) => row?.examTypes?.includes('jamb') || Number(row?.breakdown?.jamb) > 0)
-          .map((row: any) => Number(row.year))
+          .map((row: any) => Number(typeof row === 'number' || typeof row === 'string' ? row : row?.year))
           .filter((value: number) => Number.isInteger(value) && value > 0)
           .sort((a: number, b: number) => b - a);
         setAvailableYears(years);
@@ -165,11 +164,6 @@ export default function JambPastQuestions() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const beginPractice = async () => {
-    if (!questions.length) await loadQuestions();
-    if (questions.length) setStarted(true);
   };
 
   const submitPractice = () => {
@@ -303,15 +297,16 @@ export default function JambPastQuestions() {
       </div>
       {yearsError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{yearsError}</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {!yearsLoading && !yearsError && !availableYears.length && <p role="status" className="text-sm text-slate-500">No past-question years are currently available for this subject.</p>}
       {questions.length > 0 && !started && <div className="rounded-xl border border-slate-200 bg-white p-4">
         <p className="text-sm font-semibold text-[#111A43]">{questions.length} questions loaded · {subjectName} · {year}</p>
         {nextCursor && <button type="button" onClick={() => void loadQuestions(nextCursor)} disabled={loading} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold disabled:opacity-50">{loading ? 'Loading…' : 'Load more questions'}</button>}
       </div>}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => { resetAttempt(); void loadQuestions(); }} disabled={loading || yearsLoading || year === '' || !availableYears.length} className="rounded-xl bg-[#C62839] px-6 py-3 text-sm font-bold text-white disabled:opacity-50">
-          {loading ? 'Loading questions…' : questions.length ? 'Reload questions' : 'Start practice'}
+        <button type="button" onClick={() => { if (questions.length) setStarted(true); else { resetAttempt(); void loadQuestions(); } }} disabled={loading || yearsLoading || year === '' || !availableYears.length} className="rounded-xl bg-[#C62839] px-6 py-3 text-sm font-bold text-white disabled:opacity-50">
+          {loading ? 'Loading questions…' : questions.length ? 'Begin practice' : 'Start practice'}
         </button>
-        {questions.length > 0 && <button type="button" onClick={() => setStarted(true)} className="rounded-xl bg-[#111A43] px-6 py-3 text-sm font-bold text-white">Begin practice</button>}
+        {questions.length > 0 && nextCursor && <button type="button" onClick={() => void loadQuestions(nextCursor)} disabled={loading} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-[#111A43] disabled:opacity-50">{loading ? 'Loading…' : 'Load more questions'}</button>}
       </div>
       <p className="text-xs text-slate-500">Questions are provided for practice and are not an official JAMB examination.</p>
     </section>
