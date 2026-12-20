@@ -638,6 +638,8 @@ router.post('/assessments/external-papers/:id/validate',grant('super_admin','adm
 }));
 router.post('/assessments/:id/external-publish',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
  if(!uuid(req.params.id))return res.status(400).json({error:'Invalid assessment ID.'});
+ const {data:activeAttempts,error:activeError}=await db.from('upec_assessment_attempts').select('id').eq('assessment_id',req.params.id).is('submitted_at',null).limit(1);
+ if(activeError)throw activeError;if(activeAttempts?.length)return res.status(409).json({error:'This examination already has an active candidate attempt and cannot be republished.'});
  if(req.body?.providerRightsConfirmed!==true)return res.status(400).json({error:'Confirm that the institution has verified permission to store, display and use these provider questions in this examination.'});
  const {data:paperId,error}=await db.rpc('upec_publish_external_cbt_paper',{p_assessment:req.params.id,p_staff:req.actor.sub});
  if(error?.message?.includes('not been validated'))return res.status(409).json({error:'Validate the external question paper before publishing.'});
@@ -650,9 +652,10 @@ router.patch('/assessments/:id/results-publication',grant('super_admin','admin',
  if(!uuid(req.params.id))return res.status(400).json({error:'Invalid examination ID.'});
  const published=req.body?.published;
  if(typeof published!=='boolean')return res.status(400).json({error:'Choose whether to publish or hide results.'});
- const {data:assessment,error}=await db.from('upec_assessments').select('id,status,closes_at').eq('id',req.params.id).maybeSingle();
+ const {data:assessment,error}=await db.from('upec_assessments').select('id,status,closes_at,question_source').eq('id',req.params.id).maybeSingle();
  if(error)throw error;if(!assessment)return res.status(404).json({error:'Examination not found.'});
  if(published&&assessment.status!=='closed'&&(!assessment.closes_at||Date.parse(assessment.closes_at)>Date.now()))return res.status(409).json({error:'Close the examination before publishing results.'});
+ if(published){const {data:active,error:activeError}=await db.from('upec_assessment_attempts').select('id').eq('assessment_id',assessment.id).is('submitted_at',null).limit(1);if(activeError)throw activeError;if(active?.length)return res.status(409).json({error:'Some candidates still have an active attempt. Wait until all attempts are submitted or expired.'});}
  const {data,error:updateError}=await db.from('upec_assessments').update({results_published_at:published?new Date().toISOString():null,result_release_policy:published?'after_close':'manual'}).eq('id',assessment.id).select('id,results_published_at,result_release_policy').single();
  if(updateError)throw updateError;
  res.json({assessment:data});
@@ -698,9 +701,10 @@ router.post('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
 router.patch('/assessments/:id/status',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
  const id=req.params.id,status=req.body?.status;
  if(!uuid(id)||!['draft','published','closed'].includes(status))return res.status(400).json({error:'Invalid assessment status request.'});
- const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status,restricted').eq('id',id).maybeSingle();
+ const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status,restricted,question_source').eq('id',id).maybeSingle();
  if(lookupError)throw lookupError;
  if(!assessment)return res.status(404).json({error:'Assessment not found.'});
+ if(status==='published'&&assessment.question_source==='external_provider')return res.status(409).json({error:'External-provider examinations must be validated and published from their versioned paper.'});
  if(status==='published'){
   const {data:links,error:linkError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',id).limit(101);
   if(linkError)throw linkError;
