@@ -193,7 +193,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyLoading,setHistoryLoading]=useState(false);
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
-  const isAdmitted=currentUser?.application?.status==='approved';
+  const isAdmitted=currentUser?.application?.status==='approved'||serverApplications.some(application=>application.status==='approved');
   const latestServerApplication=serverApplications[0];
   const normalizeApplicationStatus=(status?:string)=>{
     if(!status)return 'Not started';
