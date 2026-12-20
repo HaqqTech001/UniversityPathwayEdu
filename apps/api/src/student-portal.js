@@ -207,10 +207,10 @@ router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
   return res.status(409).json({error:'Time expired. This attempt was finalized with unanswered questions.'});
  }
  if(attempt.submitted_at){
-  const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,results_published_at').eq('id',attempt.assessment_id).maybeSingle();
+  const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,results_published_at,question_source').eq('id',attempt.assessment_id).maybeSingle();
   if(examError)throw examError;
   const examEnded=Boolean(exam&&(exam.status==='closed'||(exam.closes_at&&Date.parse(exam.closes_at)<=Date.now())));
-  const scoreHidden=Boolean(exam?.hide_score_until_closed&&!examEnded)||!exam?.results_published_at;
+  const scoreHidden=Boolean(exam?.hide_score_until_closed&&!examEnded)||(exam?.question_source==='external_provider'&&!exam?.results_published_at);
   return res.json({attempt:{id:attempt.id,submittedAt:attempt.submitted_at,score:scoreHidden?null:attempt.score,totalQuestions:scoreHidden?null:attempt.total_questions,scorePending:scoreHidden}});
  }
  if(attempt.paper_id){
@@ -282,7 +282,7 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
  const answers=req.body?.answers;
  if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>100||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid saved answers.'});
  const now=new Date().toISOString();
- const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,expires_at,submitted_at').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,expires_at,submitted_at,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  if(attempt.submitted_at)return res.status(409).json({error:'This examination has already been submitted.'});
@@ -320,10 +320,10 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
  const answers=req.body?.answers;
  if(!answers||typeof answers!=='object'||Array.isArray(answers)||Object.keys(answers).length>100||!Object.values(answers).every(value=>['A','B','C','D'].includes(value)))return res.status(400).json({error:'Invalid answers.'});
- const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,paper_id').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
- const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,shuffle_options,question_source').eq('id',attempt.assessment_id).maybeSingle();
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('status,closes_at,hide_score_until_closed,shuffle_options,question_source,results_published_at').eq('id',attempt.assessment_id).maybeSingle();
  if(examError)throw examError;
  let canonicalAnswers=answers,optionQuestions=[];
  if(attempt.paper_id||exam?.question_source==='external_provider'){
@@ -347,7 +347,7 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
  if(error)throw error;
  const result=data?.[0];
  const examEnded=Boolean(exam&&(exam.status==='closed'||(exam.closes_at&&Date.parse(exam.closes_at)<=Date.now())));
- const scoreHidden=Boolean(exam?.hide_score_until_closed&&!examEnded);
+ const scoreHidden=Boolean(exam?.hide_score_until_closed&&!examEnded)||(exam?.question_source==='external_provider'&&!exam?.results_published_at);
  res.json({result:{attemptId:result.attempt_id,score:scoreHidden?null:result.correct_count,totalQuestions:scoreHidden?null:result.question_count,scorePending:scoreHidden,submittedAt:result.submitted_time}});
 }));
 const correctionWindow = async assessment => {
@@ -369,10 +369,18 @@ router.get('/assessments/attempts/:id/corrections',wrap(async(req,res)=>{
  if(error)throw error;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  if(!attempt.submitted_at)return res.status(409).json({error:'Corrections are available only after submission.'});
- const {data:exam,error:examError}=await db.from('upec_assessments').select('id,title,status,closes_at,correction_release_mode,corrections_release_at,corrections_released_at').eq('id',attempt.assessment_id).maybeSingle();
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,title,status,closes_at,question_source,results_published_at,correction_release_mode,corrections_release_at,corrections_released_at').eq('id',attempt.assessment_id).maybeSingle();
  if(examError)throw examError;if(!exam)return res.status(404).json({error:'Assessment not found.'});
  const availability=await correctionWindow(exam);
+ if(exam.question_source==='external_provider'&&!exam.results_published_at)return res.status(403).json({available:false,reason:'The academic team has not published these results yet.'});
  if(!availability.available)return res.status(403).json({available:false,...availability});
+ if(attempt.paper_id){
+  const {data:paper,error:paperError}=await db.from('upec_cbt_exam_papers').select('question_snapshot').eq('id',attempt.paper_id).eq('status','published').maybeSingle();
+  if(paperError)throw paperError;if(!paper)return res.status(404).json({error:'The examination paper is unavailable.'});
+  const answers=attempt.answers&&typeof attempt.answers==='object'?attempt.answers:{};
+  const questions=(Array.isArray(paper.question_snapshot)?paper.question_snapshot:[]).map(q=>{const selected=answers[q.id]||null;return {id:q.id,prompt:q.prompt,options:q.options,selectedAnswer:selected,correctAnswer:q.correctAnswer,isCorrect:selected===q.correctAnswer,explanation:q.explanation||'',solutionSteps:q.solutionSteps||'',subject:q.subject,examYear:q.examYear||null};});
+  return res.json({available:true,title:exam.title,score:attempt.score,totalQuestions:attempt.total_questions,submittedAt:attempt.submitted_at,questions});
+ }
  const {data:links,error:linksError}=await db.from('upec_assessment_questions').select('question_id,position').eq('assessment_id',exam.id).order('position');
  if(linksError)throw linksError;
  const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,prompt,options,correct_option,explanation,solution_steps,topic,subtopic,difficulty,exam_type,exam_year').in('id',(links||[]).map(x=>x.question_id));
