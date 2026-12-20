@@ -176,7 +176,7 @@ const practiceCanonicalQuestion=(question,subject,year)=>{
   imageUrl:question.imageUrl??question.image??null,
   subject,examYear:year,
   providerSources:Array.isArray(question.sources)?question.sources:(question.sourceProvider?[question.sourceProvider]:[]),
-  providerIds:[question.id==null?'':String(question.id)].filter(Boolean)
+  providerIds:Array.isArray(question.providerIds)?question.providerIds.map(String).filter(Boolean):[question.id==null?'':String(question.id)].filter(Boolean)
  };
 };
 const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
