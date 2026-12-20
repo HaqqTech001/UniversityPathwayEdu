@@ -41,7 +41,7 @@ const attendanceSchedule=async(accountId)=>{
  if(!planIds.length)return {approved:true,plans:plans||[],timetable:[],programmeIds};
  const {data:timetable,error:timetableError}=await db.from('upec_academic_timetable').select('id,plan_id,weekday,starts_at,ends_at,subject_id,room').in('plan_id',planIds);
  if(timetableError)throw timetableError;
- return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds};
+ return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds,approvedSince:apps.map(a=>a.submitted_at).filter(Boolean).sort()[0]||null};
 };
 router.get('/attendance',wrap(async(req,res)=>{
  const date=attendanceDateInLagos(),weekday=attendanceWeekday(date);
@@ -57,14 +57,14 @@ router.get('/attendance',wrap(async(req,res)=>{
  const timezoneConfigured=Number.isFinite(Number(process.env.ATTENDANCE_LATITUDE))&&Number.isFinite(Number(process.env.ATTENDANCE_LONGITUDE));
  const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&timezoneConfigured;
  const eligibleDates=new Set();
- const earliest=own.length?own.reduce((v,r)=>r.attendance_date<v?r.attendance_date:v,date):date;
+ const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):(own.length?own.reduce((v,r)=>r.attendance_date<v?r.attendance_date:v,date):date);
  const [sy,sm,sd]=earliest.split('-').map(Number),[ey,em,ed]=date.split('-').map(Number);
  const start=Date.UTC(sy,sm-1,sd),end=Date.UTC(ey,em-1,ed);
  for(let t=start;t<=end;t+=86400000){const d=new Date(t),day=d.getUTCDay()||7;if(scheduleDays.includes(day))eligibleDates.add(d.toISOString().slice(0,10));}
  const completedDays=[...eligibleDates].filter(d=>d<date||Boolean(own.find(r=>r.attendance_date===d)));
  const attendedDays=own.filter(r=>['present','late'].includes(r.status)&&eligibleDates.has(r.attendance_date)).length;
  const nextDays=scheduleDays.map(day=>({day,delta:(day-weekday+7)%7||7})).sort((a,b)=>a.delta-b.delta);
- const next=nextDays[0];
+ const next= todayScheduled&&!todayRecord?{delta:0}:nextDays[0];
  const nextDate=next?new Date(Date.UTC(ey,em-1,ed+next.delta)).toISOString().slice(0,10):null;
  res.json({
   date,weekday,todayScheduled,todayRecord,attendanceEnabled,
