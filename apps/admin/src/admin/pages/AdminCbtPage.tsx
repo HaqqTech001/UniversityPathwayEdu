@@ -296,6 +296,10 @@ export default function AdminCbtPage() {
   });
 
   const [isCreatingExam, setIsCreatingExam] = useState(false);
+  const [isExternalExamOpen,setIsExternalExamOpen]=useState(false);
+  const [externalExamForm,setExternalExamForm]=useState({title:'',examType:'utme',durationMinutes:120,interruptionGraceSeconds:0,shuffleQuestions:true,shuffleOptions:true,subjects:[{subjectId:'',subject:'english',year:2025,questionCount:40}] as Array<{subjectId:string;subject:string;year:number;questionCount:number}>});
+  const [externalPapers,setExternalPapers]=useState<any[]>([]);
+  const [externalPapersLoading,setExternalPapersLoading]=useState(false);
   const [examForm, setExamForm] = useState({
     title: '',
     subjectId: '',
@@ -765,6 +769,27 @@ export default function AdminCbtPage() {
     }
   };
 
+  const fetchExternalPapers=async()=>{setExternalPapersLoading(true);try{const result=await api('/api/staff/academic/assessments/external-papers');setExternalPapers(result.papers||[]);}catch(err:any){notify(err.message||'Unable to load external examination papers.','error');}finally{setExternalPapersLoading(false);}};
+  const createExternalExam=async(e:React.FormEvent)=>{
+   e.preventDefault();
+   if(!externalExamForm.title.trim()||!externalExamForm.subjects.length||externalExamForm.subjects.some(s=>!s.subjectId||!s.subject||!s.questionCount)){notify('Complete the examination title and every subject row.','error');return;}
+   setSavingAction(true);
+   try{
+    const result=await api('/api/staff/academic/assessments/external-draft',{method:'POST',body:JSON.stringify(externalExamForm)});
+    notify('External-provider examination draft and question snapshot created.','success');
+    setIsExternalExamOpen(false);setExternalExamForm(v=>({...v,title:''}));
+    await fetchAssessments();await fetchExternalPapers();
+    setActiveSection('Examinations');
+   }catch(err:any){notify(err.message||'Unable to prepare the external examination paper.','error');}
+   finally{setSavingAction(false);}
+  };
+  const validateExternalPaper=async(paperId:string)=>{
+   setSavingAction(true);try{const result=await api('/api/staff/academic/assessments/external-papers/'+paperId+'/validate',{method:'POST',body:JSON.stringify({})});notify(result.paper?.status==='validated'?'Paper passed technical validation. Confirm provider rights before publication.':'Paper needs attention before publication.','info');await fetchExternalPapers();}catch(err:any){notify(err.message||'Paper validation failed.','error');}finally{setSavingAction(false);}
+  };
+  const publishExternalPaper=async(assessmentId:string)=>{
+   if(!window.confirm('Have you verified that the institution has permission to store, display and use these provider questions in this examination?'))return;
+   setSavingAction(true);try{await api('/api/staff/academic/assessments/'+assessmentId+'/external-publish',{method:'POST',body:JSON.stringify({providerRightsConfirmed:true})});notify('External examination published.','success');await fetchAssessments();await fetchExternalPapers();}catch(err:any){notify(err.message||'Unable to publish the examination.','error');}finally{setSavingAction(false);}
+  };
   // Create Assessment
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1201,6 +1226,7 @@ export default function AdminCbtPage() {
             <span>Add Question</span>
           </button>
 
+          <button onClick={()=>{void fetchExternalPapers();setIsExternalExamOpen(true);}} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#111A43]/20 bg-white px-2 py-2 text-[11px] font-bold text-[#111A43] sm:px-3.5 sm:text-xs"><FileQuestion size={14}/><span>External Paper Exam</span></button>
           <button
             onClick={() => {
               setExamForm({
@@ -2929,6 +2955,30 @@ export default function AdminCbtPage() {
         </div>
       )}
 
+      {isExternalExamOpen&&<div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-3">
+       <form onSubmit={createExternalExam} className="max-h-[94dvh] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:p-6">
+        <header className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-[#111A43]">Prepare external-provider examination</h2><p className="mt-1 text-xs text-slate-500">Questions are fetched and frozen into a versioned paper before publication.</p></div><button type="button" onClick={()=>setIsExternalExamOpen(false)} className="flex size-10 items-center justify-center rounded-lg hover:bg-slate-100"><X size={18}/></button></header>
+        <label className="block text-xs font-semibold text-slate-700">Examination title<input required minLength={5} maxLength={160} value={externalExamForm.title} onChange={e=>setExternalExamForm(v=>({...v,title:e.target.value}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+         <label className="block text-xs font-semibold text-slate-700">Examination type<select value={externalExamForm.examType} onChange={e=>setExternalExamForm(v=>({...v,examType:e.target.value}))} className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"><option value="utme">JAMB UTME</option><option value="waec">WAEC</option><option value="neco">NECO</option><option value="post-utme">Post-UTME</option></select></label>
+         <label className="block text-xs font-semibold text-slate-700">Total duration (minutes)<input type="number" min={5} max={480} value={externalExamForm.durationMinutes} onChange={e=>setExternalExamForm(v=>({...v,durationMinutes:Number(e.target.value)}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>
+        </div>
+        <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#111A43]">Subjects and question sources</h3><button type="button" disabled={externalExamForm.subjects.length>=10} onClick={()=>setExternalExamForm(v=>({...v,subjects:[...v.subjects,{subjectId:'',subject:'mathematics',year:2025,questionCount:40}]}))} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-40">Add subject</button></div>
+         {externalExamForm.subjects.map((subject,index)=><div key={index} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-slate-700">Academic subject<select required value={subject.subjectId} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,subjectId:e.target.value}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5"><option value="">Select subject</option>{subjectsState.data.filter(s=>s.id).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-700">Provider subject<select value={subject.subject} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,subject:e.target.value}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5">{['english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science'].map(s=><option key={s} value={s}>{s.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase())}</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-700">Question year<input type="number" min={1990} max={2030} value={subject.year} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,year:Number(e.target.value)}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5"/></label>
+          <label className="text-xs font-semibold text-slate-700">Question count<input type="number" min={1} max={100} value={subject.questionCount} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,questionCount:Number(e.target.value)}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5"/></label>
+          {externalExamForm.subjects.length>1&&<button type="button" onClick={()=>setExternalExamForm(v=>({...v,subjects:v.subjects.filter((_,i)=>i!==index)}))} className="justify-self-start text-xs font-semibold text-red-700">Remove subject</button>}
+         </div>)}
+        </div>
+        <label className="block text-xs font-semibold text-slate-700">Interruption grace (seconds)<input type="number" min={0} max={1800} value={externalExamForm.interruptionGraceSeconds} onChange={e=>setExternalExamForm(v=>({...v,interruptionGraceSeconds:Number(e.target.value)}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/><span className="mt-1 block font-normal text-slate-500">The policy is stored with the exam. It does not currently pause the clock automatically.</span></label>
+        <div className="grid gap-2 sm:grid-cols-2"><label className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs"><input type="checkbox" checked={externalExamForm.shuffleQuestions} onChange={e=>setExternalExamForm(v=>({...v,shuffleQuestions:e.target.checked}))}/>Shuffle questions per candidate</label><label className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs"><input type="checkbox" checked={externalExamForm.shuffleOptions} onChange={e=>setExternalExamForm(v=>({...v,shuffleOptions:e.target.checked}))}/>Shuffle answer options</label></div>
+        <p className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Before publication, the institution must verify the providers' permissions for caching, displaying and using their content in formal examinations.</p>
+        <button type="submit" disabled={savingAction||!subjectsState.data.length} className="w-full rounded-xl bg-[#C62839] p-3 text-sm font-bold text-white disabled:opacity-50">{savingAction?'Fetching and preparing paper…':'Fetch questions and save examination draft'}</button>
+       </form>
+      </div>}
+      {externalPapers.length>0&&activeSection==='Examinations'&&<section className="mx-3 mb-3 rounded-xl border border-slate-200 bg-white p-3 sm:mx-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold text-[#111A43]">External question paper versions</h3><button onClick={()=>void fetchExternalPapers()} className="text-xs font-semibold text-[#111A43]">Refresh</button></div><div className="mt-3 space-y-2">{externalPapers.map(p=><div key={p.id} className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-[#111A43]">Version {p.version} · {p.exam_type.toUpperCase()} · {p.question_count} questions</p><p className="text-xs text-slate-500">{p.status} · {new Date(p.created_at).toLocaleString()}</p></div><div className="flex flex-wrap gap-2">{p.status==='draft'&&<button disabled={savingAction} onClick={()=>void validateExternalPaper(p.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Validate paper</button>}{p.status==='validated'&&<button disabled={savingAction} onClick={()=>void publishExternalPaper(p.assessment_id)} className="rounded-lg bg-[#111A43] px-3 py-2 text-xs font-semibold text-white">Publish examination</button>}</div></div>)}</div></section>}
       {/* MODAL 2: CREATE EXAMINATION */}
       {isCreatingExam && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-3">
