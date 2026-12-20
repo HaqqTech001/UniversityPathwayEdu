@@ -66,7 +66,7 @@ The student navigation must not expose a Question Bank, Past Questions, provider
 - Persist papers, attempts, answers, answer-key mappings, timer state, interruptions, result-release state and audit events.
 - Preserve the separate institution-authored question bank for institution-authored assessments; do not make API-powered practice/exams depend on it.
 - Verify provider terms for storage, caching, redistribution and examination use before enabling publication.
-- Add migration files to the branch only; do not apply migrations or alter live Neon data without explicit approval.
+- Add migration files to the branch only; do not apply migrations or alter the live Supabase project without explicit approval.
 
 ## Delivery sequence
 
