@@ -292,3 +292,92 @@ revoke all on function public.upec_record_practice_answer(uuid, uuid, text, json
 grant execute on function public.upec_reserve_practice_questions(uuid, uuid, jsonb) to service_role;
 grant execute on function public.upec_record_practice_answer(uuid, uuid, text, jsonb) to service_role;
 
+
+
+
+-- Atomically merge autosaved answers and record question usage. This prevents
+-- concurrent tabs/devices from overwriting each other's answer JSON.
+create or replace function public.upec_save_practice_progress(
+  p_student uuid,
+  p_session uuid,
+  p_question_id text,
+  p_answer text,
+  p_question_index integer
+) returns jsonb
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  current_session public.upec_cbt_practice_sessions%rowtype;
+  saved_answers jsonb;
+  saved_question jsonb;
+begin
+  select * into current_session
+  from public.upec_cbt_practice_sessions
+  where id = p_session and student_account_id = p_student
+  for update;
+
+  if not found then raise exception 'Practice session not found'; end if;
+  if current_session.status <> 'active' then raise exception 'Practice session is not active'; end if;
+  if current_session.timed and current_session.deadline_at <= now() then
+    raise exception 'Practice time has expired';
+  end if;
+  if p_question_index < 0 or p_question_index >= current_session.question_count then
+    raise exception 'Invalid question position';
+  end if;
+
+  select item into saved_question
+  from jsonb_array_elements(current_session.question_snapshot) item
+  where item->>'id' = p_question_id
+  limit 1;
+
+  if saved_question is null then raise exception 'Question does not belong to this session'; end if;
+  if p_answer is not null and (
+    p_answer not in ('A','B','C','D')
+    or not (saved_question->'options' ? p_answer)
+  ) then raise exception 'Invalid answer option'; end if;
+
+  saved_answers := current_session.answers;
+  if p_answer is not null then
+    saved_answers := jsonb_set(saved_answers, array[p_question_id], to_jsonb(p_answer), true);
+
+    insert into public.upec_cbt_question_usage (
+      student_account_id, content_fingerprint, first_attempted_at,
+      last_attempted_at, times_attempted, last_session_id,
+      last_answered_session_id, reservation_expires_at, provider_ids
+    ) values (
+      p_student, p_question_id, now(), now(), 1, p_session, p_session, null,
+      coalesce(saved_question->'providerIds','[]'::jsonb)
+    )
+    on conflict (student_account_id, content_fingerprint) do update
+      set first_attempted_at = coalesce(public.upec_cbt_question_usage.first_attempted_at, now()),
+          last_attempted_at = case
+            when public.upec_cbt_question_usage.last_answered_session_id = p_session
+              then public.upec_cbt_question_usage.last_attempted_at else now() end,
+          times_attempted = public.upec_cbt_question_usage.times_attempted
+            + case when public.upec_cbt_question_usage.last_answered_session_id = p_session then 0 else 1 end,
+          last_session_id = p_session,
+          last_answered_session_id = p_session,
+          reservation_expires_at = null,
+          provider_ids = (
+            select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
+            from jsonb_array_elements(
+              public.upec_cbt_question_usage.provider_ids
+              || coalesce(saved_question->'providerIds','[]'::jsonb)
+            )
+          );
+  end if;
+
+  update public.upec_cbt_practice_sessions
+  set answers = saved_answers,
+      current_question_index = p_question_index,
+      last_saved_at = now(),
+      updated_at = now()
+  where id = p_session and student_account_id = p_student;
+
+  return jsonb_build_object('answers', saved_answers, 'savedAt', now());
+end;
+$$;
+
+revoke all on function public.upec_save_practice_progress(uuid, uuid, text, text, integer) from public, anon, authenticated;
+grant execute on function public.upec_save_practice_progress(uuid, uuid, text, text, integer) to service_role;
