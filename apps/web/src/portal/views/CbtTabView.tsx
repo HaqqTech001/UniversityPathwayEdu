@@ -1,6 +1,7 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {Award,BookOpenCheck,CalendarClock,CheckCircle2,Clock,Pause,Play,RotateCcw,Save,ShieldCheck} from 'lucide-react';
-import {getStudentToken,StudentUser} from '../../context/AuthContext';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {Award,BookOpenCheck,CalendarClock,Pause,Play,ShieldCheck} from 'lucide-react';
+import {getStudentToken} from '../../context/AuthContext';
+import type {StudentUser} from '../../context/AuthContext';
 import {upecAuthApi} from '../../lib/upecAuthApi';
 import InstitutionalAssessments from '../InstitutionalAssessments';
 
@@ -29,18 +30,20 @@ export default function CbtTabView({currentUser:_currentUser,onNavigateTab:_onNa
  const [saveState,setSaveState]=useState('Saved');
  const [remaining,setRemaining]=useState<number|null>(null);
  const [submitting,setSubmitting]=useState(false);
+ const timerSubmitted=useRef(false);
  const [result,setResult]=useState<PracticeSession|null>(null);
  const token=()=>{const value=getStudentToken();if(!value)throw new Error('Please sign in again.');return value;};
  const refreshHistory=useCallback(async()=>{const data=await upecAuthApi.cbtPracticeHistory(token());setHistory(data.sessions||[]);},[]);
  useEffect(()=>{let alive=true;setLoading(true);refreshHistory().catch(e=>{if(alive)setError(e.message||'Practice history is unavailable.');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[refreshHistory]);
  useEffect(()=>{if(!session?.timed||!session.deadlineAt)return;const tick=()=>setRemaining(Math.max(0,Math.ceil((Date.parse(session.deadlineAt!)-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[session?.id,session?.deadlineAt,session?.timed]);
  const start=async()=>{setCreating(true);setError('');try{const data=await upecAuthApi.cbtCreatePractice(token(),{subjects:selectedSubjects,exam,year,mode,timed,durationMinutes:timed?duration:undefined,questionCount:timed?undefined:questionCount});setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');}catch(e){setError(e instanceof Error?e.message:'Unable to start practice.');}finally{setCreating(false);}};
- const restore=async(id:string)=>{setError('');try{const data=await upecAuthApi.cbtGetPractice(token(),id);if(['submitted','expired'].includes(data.session.status)){setResult(data.session);setSession(null);}else{setSession(data.session);setActiveIndex(data.session.currentQuestionIndex||0);if(data.session.status==='paused')await upecAuthApi.cbtResumePractice(token(),id);}}catch(e){setError(e instanceof Error?e.message:'Unable to restore this session.');}};
+ const restore=async(id:string)=>{setError('');try{const data=await upecAuthApi.cbtGetPractice(token(),id);if(['submitted','expired'].includes(data.session.status)){setResult(data.session);setSession(null);}else{setSession(data.session);setActiveIndex(data.session.currentQuestionIndex||0);if(data.session.status==='paused'){const resumed=await upecAuthApi.cbtResumePractice(token(),id);setSession((current:PracticeSession|null)=>current?{...current,deadlineAt:resumed.session.deadlineAt}:current);}}}catch(e){setError(e instanceof Error?e.message:'Unable to restore this session.');}};
  const persist=async(questionId:string,answer:string|null,index:number)=>{if(!session)return;setSaving(true);setSaveState('Saving…');try{await upecAuthApi.cbtSavePractice(token(),session.id,{questionId,answer,currentQuestionIndex:index});setSaveState('All changes saved');}catch(e){setSaveState('Not saved — reconnecting');setError(e instanceof Error?e.message:'Your answer could not be saved.');}finally{setSaving(false);}};
  const choose=(answer:string)=>{if(!session)return;const q=session.questions[activeIndex];const next={...session,answers:{...session.answers,[q.id]:answer}};setSession(next);void persist(q.id,answer,activeIndex);};
  const navigate=(index:number)=>{if(!session||index<0||index>=session.questions.length)return;setActiveIndex(index);const q=session.questions[index];void persist(q.id,session.answers[q.id]||null,index);};
  const pause=async()=>{if(!session)return;try{await upecAuthApi.cbtPausePractice(token(),session.id);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not pause practice.');}};
- const submit=async()=>{if(!session)return;setSubmitting(true);setError('');try{const data=await upecAuthApi.cbtSubmitPractice(token(),session.id);setResult(data.session);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not submit practice.');}finally{setSubmitting(false);}};
+ const submit=async()=>{if(!session||submitting)return;setSubmitting(true);setError('');try{const data=await upecAuthApi.cbtSubmitPractice(token(),session.id);setResult(data.session);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not submit practice.');}finally{setSubmitting(false);}};
+ useEffect(()=>{if(session?.timed&&remaining===0&&!timerSubmitted.current){timerSubmitted.current=true;void submit();}if(!session)timerSubmitted.current=false;},[session?.id,remaining]);
  const activeQuestion=session?.questions[activeIndex];
  const answered=session?Object.keys(session.answers||{}).length:0;
  const percent=session?.questions.length?Math.round(answered/session.questions.length*100):0;
@@ -69,7 +72,7 @@ export default function CbtTabView({currentUser:_currentUser,onNavigateTab:_onNa
    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-xl bg-[#D5A75B]/15 p-3 text-[#8A6429]"><CalendarClock size={22}/></span><div><h2 className="text-lg font-bold text-[#111A43]">Scheduled examinations</h2><p className="text-xs text-slate-500">Examinations assigned by the school.</p></div></div><div className="mt-4"><InstitutionalAssessments/></div></section>
   </div>
   <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-[#111A43]">Practice history</h2><p className="text-xs text-slate-500">Your saved personal practice sessions.</p></div><button onClick={()=>void refreshHistory()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Refresh</button></div>
-   {loading?<p className="mt-4 text-sm text-slate-500">Loading your history…</p>:history.length===0?<p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No personal practice sessions yet.</p>:<div className="mt-4 space-y-2">{history.map(item=><div key={item.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold text-[#111A43]">{item.mode==='revision'?'Revision practice':'Personal practice'} · {item.question_count} questions</p><p className="mt-1 text-xs text-slate-500">{new Date(item.started_at).toLocaleString()} · {item.status==='active'?'In progress':item.status}</p>{item.score_summary&&<p className="mt-1 text-xs font-semibold text-emerald-700">Score: {item.score_summary.score}%</p>}</div>{['active','paused'].includes(item.status)&&<button onClick={()=>void restore(item.id)} className="rounded-lg bg-[#111A43] px-4 py-2 text-sm font-semibold text-white">Resume</button>}</div>)}</div>}
+   {loading?<p className="mt-4 text-sm text-slate-500">Loading your history…</p>:history.length===0?<p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No personal practice sessions yet.</p>:<div className="mt-4 space-y-2">{history.map(item=><div key={item.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold text-[#111A43]">{item.mode==='revision'?'Revision practice':'Personal practice'} · {item.question_count} questions</p><p className="mt-1 text-xs text-slate-500">{new Date(item.started_at).toLocaleString()} · {item.status==='active'?'In progress':item.status}</p>{item.score_summary&&<p className="mt-1 text-xs font-semibold text-emerald-700">Score: {item.score_summary.score}%</p>}</div>{['active','paused'].includes(item.status)&&<button onClick={()=>void restore(item.id)} className="rounded-lg bg-[#111A43] px-4 py-2 text-sm font-semibold text-white">Resume session</button>}</div>)}</div>}
   </section>
  </div>;
 }
