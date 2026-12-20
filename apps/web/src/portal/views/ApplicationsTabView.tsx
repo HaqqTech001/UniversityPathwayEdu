@@ -162,7 +162,7 @@ export default function ApplicationsTabView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-application-wizard-title"
-            className="relative my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/70 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:max-h-[calc(100dvh-4rem)] sm:rounded-[26px]"
+            className="relative my-auto flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-2xl border border-white/70 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:max-h-[calc(100dvh-3rem)] sm:rounded-[26px]"
           >
           <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-[#e3e8f1] bg-white/95 px-5 py-4 backdrop-blur sm:px-7">
             <div className="min-w-0">
@@ -179,7 +179,7 @@ export default function ApplicationsTabView({
               <X size={18}/>
             </button>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2 sm:p-5">
           {!currentUser.profileCompleted ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Complete your student biodata first.</p>

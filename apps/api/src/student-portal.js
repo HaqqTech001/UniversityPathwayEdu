@@ -548,6 +548,23 @@ router.get('/admissions/combinations',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_subject_combinations').select('id,name,subject_codes').eq('programme_id',p.data.id).eq('active',true).order('name');
  if(error)throw error;res.json({combinations:data||[]});
 }));
+// Return the centrally managed application form fee effective in Africa/Lagos.
+router.get('/application-payment/fee',wrap(async(req,res)=>{
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+ const year=parts.find(part=>part.type==='year')?.value;
+ const month=parts.find(part=>part.type==='month')?.value;
+ const effectiveMonth=year+'-'+month+'-01';
+ const {data,error}=await db.from('upec_registration_fee_rates')
+  .select('amount_ngn,effective_month')
+  .eq('programme_code','APPLICATION')
+  .lte('effective_month',effectiveMonth)
+  .order('effective_month',{ascending:false})
+  .limit(1)
+  .maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(503).json({error:'The official application form fee has not been configured. Please contact Admissions before making payment.'});
+ res.json({fee:{amount_ngn:Number(data.amount_ngn),effective_month:data.effective_month}});
+}));
 // Payment evidence is uploaded before application submission; receipt does not imply approval.
 router.get('/application-payment/receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_application_payment_evidence')
