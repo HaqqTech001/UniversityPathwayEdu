@@ -213,6 +213,23 @@ router.get('/assessments/attempts/:id',wrap(async(req,res)=>{
   const scoreHidden=Boolean(exam?.hide_score_until_closed&&!examEnded);
   return res.json({attempt:{id:attempt.id,submittedAt:attempt.submitted_at,score:scoreHidden?null:attempt.score,totalQuestions:scoreHidden?null:attempt.total_questions,scorePending:scoreHidden}});
  }
+ if(attempt.paper_id){
+  const {data:paper,error:paperError}=await db.from('upec_cbt_exam_papers').select('id,question_snapshot,question_count').eq('id',attempt.paper_id).eq('status','published').maybeSingle();
+  if(paperError)throw paperError;
+  if(!paper)return res.status(409).json({error:'The examination paper is unavailable.'});
+  const {data:exam,error:examError}=await db.from('upec_assessments').select('shuffle_questions,shuffle_options').eq('id',attempt.assessment_id).maybeSingle();
+  if(examError)throw examError;
+  const snapshot=Array.isArray(paper.question_snapshot)?paper.question_snapshot:[];
+  const order=exam?.shuffle_questions?[...snapshot].sort((a,b)=>stableAssessmentHash(attempt.id+':question:'+a.id).localeCompare(stableAssessmentHash(attempt.id+':question:'+b.id))):snapshot;
+  const visibleQuestions=order.map(q=>{
+   if(!exam?.shuffle_options)return {id:q.id,subject:q.subject,subjectName:q.subjectName,prompt:q.prompt,options:q.options,imageUrl:q.imageUrl};
+   const permutation=assessmentOptionPermutation(attempt.id,q.id,q.options||{});
+   return {id:q.id,subject:q.subject,subjectName:q.subjectName,prompt:q.prompt,options:permutation.displayOptions,imageUrl:q.imageUrl};
+  });
+  const answers=attempt.answers&&typeof attempt.answers==='object'?attempt.answers:{};
+  const visibleAnswers=exam?.shuffle_options?displayAssessmentAnswers({answers,attemptId:attempt.id,questions:snapshot,shuffleOptions:true}):answers;
+  return res.json({attempt:{id:attempt.id,startedAt:attempt.started_at,expiresAt:attempt.expires_at,answers:visibleAnswers,paperId:paper.id,questionSource:'external_provider'},questions:visibleQuestions});
+ }
  if(Date.now()>Date.parse(attempt.expires_at))return res.status(409).json({error:'This examination has expired. Answer review is unavailable after the deadline.',expiresAt:attempt.expires_at});
  const {data:exam,error:examError}=await db.from('upec_assessments').select('shuffle_questions,shuffle_options').eq('id',attempt.assessment_id).maybeSingle();
  if(examError)throw examError;
