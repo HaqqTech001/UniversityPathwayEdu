@@ -64,7 +64,7 @@ const fieldMap: Record<string, { key: string; label: string; type: string; optio
     { key: 'student_id', label: 'Student', type: 'student' },
     { key: 'attendance_date', label: 'Date', type: 'date' },
     { key: 'status', label: 'Attendance status', type: 'attendance' },
-    { key: 'notes', label: 'Notes', type: 'text', optional: true },
+    { key: 'notes', label: 'Attendance notes / correction reason', type: 'text' },
   ],
   Assignments: [
     { key: 'programme_id', label: 'Programme', type: 'programme' },
