@@ -367,7 +367,7 @@ router.post('/assessments/attempts/:id/submit',wrap(async(req,res)=>{
   if(expiredError)throw expiredError;
   if(expired?.submitted_at)return res.json({result:{attemptId:expired.id,score:null,totalQuestions:null,scorePending:true,submittedAt:expired.submitted_at}});
  }
- if(error?.code==='22023')return res.status(409).json({error:error.message});
+ if(error?.code==='22023'||error?.code==='40001')return res.status(409).json({error:error.message});
  if(error)throw error;
  const result=data?.[0];
  const examEnded=Boolean(exam&&(exam.status==='closed'||(exam.closes_at&&Date.parse(exam.closes_at)<=Date.now())));
