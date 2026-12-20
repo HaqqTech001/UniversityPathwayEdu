@@ -50,7 +50,7 @@ router.use('/finance/bachs-payments',staffBachsPayments);
 router.use('/academic',academicRoutes);
 router.use('/website-content',siteContentStaff);
 router.use('/assessments',guardianCbtRoutes);
-router.get('/me',(req,res)=>res.json({role:req.staff.role,permissions:req.staff.permissions}));
+router.get('/me',(req,res)=>res.json({id:req.actor.sub,role:req.staff.role,permissions:req.staff.permissions}));
 const permit=permission=>(req,res,next)=>req.staff.permissions.includes(permission)?next():res.status(403).json({error:'Insufficient staff permissions.'});
 const staffRoles=['super_admin','admin','admissions_officer','teacher','cbt_manager','content_editor'];
 const staffPermissionKeys=['applications.read','applications.review','staff.manage','content.manage','cbt.manage','finance.manage','students.manage'];
