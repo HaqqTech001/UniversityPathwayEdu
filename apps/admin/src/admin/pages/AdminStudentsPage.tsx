@@ -234,9 +234,25 @@ export default function AdminStudentsPage() {
         method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
         body:JSON.stringify({status:reviewStatus,note})
       });
-      const data=await response.json();
+      let data=await response.json();
       if(!response.ok)throw new Error(data.error||'Could not save review.');
-      setReviewNote('');setReviewFeedback('Review saved successfully.');
+      // Newly submitted applications must first enter the review queue. Preserve
+      // that audit transition, then apply the requested decision in the same action.
+      if(reviewStatus==='approved'&&currentApplication?.status==='submitted'){
+        const second=await fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/applications/'+encodeURIComponent(selectedStudent.applicationId)+'/status',{
+          method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({status:'approved',note})
+        });
+        data=await second.json();
+        if(!second.ok)throw new Error(data.error||'The application was moved into review, but approval could not be completed. Verify the application payment in Finance and try again.');
+      }
+      setReviewNote('');
+      const notification=data.notification;
+      const deliverySummary=notification
+        ? ' In-app update: '+(notification.inApp?'created':'not confirmed')+'. Email: '+(notification.email?.status|| (notification.email?.queued?'queued':'not queued'))+'. Browser push: '+(notification.push?.status|| (notification.push?.configured?(notification.push?.queued?'queued':'not queued'):'not configured'))+'.'
+        : '';
+      setReviewFeedback('Review saved successfully.'+deliverySummary);
+      window.dispatchEvent(new Event('upec-admin-refresh-active-module'));
       setDetailReload(n=>n+1);setReload(n=>n+1);
     }catch(error){setReviewFeedback(error instanceof Error?error.message:'Could not save review.');}
     finally{setReviewSaving(false);processing.end();}
@@ -371,7 +387,7 @@ export default function AdminStudentsPage() {
           return (value.length>1?'Record '+(index+1)+': ':'')+details.join(' · ');
         }
         return displayValue(item);
-      }).join('\\n');
+      }).join('\n');
     }
     if(typeof value==='object')return Object.entries(value as Record<string,unknown>)
       .filter(([,entry])=>entry!==null&&entry!==undefined&&entry!=='')
@@ -435,7 +451,7 @@ export default function AdminStudentsPage() {
             <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={studentPermissions.programme_change_allowed} disabled={permissionsSaving} onChange={()=>toggleStudentPermission('programme_change_allowed')}/> Allow programme change</label>
           </div></section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 2xl:col-span-2"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">All submitted biodata fields</h3><span className="text-xs text-slate-500">{detailFields.length} fields</span></div>
-            {detailFields.length?<dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">{detailFields.map(([key,value])=><div key={key} className="min-w-0"><dt className="text-xs font-medium text-slate-400">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</dt><dd className="mt-0.5 break-words text-sm font-bold text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">No biodata fields have been submitted yet.</p>}
+            {detailFields.length?<dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">{detailFields.map(([key,value])=><div key={key} className="min-w-0"><dt className="text-xs font-medium text-slate-400">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</dt><dd className="mt-0.5 whitespace-pre-line break-words text-sm font-bold leading-6 text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">No biodata fields have been submitted yet.</p>}
           </section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 2xl:col-span-2"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Application review history</h3>
             {applicationDetail?.reviews?.length?<div className="space-y-3">{applicationDetail.reviews.map(review=><div key={review.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#111A43]">{review.new_status.replace(/_/g,' ')}</strong><span className="text-xs text-slate-500">{review.created_at?new Date(review.created_at).toLocaleString('en-NG'):'Date unavailable'}</span></div><p className="mt-1 text-sm text-slate-700">{displayValue(review.note)}</p></div>)}</div>:<p className="text-sm text-slate-500">No review history recorded.</p>}
