@@ -24,7 +24,7 @@ declare
   v_grant integer:=0;
   v_new_expiry timestamptz;
 begin
-  if p_event not in ('heartbeat','tab-focus-lost') then
+  if p_event not in ('heartbeat','tab-focus-lost','connection_restored') then
     raise exception 'Unsupported heartbeat event' using errcode='22023';
   end if;
   if p_current_question_index is not null and p_current_question_index not between 0 and 500 then
@@ -50,7 +50,7 @@ begin
   where attempt_id=p_attempt
   for update;
 
-  if v_attempt.last_heartbeat_at is not null then
+  if p_event='connection_restored' and v_attempt.last_heartbeat_at is not null then
     v_gap:=greatest(0,floor(extract(epoch from (v_now-v_attempt.last_heartbeat_at)))::integer-30);
     v_remaining:=greatest(0,v_assessment.interruption_grace_seconds-coalesce(v_attempt.accumulated_grace_seconds,0));
     v_grant:=least(v_gap,v_remaining);
