@@ -234,9 +234,14 @@ begin
           )
       where public.upec_cbt_question_usage.last_attempted_at is null
         and (
-          public.upec_cbt_question_usage.reservation_expires_at is null
+          public.upec_cbt_question_usage.last_session_id = p_session
           or public.upec_cbt_question_usage.reservation_expires_at <= now()
-          or public.upec_cbt_question_usage.last_session_id = p_session
+          or not exists (
+            select 1 from public.upec_cbt_practice_sessions prior_session
+            where prior_session.id = public.upec_cbt_question_usage.last_session_id
+              and prior_session.status in ('active','paused')
+              and (not prior_session.timed or prior_session.deadline_at > now())
+          )
         );
 
     get diagnostics changed = row_count;
@@ -371,6 +376,17 @@ begin
   update public.upec_cbt_practice_sessions
   set answers = saved_answers,
       current_question_index = p_question_index,
+      subject_progress = (
+        select coalesce(jsonb_object_agg(subject, jsonb_build_object(
+          'total', total, 'answered', answered, 'completed', answered >= total
+        )), '{}'::jsonb)
+        from (
+          select item->>'subject' as subject, count(*)::integer as total,
+            count(*) filter (where saved_answers ? (item->>'id'))::integer as answered
+          from jsonb_array_elements(current_session.question_snapshot) item
+          group by item->>'subject'
+        ) progress_rows
+      ),
       last_saved_at = now(),
       updated_at = now()
   where id = p_session and student_account_id = p_student;
