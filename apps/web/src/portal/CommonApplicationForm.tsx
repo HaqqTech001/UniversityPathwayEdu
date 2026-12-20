@@ -80,28 +80,7 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [declarationChecks,setDeclarationChecks]=useState([false,false,false,false,false]);
  const [draftRestored,setDraftRestored]=useState(false);
  useEffect(()=>{if(!currentUser)return;const b=currentUser.biodata;setGuardianName(v=>v||b.guardianName||'');setGuardianPhone(v=>v||b.guardianPhone||'');setGuardianRelationship(v=>v||b.guardianRelationship||'');setGuardianAddress(v=>v||b.guardianAddress||'');setEmergencyContactName(v=>v||b.guardianName||'');setEmergencyContactPhone(v=>v||b.guardianPhone||'');let hasSavedDraft=false;try{const activeId=window.sessionStorage.getItem('upec_active_application_draft');hasSavedDraft=Boolean(activeId&&window.localStorage.getItem(`upec_application_draft:${currentUser.id}:${activeId}`));}catch{}if(!hasSavedDraft){setHasGraduatedSecondary(Boolean(b.previousSchool));setCurrentSchool(v=>v||b.previousSchool||'');setEducationHistory(rows=>rows.length===1&&!rows[0].school&&b.previousSchool?[{school:b.previousSchool,qualification:'',completionYear:''}]:rows);}},[currentUser]);
- useEffect(()=>{const token=getStudentToken();if(!token){setProgrammesLoading(false);return;}let active=true;void fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student/admissions/programmes',{headers:{Authorization:'Bearer '+token}}).then(async r=>{if(!r.ok)throw Error('Could not load available programmes');return r.json();}).then(d=>{if(!active)return;const options:{code:string;name:string}[]=d.programmes||[];setProgrammes(options);if(selectedProgrammeCode){setProgramme(options.some(p=>p.code===selectedProgrammeCode)?selectedProgrammeCode:'');return;}if(selectedJourney){const target=selectedJourney.toUpperCase();const aliases:Record<string,string[]>={JAMB:['JAMB'],OLEVEL:['OLEVEL'],IJMB:['IJMB']};const category=target.includes('JAMB')||target.includes('UTME')?'JAMB':target.includes('O’LEVEL')||target.includes("O'LEVEL")||target.includes('O-LEVEL')?'OLEVEL':target.includes('IJMB')?'IJMB':'';const matches=options.filter(p=>{const code=p.code.toUpperCase();const name=p.name.toUpperCase();return category?(aliases[category]||[]).some(keyword=>code===keyword||name.includes(keyword)):code.length>=3&&target.includes(code);});if(matches.length===1)setProgramme(matches[0].code);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setProgrammesLoading(false);});return()=>{active=false;};},[selectedJourney,selectedProgrammeCode]);
- const [universityPreferences,setUniversityPreferences]=useState([{institution:'',course:''}]);
- const [selectedSubjects,setSelectedSubjects]=useState(['']);
- const restoredSubjectChoices=useRef(false);
- useEffect(()=>{setAvailableSubjects([]);setSubjectsLoading(false);if(!programme||programme==='EXTRAMURAL')return;const token=getStudentToken();if(!token)return;let active=true;setSubjectsLoading(true);void fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student/admissions/subjects?programme='+encodeURIComponent(programme),{headers:{Authorization:'Bearer '+token}}).then(async r=>{const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load subjects');if(!active)return;const subjects=data.subjects||[];setAvailableSubjects(subjects);if(applicationCategory==='UTME'&&!restoredSubjectChoices.current){const english=subjects.find((subject:{code:string;name:string})=>/use of english|english language/i.test(subject.name));setSelectedSubjects(english?[english.code,'','','']:['','','','']);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setSubjectsLoading(false);});return()=>{active=false;};},[programme,applicationCategory]);
- const [hostelInterest,setHostelInterest]=useState(''),[declarationAccepted,setDeclarationAccepted]=useState(false);
- useEffect(()=>{setDeclarationAccepted(guardianConsent&&guardianSignatureMatches&&Boolean(guardianSignatureDate)&&declarationChecks.every(Boolean)&&applicantSignatureMatches&&Boolean(applicantSignatureDate));},[guardianConsent,guardianSignatureMatches,guardianSignatureDate,declarationChecks,applicantSignatureMatches,applicantSignatureDate]);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[reference,setReference]=useState('');
- const [validationIssues,setValidationIssues]=useState<string[]>([]);
- const [reviewing,setReviewing]=useState(false);
- const [paymentStep,setPaymentStep]=useState(false);
- const [applicationFee,setApplicationFee]=useState<{amount_ngn:number;effective_month:string}|null>(null);
- const [applicationFeeLoading,setApplicationFeeLoading]=useState(false);
- const [applicationFeeError,setApplicationFeeError]=useState('');
- const [draftSavedAt,setDraftSavedAt]=useState('');
- useEffect(()=>{
-  if(!paymentStep)return;
-  const token=getStudentToken();
-  if(!token){setApplicationFeeError('Sign in again to load the current application fee.');return;}
-  const controller=new AbortController();
-  setApplicationFeeLoading(true);setApplicationFeeError('');
-  void fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'')+'/api/student/application-payment/fee',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+ useEffect(()=>{const token=getStudentToken();if(!token){setProgrammesLoading(false);return;}let active=true;void fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/student/application-payment/fee',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
    .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'The current application fee could not be loaded.');return data;})
    .then(data=>{if(!controller.signal.aborted)setApplicationFee(data.fee||null);})
    .catch(error=>{if(!controller.signal.aborted)setApplicationFeeError(error instanceof Error?error.message:'The current application fee could not be loaded.');})
