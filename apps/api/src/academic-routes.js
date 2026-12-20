@@ -828,7 +828,7 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
  if(e)throw e;
  if(!exam)return res.status(404).json({error:'Assessment not found.'});
  if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
- const {data:attempts,error}=await db.from('upec_assessment_attempts').select('id,student_account_id,started_at,expires_at,submitted_at,score,total_questions').eq('assessment_id',exam.id).order('started_at',{ascending:false}).limit(200);
+ const {data:attempts,error}=await db.from('upec_assessment_attempts').select('id,student_account_id,started_at,expires_at,submitted_at,score,total_questions,last_saved_at').eq('assessment_id',exam.id).order('started_at',{ascending:false}).limit(200);
  if(error)throw error;
  const studentIds=[...new Set((attempts||[]).map(a=>a.student_account_id))];
  const attemptIds=(attempts||[]).map(a=>a.id);
@@ -854,6 +854,9 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
    status:autoFinalized?'expired':a.submitted_at?'submitted':expired?'time-expired':'in-progress',
    student_name:studentsMap[a.student_account_id]||null,
    last_heartbeat_at:telemetry?.last_heartbeat_at||null,
+   last_saved_at:a.last_saved_at||null,
+   connection_state:a.submitted_at?'Finished':!telemetry?.last_heartbeat_at?'Awaiting signal':now-Date.parse(telemetry.last_heartbeat_at)<=45000?'Connected':'No recent signal',
+   remaining_seconds:a.submitted_at?0:Math.max(0,Math.ceil((Date.parse(a.expires_at)-now)/1000)),
    tab_focus_lost_count:telemetry?.tab_focus_lost_count??null,
    current_question_index:telemetry?.current_question_index??null
   };
