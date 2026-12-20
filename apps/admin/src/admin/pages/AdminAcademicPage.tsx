@@ -112,6 +112,8 @@ export default function AdminAcademicPage() {
   const [studentPicker, setStudentPicker] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
   const [attendanceStudent, setAttendanceStudent] = useState<string | null>(null);
+  const [attendanceDateFilter,setAttendanceDateFilter]=useState('');
+  const [attendanceStatusFilter,setAttendanceStatusFilter]=useState('All');
 
   // Timetable plans and matrix state
   const [timetableClass, setTimetableClass] = useState('');
@@ -771,6 +773,13 @@ export default function AdminAcademicPage() {
             </div>
           </div>
 
+          <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:grid-cols-[minmax(0,1fr)_190px_190px_auto]">
+            <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search student name or ID…" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43] outline-none focus:border-[#111A43]"/>
+            <input type="date" value={attendanceDateFilter} onChange={e=>setAttendanceDateFilter(e.target.value)} aria-label="Filter attendance by date" className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43]"/>
+            <select value={attendanceStatusFilter} onChange={e=>setAttendanceStatusFilter(e.target.value)} aria-label="Filter attendance status" className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43]"><option value="All">All statuses</option><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select>
+            <button type="button" onClick={()=>{setQuery('');setAttendanceDateFilter('');setAttendanceStatusFilter('All');}} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Clear filters</button>
+          </div>
+
           {/* Breakdown Stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             {[
@@ -792,7 +801,7 @@ export default function AdminAcademicPage() {
           </div>
 
           {(() => {
-            const rows = (academicData.attendance || []).filter((row) => !attendanceStudent || row.student_id === attendanceStudent);
+            const rows = (academicData.attendance || []).filter((row) => (!attendanceStudent || row.student_id === attendanceStudent) && (!attendanceDateFilter || row.attendance_date === attendanceDateFilter) && (attendanceStatusFilter === 'All' || row.status === attendanceStatusFilter) && (!query.trim() || (students.find(student=>student.id===row.student_id)?.name||'').toLowerCase().includes(query.trim().toLowerCase()) || row.student_id.toLowerCase().includes(query.trim().toLowerCase())));
             const total = rows.length;
             const states = [
               { state: 'present', label: 'Present', color: 'bg-emerald-500', text: 'text-emerald-700' },
@@ -852,6 +861,7 @@ export default function AdminAcademicPage() {
                         {row.location_verified && <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700"><ShieldCheck size={12}/> Location verified</span>}
                         {row.created_at && <span className="ml-2 text-[10px] text-slate-400">{new Date(row.created_at).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Lagos'})}</span>}
                         {row.notes && <span className="block mt-1 text-slate-500">{row.notes}</span>}
+                        {Array.isArray(row.audit)&&row.audit.length>0&&<details className="mt-2 max-w-xl rounded-lg border border-slate-100 bg-slate-50 p-2"><summary className="cursor-pointer text-[10px] font-bold text-[#111A43]">Audit history ({row.audit.length})</summary><div className="mt-2 space-y-2">{row.audit.map((entry:any)=><div key={entry.id} className="border-t border-slate-200 pt-2"><p className="text-[10px] font-bold text-slate-700">{entry.action==='corrected'?'Staff correction':'Attendance recorded'} · {entry.actor_role} · {new Date(entry.created_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})}</p><p className="mt-0.5 text-[10px] text-slate-500">{entry.previous_status?entry.previous_status+' → ':''}{entry.new_status}{entry.reason?' · '+entry.reason:''}</p></div>)}</div></details>}
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${
