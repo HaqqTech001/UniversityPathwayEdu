@@ -89,7 +89,12 @@ begin
   end if;
 
   insert into public.upec_cbt_attempt_events(attempt_id,event_type,event_data,occurred_at)
-  values(p_attempt,'heartbeat',jsonb_build_object('event',p_event,'gapSeconds',v_gap),v_now);
+  values(
+    p_attempt,
+    case p_event when 'tab-focus-lost' then 'tab_focus_lost' when 'connection_restored' then 'connection_restored' else 'heartbeat' end,
+    jsonb_build_object('event',p_event,'gapSeconds',v_gap),
+    v_now
+  );
 
   if v_grant>0 then
     insert into public.upec_cbt_attempt_events(attempt_id,event_type,event_data,occurred_at)
