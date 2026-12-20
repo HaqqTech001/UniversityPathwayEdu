@@ -41,7 +41,7 @@ const attendanceSchedule=async(accountId)=>{
  if(!planIds.length)return {approved:true,plans:plans||[],timetable:[],programmeIds};
  const {data:timetable,error:timetableError}=await db.from('upec_academic_timetable').select('id,plan_id,weekday,starts_at,ends_at,subject_id,room').in('plan_id',planIds);
  if(timetableError)throw timetableError;
- return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds,approvedSince:apps.map(a=>a.submitted_at).filter(Boolean).sort()[0]||null};
+ return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds,approvedSince:apps[0]?.submitted_at||null};
 };
 router.get('/attendance',wrap(async(req,res)=>{
  const date=attendanceDateInLagos(),weekday=attendanceWeekday(date);
