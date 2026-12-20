@@ -353,7 +353,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
-      lockedTabs={studentAccess === 'approved' ? [] : ['documents','cbt','resources']}
+      lockedTabs={[...(studentAccess === 'approved' ? [] : ['documents','cbt','resources']), ...(!isAdmitted ? ['attendance'] : [])]}
     >
       <div className="relative min-h-full">
       {protectedStudentTab && studentAccess !== 'approved' ? (
@@ -455,8 +455,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                       {label:'Applications',tab:'applications',Icon:FileText,tone:'bg-[#fff1e5] text-[#ab651a]'},
                       {label:'CBT Practice',tab:'cbt',Icon:BookOpen,tone:'bg-[#f3ecff] text-[#754cb2]'},
                       {label:'Documents',tab:'documents',Icon:Download,tone:'bg-[#e9f6ee] text-[#237e52]'},
-                      {label:'Attendance',tab:'attendance',Icon:Calendar,tone:'bg-[#e8f2ff] text-[#2456a0]'}
-                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}><item.Icon size={24}/>{item.label}</button>)}
+                      {label:'Attendance',tab:'attendance',Icon:Calendar,tone:'bg-[#e8f2ff] text-[#2456a0]',locked:!isAdmitted}
+                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`relative flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}>{item.locked&&<Lock size={13} className="absolute right-2 top-2"/>}<item.Icon size={24}/>{item.label}</button>)}
                   </div>
                 </section>
               </div>
