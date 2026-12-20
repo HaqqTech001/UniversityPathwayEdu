@@ -12,6 +12,7 @@ import ConductAcknowledgement from '../portal/ConductAcknowledgement';
 import StudentMonthlyFees from '../portal/StudentMonthlyFees';
 import GuardianContact from '../portal/GuardianContact';
 import StudentNotices from '../portal/StudentNotices';
+import AttendanceTabView from '../portal/AttendanceTabView';
 import StudentLearningResources from '../portal/StudentLearningResources';
 import InstitutionalAssessments from '../portal/InstitutionalAssessments';
 import React, { useState } from 'react';
@@ -83,6 +84,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'notices',
     'messages',
     'payments',
+    'attendance',
     'settings',
   ];
   const tabFromHash = () => {
@@ -191,7 +193,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyLoading,setHistoryLoading]=useState(false);
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
-  const isAdmitted=currentUser?.application?.status==='approved';
+  const isAdmitted=currentUser?.application?.status==='approved'||serverApplications.some(application=>application.status==='approved');
   const latestServerApplication=serverApplications[0];
   const normalizeApplicationStatus=(status?:string)=>{
     if(!status)return 'Not started';
@@ -351,7 +353,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
-      lockedTabs={studentAccess === 'approved' ? [] : ['documents','cbt','resources']}
+      lockedTabs={[...(studentAccess === 'approved' ? [] : ['documents','cbt','resources']), ...(!isAdmitted ? ['attendance'] : [])]}
     >
       <div className="relative min-h-full">
       {protectedStudentTab && studentAccess !== 'approved' ? (
@@ -452,8 +454,9 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                       {label:'My Profile',tab:'profile',Icon:User,tone:'bg-[#eef3ff] text-[#3359a5]'},
                       {label:'Applications',tab:'applications',Icon:FileText,tone:'bg-[#fff1e5] text-[#ab651a]'},
                       {label:'CBT Practice',tab:'cbt',Icon:BookOpen,tone:'bg-[#f3ecff] text-[#754cb2]'},
-                      {label:'Documents',tab:'documents',Icon:Download,tone:'bg-[#e9f6ee] text-[#237e52]'}
-                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}><item.Icon size={24}/>{item.label}</button>)}
+                      {label:'Documents',tab:'documents',Icon:Download,tone:'bg-[#e9f6ee] text-[#237e52]'},
+                      {label:'Attendance',tab:'attendance',Icon:Calendar,tone:'bg-[#e8f2ff] text-[#2456a0]',locked:!isAdmitted}
+                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`relative flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}>{item.locked&&<Lock size={13} className="absolute right-2 top-2"/>}<item.Icon size={24}/>{item.label}</button>)}
                   </div>
                 </section>
               </div>
@@ -533,6 +536,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         )}
 
         {dashboardTab === 'notifications' && <StudentNotifications />}
+
+        {dashboardTab === 'attendance' && (isAdmitted ? <AttendanceTabView /> : <section className="mx-auto max-w-2xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div><h2 className="mt-4 text-xl font-black text-[#111A43]">Attendance is locked</h2><p className="mt-2 text-sm leading-6 text-slate-600">Complete and submit your programme application. Attendance becomes available once your application is approved by Admissions.</p><button type="button" onClick={()=>selectPortalTab('applications')} className="mt-5 rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">View my application</button></section>)}
 
         {/* =========================================================================
             TAB 7: NOTICE BOARD (Category Pills, Pinned Cards, Feed & Important Dates)

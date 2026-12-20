@@ -11,6 +11,7 @@ import {
   BookOpen,
   Mail,
   CreditCard,
+  CalendarCheck,
   LogOut,
   Menu,
   X,
@@ -24,6 +25,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import UniversityPathwayLogo from '../components/UniversityPathwayLogo';
 import {getStudentToken} from '../context/AuthContext';
+import {notifyPortal} from '../components/PortalToasts';
 import {upecAuthApi} from '../lib/upecAuthApi';
 
 export interface PortalNavItem {
@@ -44,6 +46,7 @@ export const STUDENT_PORTAL_NAV_ITEMS: PortalNavItem[] = [
   { id: 'notices', label: 'Notice Board', icon: Bell },
   { id: 'messages', label: 'Messages', icon: Mail },
   { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -117,6 +120,15 @@ export default function StudentPortalLayout({
   };
 
   const handleSignOut = () => {
+    const weekday=new Intl.DateTimeFormat('en-NG',{weekday:'long',timeZone:'Africa/Lagos'}).format(new Date());
+    const farewell=weekday==='Friday'
+      ?'Enjoy your weekend, and have a safe journey home.'
+      :weekday==='Saturday'
+      ?'Enjoy the rest of your weekend. Have a safe journey home; see you at your next scheduled class.'
+      :weekday==='Sunday'
+      ?'Have a peaceful week ahead and a safe journey home. See you at your next scheduled class.'
+      :'Have a safe journey home. See you at your next scheduled class.';
+    notifyPortal('success',farewell,4500);
     logout();
     onNavigate('/student/login');
   };
