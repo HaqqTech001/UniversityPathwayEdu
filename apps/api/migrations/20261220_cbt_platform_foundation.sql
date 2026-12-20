@@ -272,8 +272,8 @@ begin
   )
   on conflict (student_account_id, content_fingerprint) do update
     set first_attempted_at = coalesce(public.upec_cbt_question_usage.first_attempted_at, now()),
-        last_attempted_at = now(),
-        times_attempted = public.upec_cbt_question_usage.times_attempted + 1,
+        last_attempted_at = case when public.upec_cbt_question_usage.last_session_id = p_session then public.upec_cbt_question_usage.last_attempted_at else now() end,
+        times_attempted = public.upec_cbt_question_usage.times_attempted + case when public.upec_cbt_question_usage.last_session_id = p_session then 0 else 1 end,
         last_session_id = p_session,
         reservation_expires_at = null,
         provider_ids = (
