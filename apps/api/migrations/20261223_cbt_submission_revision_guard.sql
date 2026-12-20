@@ -63,7 +63,8 @@ create or replace function public.upec_submit_external_cbt_assessment(
   p_attempt uuid,
   p_student uuid,
   p_answers jsonb,
-  p_save_revision bigint
+  p_save_revision bigint,
+  p_use_saved_answers boolean default false
 ) returns table(attempt_id uuid,correct_count integer,question_count integer,submitted_time timestamptz)
 language plpgsql security definer
 set search_path=public,pg_temp
