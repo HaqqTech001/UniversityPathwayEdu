@@ -777,7 +777,8 @@ export default function AdminCbtPage() {
    if(!externalExamForm.title.trim()||!externalExamForm.subjects.length||externalExamForm.subjects.some(s=>!s.subjectId||!s.subject||!s.questionCount)){notify('Complete the examination title and every subject row.','error');return;}
    setSavingAction(true);
    try{
-    const result=await api('/api/staff/academic/assessments/external-draft',{method:'POST',body:JSON.stringify(externalExamForm)});
+    const payload={...externalExamForm,opensAt:externalExamForm.opensAt?new Date(externalExamForm.opensAt).toISOString():null,closesAt:externalExamForm.closesAt?new Date(externalExamForm.closesAt).toISOString():null};
+    const result=await api('/api/staff/academic/assessments/external-draft',{method:'POST',body:JSON.stringify(payload)});
     notify('External-provider examination draft and question snapshot created.','success');
     setIsExternalExamOpen(false);setExternalExamForm(v=>({...v,title:''}));
     await fetchAssessments();await fetchExternalPapers();
