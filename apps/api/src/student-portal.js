@@ -54,7 +54,9 @@ router.get('/attendance',wrap(async(req,res)=>{
  const todayScheduled=scheduleDays.includes(weekday);
  const todayRecord=own.find(r=>r.attendance_date===date)||null;
  const todayRows=schedule.timetable.filter(t=>t.weekday===weekday);
- const timezoneConfigured=Boolean(process.env.ATTENDANCE_LATITUDE?.trim()&&process.env.ATTENDANCE_LONGITUDE?.trim()&&Number.isFinite(Number(process.env.ATTENDANCE_LATITUDE))&&Number.isFinite(Number(process.env.ATTENDANCE_LONGITUDE))&&Math.abs(Number(process.env.ATTENDANCE_LATITUDE))<=90&&Math.abs(Number(process.env.ATTENDANCE_LONGITUDE))<=180);
+ const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
+ const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
+ const timezoneConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
  const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&timezoneConfigured;
  const eligibleDates=new Set();
  const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):(own.length?own.reduce((v,r)=>r.attendance_date<v?r.attendance_date:v,date):date);
@@ -71,7 +73,7 @@ router.get('/attendance',wrap(async(req,res)=>{
   locationConfigured:timezoneConfigured,
   locationName:'Pathway Educational Consult',
   locationAddress:'23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State, Nigeria',
-  geofenceRadiusMeters:Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),
+  geofenceRadiusMeters:configuredRadius,
   scheduleDays,
   todaySchedule:todayRows,
   nextAttendanceDate:nextDate,
@@ -86,10 +88,10 @@ router.post('/attendance/check-in',wrap(async(req,res)=>{
  const dayRows=schedule.timetable.filter(t=>t.weekday===weekday&&t.weekday>=1&&t.weekday<=6);
  if(!dayRows.length)return res.status(409).json({code:'NOT_SCHEDULED',error:weekday===7?'There are no Sunday attendance sessions.':'You do not have a scheduled physical class today.'});
  const lat=Number(process.env.ATTENDANCE_LATITUDE),lon=Number(process.env.ATTENDANCE_LONGITUDE);
- if(!process.env.ATTENDANCE_LATITUDE?.trim()||!process.env.ATTENDANCE_LONGITUDE?.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return res.status(503).json({code:'LOCATION_NOT_CONFIGURED',error:'On-campus attendance is being prepared. Location verification will be available once the school pin has been configured.'});
- if(process.env.ATTENDANCE_GEOFENCE_ENABLED!=='true'||!Number.isFinite(lat)||!Number.isFinite(lon))return res.status(503).json({code:'LOCATION_NOT_CONFIGURED',error:'On-campus attendance is being prepared. Location verification will be available once the school pin is configured.'});
- if(typeof latitude!=='number'||typeof longitude!=='number'||typeof accuracy!=='number'||!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||latitude< -90||latitude>90||longitude< -180||longitude>180||accuracy<=0||accuracy>Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50))return res.status(400).json({code:'LOCATION_ACCURACY',error:'We could not get a reliable location. Please enable precise location and try again.'});
- const distance=attendanceDistanceMeters(lat,lon,latitude,longitude),radius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100);
+ const radius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),maxAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
+ if(process.env.ATTENDANCE_GEOFENCE_ENABLED!=='true'||!process.env.ATTENDANCE_LATITUDE?.trim()||!process.env.ATTENDANCE_LONGITUDE?.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||!Number.isFinite(radius)||radius<=0||!Number.isFinite(maxAccuracy)||maxAccuracy<=0)return res.status(503).json({code:'LOCATION_NOT_CONFIGURED',error:'On-campus attendance is being prepared. Location verification will be available once the school pin has been configured.'});
+ if(typeof latitude!=='number'||typeof longitude!=='number'||typeof accuracy!=='number'||!Number.isFinite(latitude)||!Number.isFinite(longitude)||!Number.isFinite(accuracy)||latitude< -90||latitude>90||longitude< -180||longitude>180||accuracy<=0||accuracy>maxAccuracy)return res.status(400).json({code:'LOCATION_ACCURACY',error:'We could not get a reliable location. Please enable precise location and try again.'});
+ const distance=attendanceDistanceMeters(lat,lon,latitude,longitude);
  if(distance>radius)return res.status(403).json({code:'OUTSIDE_CAMPUS',error:'You need to be at Pathway before you can mark today’s attendance.'});
  const existing=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at').eq('student_id',req.actor.sub).eq('attendance_date',date).eq('check_in_source','student').maybeSingle();
  if(existing.error)throw existing.error;
