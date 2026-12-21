@@ -878,7 +878,7 @@ router.get('/assessments/:id/attempts/:attemptId/media-signals',grant(...questio
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
  const after=typeof req.query.after==='string'&&Number.isFinite(Date.parse(req.query.after))?req.query.after:'1970-01-01T00:00:00.000Z';
- const {data,error}=await db.from('upec_cbt_media_signals').select('id,sender_role,message_type,payload,created_at').eq('attempt_id',attempt.id).eq('recipient_account_id',req.actor.sub).gt('created_at',after).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:true}).limit(50);
+ const {data,error}=await db.from('upec_cbt_media_signals').select('id,sender_role,message_type,payload,created_at').eq('attempt_id',attempt.id).eq('recipient_account_id',exam.created_by).gt('created_at',after).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:true}).limit(50);
  if(error)throw error;
  res.json({signals:data||[],studentAccountId:attempt.student_account_id,ended:Boolean(attempt.submitted_at)});
 }));
