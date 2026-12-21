@@ -114,7 +114,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       await upecAuthApi.resend(email,kind);
       setResendSeconds(60);
       window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+60000));
-      setAuthSuccess(kind === 'signup' ? 'A new verification code has been requested. Check your inbox and spam folder.' : 'If this address is registered, new recovery instructions will arrive shortly.');
+      setAuthSuccess(kind === 'signup' ? 'If your account is eligible, a new verification code will arrive shortly. Check your inbox and spam folder.' : 'If this address is registered, new recovery instructions will arrive shortly.');
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Unable to resend. Please try again.');
     } finally { setAuthLoading(false); }
