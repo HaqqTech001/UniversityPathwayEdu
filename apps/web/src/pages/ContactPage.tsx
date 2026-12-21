@@ -24,7 +24,7 @@ export default function ContactPage({ onNavigate }: Props) {
     if(form.name.trim().length<2||form.message.trim().length<10||(!form.email.trim()&&!form.phone.trim())){setError('Enter your name, a contact method and a message of at least 10 characters.');return;}
     setError('');setSubmitted(false);setSubmitting(true);
     try{
-      const response=await fetch((import.meta.env.VITE_API_URL||'').replace(/\\/$/, '')+'/api/contact/enquiry',{
+      const response=await fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/, '')+'/api/contact/enquiry',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({name:form.name,email:form.email,phone:form.phone,topic:form.topic,message:form.message})
       });
