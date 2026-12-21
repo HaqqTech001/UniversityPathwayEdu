@@ -26,7 +26,7 @@ export default function CbtTabView({currentUser:_currentUser,onNavigateTab:_onNa
   let active=true;
   const accessToken=getStudentToken();
   if(!accessToken){setAvailableYears([]);setYearsError('Please sign in again to load available JAMB question years.');return;}
-  const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+  const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
   setYearsLoading(true);setYearsError('');setAvailableYears([]);
   Promise.all(selectedSubjects.map(async subject=>{
    const response=await fetch(base+'/api/student/practice/utme/subjects/'+encodeURIComponent(subject)+'/years',{headers:{Authorization:'Bearer '+accessToken}});
