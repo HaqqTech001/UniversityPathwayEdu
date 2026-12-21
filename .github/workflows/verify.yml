@@ -17,13 +17,13 @@ jobs:
         with:
           node-version: '22'
       - name: Install web dependencies
-        run: npm install --no-audit --no-fund 
+        run: set -o pipefail; npm install --no-audit --no-fund 2>&1 | tee /tmp/web-install.log
       - name: Run CBT logic and recovery tests
-        run: node --test src/portal/practiceEngine.test.js src/portal/practiceQuestions.test.js src/portal/practiceSelection.test.js src/portal/practicePaper.test.js src/portal/practiceHistory.test.js src/portal/sampleCbtSession.test.js src/registration/applicationSchema.test.js 
+        run: set -o pipefail; node --test src/portal/practiceEngine.test.js src/portal/practiceQuestions.test.js src/portal/practiceSelection.test.js src/portal/practicePaper.test.js src/portal/practiceHistory.test.js src/portal/sampleCbtSession.test.js src/registration/applicationSchema.test.js 2>&1 | tee /tmp/web-tests.log
       - name: Lint web application
-        run: npm run lint 
+        run: set -o pipefail; npm run lint 2>&1 | tee /tmp/web-lint.log
       - name: Build web application
-        run: npm run build 
+        run: set -o pipefail; npm run build 2>&1 | tee /tmp/web-build.log
       - name: Preserve web diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -43,9 +43,9 @@ jobs:
         with:
           node-version: '22'
       - name: Install operations dependencies
-        run: npm install --no-audit --no-fund 
+        run: set -o pipefail; npm install --no-audit --no-fund 2>&1 | tee /tmp/ops-install.log
       - name: Build operations application
-        run: npm run build 
+        run: set -o pipefail; npm run build 2>&1 | tee /tmp/ops-build.log
       - name: Preserve operations diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,12 +66,13 @@ jobs:
         with:
           node-version: '22'
       - name: Install API dependencies
-        run: npm install --no-audit --no-fund 
+        run: set -o pipefail; npm install --no-audit --no-fund 2>&1 | tee /tmp/api-install.log
       - name: Run API tests
-        run: npm test 
+        run: set -o pipefail; npm test 2>&1 | tee /tmp/api-tests.log
       - name: Check API JavaScript syntax
         run: |
-          for file in src/*.js; do node --check "$file" || exit 1; done 
+          set -o pipefail
+          for file in src/*.js; do node --check "$file" || exit 1; done 2>&1 | tee /tmp/api-syntax.log
       - name: Preserve API diagnostics
         if: always()
         uses: actions/upload-artifact@v4
