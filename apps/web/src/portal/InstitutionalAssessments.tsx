@@ -31,6 +31,13 @@ export default function InstitutionalAssessments(){
  const cameraVideoRef=useRef<HTMLVideoElement|null>(null);
  const cameraStreamRef=useRef<MediaStream|null>(null);
  const screenStreamRef=useRef<MediaStream|null>(null);
+ const mediaPeerRef=useRef<RTCPeerConnection|null>(null);
+ const mediaPollRef=useRef<number|null>(null);
+ const mediaCursorRef=useRef('');
+ const mediaNegotiationRef=useRef(false);
+ const remoteMediaRef=useRef<HTMLVideoElement|null>(null);
+ const [mediaConnection,setMediaConnection]=useState<'idle'|'connecting'|'connected'|'failed'>('idle');
+ const [remoteMediaStream,setRemoteMediaStream]=useState<MediaStream|null>(null);
  const submitLock=useRef(false);
  const saveRevisionRef=useRef(0);
  const confirmedSaveRevisionRef=useRef(0);
@@ -50,12 +57,54 @@ export default function InstitutionalAssessments(){
  const open=async(id:string)=>{setBusy(true);setError('');setResult(null);setCorrections(null);try{const started=await upecAuthApi.startAssessment(token(),id);const details=await upecAuthApi.assessmentAttempt(token(),started.attemptId);setAttempt(started.attemptId);saveRevisionRef.current=Number(details.attempt.saveRevision)||0;confirmedSaveRevisionRef.current=saveRevisionRef.current;setQuestions(details.questions||[]);setExpires(details.attempt.expiresAt||'');setAnswers(details.attempt.answers||{});setActiveIndex(0);if(details.attempt.submittedAt){setResult({score:details.attempt.score??null,totalQuestions:details.attempt.totalQuestions??null,scorePending:Boolean(details.attempt.scorePending)});setExpires('');}}catch(e){setError(e instanceof Error?e.message:'Unable to start or resume this examination.');}finally{setBusy(false);}};
  const showCorrections=async(id:string)=>{setBusy(true);setError('');try{const data=await upecAuthApi.assessmentCorrections(token(),id);setCorrections(data.questions||[]);setCorrectionTitle(data.title||'Examination corrections');}catch(e){setError(e instanceof Error?e.message:'Corrections are not available yet.');}finally{setBusy(false);}};
  const reportMedia=useCallback(async(kind:'camera'|'screen_share',status:'requested'|'active'|'stopped'|'denied'|'unsupported')=>{if(!attempt)return;try{await upecAuthApi.assessmentMediaStatus(token(),attempt,kind,status);}catch(e){setMediaNotice(e instanceof Error?e.message:'Monitoring status could not be saved.');}},[attempt]);
+ const stopMediaPeer=useCallback(async()=>{
+  if(mediaPollRef.current!==null){window.clearInterval(mediaPollRef.current);mediaPollRef.current=null;}
+  const pc=mediaPeerRef.current;mediaPeerRef.current=null;
+  if(pc){try{pc.onicecandidate=null;pc.ontrack=null;pc.close();}catch{}}
+  setRemoteMediaStream(null);setMediaConnection('idle');mediaCursorRef.current='';
+ },[]);
+ const sendMediaSignal=useCallback(async(type:'offer'|'answer'|'ice-candidate'|'hangup',payload:Record<string,unknown>)=>{
+  if(!attempt)return;
+  await upecAuthApi.assessmentMediaSignal(token(),attempt,type,payload);
+ },[attempt]);
+ const startMediaPeer=useCallback(async()=>{
+  if(!attempt||!mediaConsent||mediaPeerRef.current||(!cameraStreamRef.current&&!screenStreamRef.current))return;
+  if(!window.isSecureContext||!window.RTCPeerConnection){setMediaConnection('failed');setMediaNotice('Secure live monitoring is not supported by this browser or connection.');return;}
+  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
+  mediaPeerRef.current=pc;setMediaConnection('connecting');
+  const remote=new MediaStream();setRemoteMediaStream(remote);
+  pc.ontrack=event=>{if(event.track&&!remote.getTracks().some(track=>track.id===event.track.id))remote.addTrack(event.track);setMediaConnection('connected');};
+  pc.onicecandidate=event=>{if(event.candidate)void sendMediaSignal('ice-candidate',{candidate:event.candidate.toJSON()}).catch(()=>setMediaNotice('Live connection signal could not be sent.'));};
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setMediaConnection('connected');else if(['failed','disconnected','closed'].includes(pc.connectionState))setMediaConnection('failed');};
+  [cameraStreamRef.current,screenStreamRef.current].filter(Boolean).forEach(stream=>stream!.getTracks().forEach(track=>pc.addTrack(track,stream!)));
+  try{
+   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+   await sendMediaSignal('offer',{type:pc.localDescription?.type,sdp:pc.localDescription?.sdp});
+   let after='';
+   mediaPollRef.current=window.setInterval(async()=>{
+    if(mediaNegotiationRef.current||!mediaPeerRef.current)return;
+    mediaNegotiationRef.current=true;
+    try{
+     const inbox=await upecAuthApi.assessmentMediaSignals(token(),attempt,after);
+     for(const signal of inbox.signals||[]){
+      after=signal.created_at;
+      if(signal.message_type==='answer'&&pc.signalingState==='have-local-offer'&&typeof signal.payload.sdp==='string'){
+       await pc.setRemoteDescription({type:'answer',sdp:signal.payload.sdp});
+      }else if(signal.message_type==='ice-candidate'&&signal.payload.candidate){
+       try{await pc.addIceCandidate(signal.payload.candidate as RTCIceCandidateInit);}catch{}
+      }else if(signal.message_type==='hangup'){await stopMediaPeer();return;}
+     }
+    }catch{}finally{mediaNegotiationRef.current=false;}
+   },1500);
+  }catch(e){await stopMediaPeer();setMediaConnection('failed');setMediaNotice(e instanceof Error?e.message:'Unable to start the secure media connection.');}
+ },[attempt,mediaConsent,sendMediaSignal,stopMediaPeer]);
  const stopMedia=useCallback((kind:'camera'|'screen_share')=>{const ref=kind==='camera'?cameraStreamRef:screenStreamRef;ref.current?.getTracks().forEach(track=>track.stop());ref.current=null;if(kind==='camera')setCameraState('off');else setScreenState('off');void reportMedia(kind,'stopped');},[reportMedia]);
+ useEffect(()=>{if(remoteMediaRef.current&&remoteMediaStream)remoteMediaRef.current.srcObject=remoteMediaStream;},[remoteMediaStream]);
  useEffect(()=>{if(cameraVideoRef.current&&cameraStreamRef.current)cameraVideoRef.current.srcObject=cameraStreamRef.current;},[cameraState]);
- useEffect(()=>()=>{cameraStreamRef.current?.getTracks().forEach(t=>t.stop());screenStreamRef.current?.getTracks().forEach(t=>t.stop());},[]);
- const startCamera=async()=>{if(!attempt||!mediaConsent)return;if(!navigator.mediaDevices?.getUserMedia){setCameraState('unsupported');void reportMedia('camera','unsupported');return;}void reportMedia('camera','requested');try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});cameraStreamRef.current=stream;stream.getVideoTracks().forEach(track=>track.addEventListener('ended',()=>{setCameraState('off');void reportMedia('camera','stopped');},{once:true}));setCameraState('active');setMediaNotice('Camera preview is active on this device. It is not being streamed to staff.');void reportMedia('camera','active');}catch(e){setCameraState('denied');setMediaNotice(e instanceof Error?e.message:'Camera permission was not granted.');void reportMedia('camera','denied');}};
- const startScreenShare=async()=>{if(!attempt||!mediaConsent)return;if(!navigator.mediaDevices?.getDisplayMedia){setScreenState('unsupported');void reportMedia('screen_share','unsupported');return;}void reportMedia('screen_share','requested');try{const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});screenStreamRef.current=stream;stream.getVideoTracks().forEach(track=>track.addEventListener('ended',()=>{setScreenState('off');void reportMedia('screen_share','stopped');},{once:true}));setScreenState('active');setMediaNotice('Screen sharing is active on this device only. It is not being streamed to staff.');void reportMedia('screen_share','active');}catch(e){setScreenState('denied');setMediaNotice(e instanceof Error?e.message:'Screen-sharing permission was not granted.');void reportMedia('screen_share','denied');}};
- const back=()=>{cameraStreamRef.current?.getTracks().forEach(t=>t.stop());screenStreamRef.current?.getTracks().forEach(t=>t.stop());cameraStreamRef.current=null;screenStreamRef.current=null;setCameraState('off');setScreenState('off');setMediaConsent(false);setAttempt('');setQuestions([]);setExpires('');setResult(null);setCorrections(null);setError('');setMediaNotice('');void refresh();};
+ useEffect(()=>()=>{if(mediaPollRef.current!==null)window.clearInterval(mediaPollRef.current);mediaPeerRef.current?.close();cameraStreamRef.current?.getTracks().forEach(t=>t.stop());screenStreamRef.current?.getTracks().forEach(t=>t.stop());},[]);
+ const startCamera=async()=>{if(!attempt||!mediaConsent)return;if(!navigator.mediaDevices?.getUserMedia){setCameraState('unsupported');void reportMedia('camera','unsupported');return;}void reportMedia('camera','requested');try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});cameraStreamRef.current=stream;stream.getVideoTracks().forEach(track=>track.addEventListener('ended',()=>{setCameraState('off');void reportMedia('camera','stopped');},{once:true}));setCameraState('active');setMediaNotice('Camera permission granted. Connecting to the authorised examination supervisor…');void reportMedia('camera','active');void startMediaPeer();}catch(e){setCameraState('denied');setMediaNotice(e instanceof Error?e.message:'Camera permission was not granted.');void reportMedia('camera','denied');}};
+ const startScreenShare=async()=>{if(!attempt||!mediaConsent)return;if(!navigator.mediaDevices?.getDisplayMedia){setScreenState('unsupported');void reportMedia('screen_share','unsupported');return;}void reportMedia('screen_share','requested');try{const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});screenStreamRef.current=stream;stream.getVideoTracks().forEach(track=>track.addEventListener('ended',()=>{setScreenState('off');void reportMedia('screen_share','stopped');},{once:true}));setScreenState('active');setMediaNotice('Screen permission granted. Connecting to the authorised examination supervisor…');void reportMedia('screen_share','active');void startMediaPeer();}catch(e){setScreenState('denied');setMediaNotice(e instanceof Error?e.message:'Screen-sharing permission was not granted.');void reportMedia('screen_share','denied');}};
+ const back=()=>{void stopMediaPeer();cameraStreamRef.current?.getTracks().forEach(t=>t.stop());screenStreamRef.current?.getTracks().forEach(t=>t.stop());cameraStreamRef.current=null;screenStreamRef.current=null;setCameraState('off');setScreenState('off');setMediaConsent(false);setAttempt('');setQuestions([]);setExpires('');setResult(null);setCorrections(null);setError('');setMediaNotice('');void refresh();};
  return <section className="mt-6 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-7" aria-labelledby="institutional-tests">
   <header className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="institutional-tests" className="text-lg font-bold text-[#111a43]">Scheduled examinations</h3><p className="mt-1 text-sm text-slate-600">School examinations are separate from your personal practice.</p></div>{(attempt||corrections)&&<button type="button" onClick={back} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Back to examinations</button>}</header>
   {error&&<p role="alert" className="my-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -68,6 +117,11 @@ export default function InstitutionalAssessments(){
     <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
      <div className="rounded-lg bg-slate-50 p-2"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Camera · {cameraState}</span>{cameraState==='active'?<button type="button" onClick={()=>stopMedia('camera')} className="text-xs font-semibold text-red-700">Stop</button>:<button type="button" disabled={!mediaConsent} onClick={()=>void startCamera()} className="rounded-lg bg-[#111a43] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><Camera size={13} className="mr-1 inline"/>Enable camera</button>}</div>{cameraState==='active'&&<video ref={cameraVideoRef} autoPlay muted playsInline className="mt-2 aspect-video w-full rounded-lg bg-slate-900 object-cover"/>}</div>
      <div className="rounded-lg bg-slate-50 p-2"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Screen · {screenState}</span>{screenState==='active'?<button type="button" onClick={()=>stopMedia('screen_share')} className="text-xs font-semibold text-red-700">Stop</button>:<button type="button" disabled={!mediaConsent} onClick={()=>void startScreenShare()} className="rounded-lg bg-[#111a43] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"><MonitorUp size={13} className="mr-1 inline"/>Share screen</button>}</div><p className="mt-2 text-[11px] text-slate-500">Your browser will let you choose which screen or window to share.</p></div>
+    </div>
+    <div className="mt-3 rounded-lg border border-slate-200 p-3">
+     <p className="text-xs font-semibold text-[#111a43]">Supervisor connection: {mediaConnection}</p>
+     {remoteMediaStream&&<video ref={remoteMediaRef} autoPlay playsInline className="mt-2 aspect-video w-full rounded-lg bg-slate-900 object-contain"/>}
+     <p className="mt-1 text-[11px] text-slate-500">Live media is available only while you grant permission. Connection availability depends on your network.</p>
     </div>{mediaNotice&&<p role="status" className="mt-2 text-xs text-slate-600">{mediaNotice}</p>}
    </section>
    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#111a43] p-3 text-white"><div className="flex items-center gap-2"><Clock size={17}/><span role="timer" className="font-bold tabular-nums">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</span></div><div className="text-right text-xs">{answeredCount} of {questions.length} answered · {saveState}{lastSavedAt&&<span className="block text-[10px] text-slate-300">Saved {new Date(lastSavedAt).toLocaleTimeString()}</span>}</div></div>
