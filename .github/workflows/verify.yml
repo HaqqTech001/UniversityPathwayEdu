@@ -17,13 +17,13 @@ jobs:
         with:
           node-version: '22'
       - name: Install web dependencies
-        run: npm install --no-audit --no-fund 2>&1 | tee /tmp/web-install.log
+        run: npm install --no-audit --no-fund 
       - name: Run CBT logic and recovery tests
-        run: node --test src/portal/practiceEngine.test.js src/portal/practiceQuestions.test.js src/portal/practiceSelection.test.js src/portal/practicePaper.test.js src/portal/practiceHistory.test.js src/portal/sampleCbtSession.test.js src/registration/applicationSchema.test.js 2>&1 | tee /tmp/web-tests.log
+        run: node --test src/portal/practiceEngine.test.js src/portal/practiceQuestions.test.js src/portal/practiceSelection.test.js src/portal/practicePaper.test.js src/portal/practiceHistory.test.js src/portal/sampleCbtSession.test.js src/registration/applicationSchema.test.js 
       - name: Lint web application
-        run: npm run lint 2>&1 | tee /tmp/web-lint.log
+        run: npm run lint 
       - name: Build web application
-        run: npm run build 2>&1 | tee /tmp/web-build.log
+        run: npm run build 
       - name: Preserve web diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -43,9 +43,9 @@ jobs:
         with:
           node-version: '22'
       - name: Install operations dependencies
-        run: npm install --no-audit --no-fund 2>&1 | tee /tmp/ops-install.log
+        run: npm install --no-audit --no-fund 
       - name: Build operations application
-        run: npm run build 2>&1 | tee /tmp/ops-build.log
+        run: npm run build 
       - name: Preserve operations diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,12 +66,12 @@ jobs:
         with:
           node-version: '22'
       - name: Install API dependencies
-        run: npm install --no-audit --no-fund 2>&1 | tee /tmp/api-install.log
+        run: npm install --no-audit --no-fund 
       - name: Run API tests
-        run: npm test 2>&1 | tee /tmp/api-tests.log
+        run: npm test 
       - name: Check API JavaScript syntax
         run: |
-          for file in src/*.js; do node --check "$file" || exit 1; done 2>&1 | tee /tmp/api-syntax.log
+          for file in src/*.js; do node --check "$file" || exit 1; done 
       - name: Preserve API diagnostics
         if: always()
         uses: actions/upload-artifact@v4
