@@ -911,7 +911,16 @@ router.get('/finance/application-receipts',permit('finance.manage'),wrap(async(r
  if(status!=='all')query=query.eq('review_status',status==='approved'?'verified':status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- const receipts=(data||[]).map(row=>({...row,review_status:row.review_status==='verified'?'approved':row.review_status}));
+ const studentIds=[...new Set((data||[]).map(row=>row.student_account_id).filter(Boolean))];
+ const applicationIds=[...new Set((data||[]).map(row=>row.application_id).filter(Boolean))];
+ const [students,applications]=await Promise.all([
+  studentIds.length?db.from('local_accounts').select('id,full_name,email,student_id').in('id',studentIds):Promise.resolve({data:[],error:null}),
+  applicationIds.length?db.from('local_student_applications').select('id,reference_number,programme,academic_session,status').in('id',applicationIds):Promise.resolve({data:[],error:null})
+ ]);
+ if(students.error)throw students.error;if(applications.error)throw applications.error;
+ const studentMap=new Map((students.data||[]).map(row=>[row.id,row]));
+ const applicationMap=new Map((applications.data||[]).map(row=>[row.id,row]));
+ const receipts=(data||[]).map(row=>({...row,student:studentMap.get(row.student_account_id)||null,application:applicationMap.get(row.application_id)||null,review_status:row.review_status==='verified'?'approved':row.review_status}));
  res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/application-receipts/:id/details',permit('finance.manage'),wrap(async(req,res)=>{

@@ -63,6 +63,14 @@ type FinanceTab = 'Overview' | 'Bank Accounts' | 'Transactions' | 'Fee Catalogue
 const financeTabs: FinanceTab[] = ['Overview','Bank Accounts','Fee Catalogue','Monthly Invoices','Registration Invoices','Receipt Review','Extramural Payments','Transactions','Reports'];
 export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
+  useEffect(()=>{
+    try{
+      const raw=sessionStorage.getItem('upec_admin_pending_notification_target');
+      if(!raw)return;
+      const target=JSON.parse(raw) as {actionUrl?:string;category?:string};
+      if(target.category==='application'&&String(target.actionUrl||'').includes('receiptId='))setActiveTab('Receipt Review');
+    }catch{/* Ignore malformed notification context. */}
+  },[]);
   const [refreshKey,setRefreshKey]=useState(0);
   const [pendingReceiptCount,setPendingReceiptCount]=useState(0);
   useEffect(()=>{
