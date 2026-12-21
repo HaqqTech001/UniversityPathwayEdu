@@ -28,7 +28,7 @@ export async function sendEmail({ to, subject, text, html, sender: senderType = 
   const senderKey = senderConfig[senderType];
   if (!senderKey) throw new Error('Unsupported email sender: ' + senderType);
   // MAIL_FROM remains a backward-compatible fallback for the default automated sender.
-  const legacyDefault = senderType === 'noreply' ? process.env.MAIL_FROM?.trim() : '';
+  const legacyDefault = senderType === 'noreply' ? process.env.MAIL_FROM?.trim() : senderType === 'support' ? (process.env.MAIL_FROM?.trim() || process.env.MAIL_FROM_NOREPLY?.trim()) : '';
   const sender = process.env[senderKey]?.trim() || legacyDefault || required(senderKey);
   const senderReplyToKey = senderType === 'support' ? 'MAIL_REPLY_TO_SUPPORT' : senderType === 'admissions' ? 'MAIL_REPLY_TO_ADMISSIONS' : 'MAIL_REPLY_TO_NOREPLY';
   const configuredReplyTo = replyTo?.trim()
