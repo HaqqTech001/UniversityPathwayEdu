@@ -12,6 +12,7 @@ import staffPortal from './staff-portal.js';
 import {supabaseAdmin,supabaseProjectRef} from './db.js';
 import {signToken} from './security.js';
 import {getMailer} from './mail.js';
+import {sendEmail} from './mail.js';
 const requiredSecrets=['JWT_SECRET','OTP_SECRET','AUTH_PASSWORD_PEPPER'];
 const invalidSecrets=requiredSecrets.filter(key=>!process.env[key]||process.env[key].trim().length<32||process.env[key].startsWith('replace_with_'));
 if(invalidSecrets.length){console.error('UPEC startup blocked: configure '+invalidSecrets.join(', ')+' in apps/api/.env (each requires a distinct random value of at least 32 characters).');process.exit(1);}
@@ -41,6 +42,31 @@ app.use((req,res,next)=>{
 app.use('/api/blog',publicBlog);
 app.use('/api/site-content',siteContentPublic);
 app.use('/api/news',educationNews);
+const contactEnquiryRate=new Map();
+app.post('/api/contact/enquiry',async(req,res)=>{
+ const now=Date.now(),ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',')[0].trim();
+ const recent=contactEnquiryRate.get(ip)||[];
+ const active=recent.filter(time=>now-time<60*60*1000);
+ if(active.length>=5)return res.status(429).json({error:'Too many enquiries from this connection. Please try again later.'});
+ const {name,email,phone,topic,message,website}=req.body||{};
+ if(typeof website==='string'&&website.trim())return res.status(200).json({accepted:true});
+ const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+ const safeName=clean(name,120),safeEmail=clean(email,254),safePhone=clean(phone,40),safeTopic=clean(topic,120),safeMessage=clean(message,5000);
+ if(safeName.length<2||safeMessage.length<10||(!safeEmail&&!safePhone))return res.status(400).json({error:'Enter your name, a valid contact method and a message of at least 10 characters.'});
+ if(safeEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail))return res.status(400).json({error:'Enter a valid email address.'});
+ if(/[\r\n]/.test(safeEmail))return res.status(400).json({error:'Invalid email address.'});
+ contactEnquiryRate.set(ip,[...active,now]);
+ try{
+  const subject='Website enquiry — '+safeTopic;
+  const text=['A new enquiry was submitted through the University Pathway website.','','Name: '+safeName,'Email: '+(safeEmail||'Not provided'),'Phone: '+(safePhone||'Not provided'),'Topic: '+safeTopic,'','Message:',safeMessage].join('\n');
+  const result=await sendEmail({to:process.env.CONTACT_ENQUIRY_TO?.trim()||'unipathway2020@gmail.com',subject,text,sender:'support',replyTo:safeEmail||undefined});
+  res.status(202).json({accepted:true,message:'Your enquiry has been sent successfully.',messageId:result.messageId});
+ }catch(error){
+  console.error('Contact enquiry email failed:',String(error?.message||error).slice(0,300));
+  res.status(503).json({error:'We could not send your enquiry right now. Please try again shortly.'});
+ }
+});
+
 app.use('/api/auth',localAuth);
 app.use('/api/student',studentPortal);
 app.use('/api/student/finance/bachs',studentBachsPayments);
