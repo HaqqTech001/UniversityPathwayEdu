@@ -107,7 +107,10 @@ async function verifyCode(account,purpose,code) {
   if(consumeError)throw consumeError;
   return true;
 }
-const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(err=>{\n  if(err?.status===429){const retryAfterSeconds=Math.max(1,Number(err.retryAfterSeconds)||60);res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:err.message||'Please wait before requesting another code.',retryAfterSeconds});}\n  next(err);\n});
+const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(err=>{
+  if(err?.status===429){const retryAfterSeconds=Math.max(1,Number(err.retryAfterSeconds)||60);res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:err.message||'Please wait before requesting another code.',retryAfterSeconds});}
+  next(err);
+});
 router.post('/register',wrap(async(req,res)=>{
   const {fullName,phone,password}=req.body||{},email=normalize(req.body?.email);
   if(!emailPattern.test(email))return respond(res,400,'Enter a valid email address.');
