@@ -81,6 +81,20 @@ async function issueCode(account, purpose) {
     throw deliveryError;
   }
 }
+async function sendWelcomeEmail(account) {
+  const { data: profile, error } = await db.from('local_accounts')
+    .select('full_name').eq('id', account.id).maybeSingle();
+  if (error) throw error;
+  const firstName = String(profile?.full_name || 'there').trim().split(/\\s+/)[0] || 'there';
+  const safeName = firstName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  await sendEmail({
+    sender: 'noreply',
+    to: account.email,
+    subject: 'Welcome to University Pathway Educational Consult',
+    text: `Hello ${firstName},\\n\\nYour email address has been verified and your University Pathway student account is now active.\\n\\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\\n\\nWelcome aboard,\\nUniversity Pathway Educational Consult`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px;color:#111A43">Welcome, ${safeName}!</h1><p>Your email address has been verified and your student account is now active.</p><p>Your next step is to sign in and complete your student profile. You can then proceed with your programme registration.</p><p style="margin-top:28px">We look forward to supporting your academic journey.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult</p></div>`
+  });
+}
 async function verifyCode(account,purpose,code) {
   const {data:challenge,error}=await db.from('local_auth_challenges').select('*').eq('account_id',account.id).eq('purpose',purpose).is('consumed_at',null).order('created_at',{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;
@@ -220,19 +234,8 @@ router.post('/verify',wrap(async(req,res)=>{
 
   // Verification is already committed; welcome delivery is best-effort and must not
   // turn a successful verification into a failed response or send on every login.
-  try {
-    const {data:profile,error:profileError}=await db.from('local_accounts')
-      .select('full_name').eq('id',account.id).maybeSingle();
-    if(profileError)throw profileError;
-    const firstName=String(profile?.full_name||'there').trim().split(/\\s+/)[0]||'there';
-    await sendEmail({
-      sender:'noreply',
-      to:account.email,
-      subject:'Welcome to University Pathway Educational Consult',
-      text:`Hello ${firstName},\\n\\nYour email address has been verified and your University Pathway student account is now active.\\n\\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\\n\\nWelcome aboard,\\nUniversity Pathway Educational Consult`,
-      html:`<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px;color:#111A43">Welcome!</h1><p>Your email address has been verified and your student account is now active.</p><p>Your next step is to sign in and complete your student profile. You can then proceed with your programme registration.</p><p style="margin-top:28px">We look forward to supporting your academic journey.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult</p></div>`
-    });
-  } catch(welcomeError) {
+  try { await sendWelcomeEmail(account); }
+  catch(welcomeError) {
     console.error('Welcome email delivery failed after successful verification:',welcomeError?.code||'delivery_error');
   }
   res.json({message:'Email verified', studentId: studentId || null});
@@ -403,6 +406,7 @@ router.post('/google',wrap(async(req,res)=>{
     return respond(res,401,'Google could not verify this account. Please use a verified Google email address.');
   }
 
+  let shouldSendWelcome = false;
   let {data:account,error:lookupError}=await db.from('local_accounts')
     .select('id,email,full_name,phone,verified_at,student_id,google_sub')
     .eq('google_sub',identity.sub).maybeSingle();
@@ -417,6 +421,7 @@ router.post('/google',wrap(async(req,res)=>{
       if(emailAccount.google_sub&&emailAccount.google_sub!==identity.sub){
         return respond(res,409,'This email is already linked to another Google account. Sign in using your existing method.');
       }
+      shouldSendWelcome = !emailAccount.verified_at;
       const {data:linked,error:linkError}=await db.from('local_accounts').update({
         google_sub:identity.sub,
         verified_at:emailAccount.verified_at||new Date().toISOString(),
@@ -427,6 +432,7 @@ router.post('/google',wrap(async(req,res)=>{
       if(linkError)throw linkError;
       account=linked;
     }else{
+      shouldSendWelcome = true;
       const randomPassword=crypto.randomBytes(48).toString('hex');
       const {data:created,error:createError}=await db.from('local_accounts').insert({
         email,
@@ -445,6 +451,7 @@ router.post('/google',wrap(async(req,res)=>{
   }
 
   if(!account.verified_at){
+    shouldSendWelcome = true;
     const {data:verifiedAccount,error:verifyError}=await db.from('local_accounts').update({verified_at:new Date().toISOString(),updated_at:new Date().toISOString()})
       .eq('id',account.id).select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
     if(verifyError)throw verifyError;
@@ -452,6 +459,12 @@ router.post('/google',wrap(async(req,res)=>{
   }
   let studentId=account.student_id;
   if(!studentId)studentId=await assignStudentId(account.id,new Date());
+  if(shouldSendWelcome){
+    try { await sendWelcomeEmail(account); }
+    catch(welcomeError) {
+      console.error('Google account welcome email delivery failed:',welcomeError?.code||'delivery_error');
+    }
+  }
   res.json({
     token:signToken({sub:account.id,role:'student'},7*24*60*60),
     user:{id:account.id,studentId:studentId||null,email:account.email,fullName:account.full_name,phone:account.phone||'',isEmailVerified:true}
