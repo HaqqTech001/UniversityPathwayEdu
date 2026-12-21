@@ -13,11 +13,15 @@ declare global {
   }
 }
 
+const INSTALLED_KEY = 'upec_pwa_installed_v1';
+const DISMISSED_KEY = 'upec_pwa_install_dismissed_v1';
+function readFlag(key: string): boolean { try { return localStorage.getItem(key) === '1'; } catch { return false; } }
+function writeFlag(key: string, value: boolean) { try { if (value) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch {} }
 function isAppInstalled() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
   const iosStandalone = navigator.standalone === true;
   const androidAppReferrer = document.referrer.startsWith('android-app://');
-  return Boolean(standalone || iosStandalone || androidAppReferrer);
+  return Boolean(standalone || iosStandalone || androidAppReferrer || readFlag(INSTALLED_KEY));
 }
 
 function isAppleMobile() {
@@ -30,32 +34,37 @@ export default function PwaInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstructions, setShowInstructions] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let revealTimer: number | undefined;
+    let initialTimer: number | undefined;
+    const publishOpen = () => window.dispatchEvent(new Event('upec-install-prompt-open'));
+    const publishClosed = () => window.dispatchEvent(new Event('upec-install-prompt-closed'));
+    const markInstalled = () => { writeFlag(INSTALLED_KEY, true); writeFlag(DISMISSED_KEY, false); setVisible(false); setShowInstructions(false); setDeferredPrompt(null); publishClosed(); };
     const displayMode = window.matchMedia('(display-mode: standalone)');
     const syncInstalledState = () => {
-      if (isAppInstalled()) {
-        setVisible(false);
-        setShowInstructions(false);
-        return;
-      }
+      if (isAppInstalled()) { markInstalled(); setReady(true); return; }
+      setReady(true);
+      if (readFlag(DISMISSED_KEY)) { setVisible(false); publishClosed(); return; }
       if (revealTimer !== undefined) window.clearTimeout(revealTimer);
-      revealTimer = window.setTimeout(() => setVisible(true), 900);
+      if (initialTimer !== undefined) window.clearTimeout(initialTimer);
+      revealTimer = window.setTimeout(() => { if (!isAppInstalled() && !readFlag(DISMISSED_KEY)) { setVisible(true); publishOpen(); } }, 5500);
     };
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setDeferredPrompt(event as BeforeInstallPromptEvent);
-      if (!isAppInstalled()) setVisible(true);
+      if (!isAppInstalled() && !readFlag(DISMISSED_KEY)) {
+        if (revealTimer !== undefined) window.clearTimeout(revealTimer);
+        revealTimer = window.setTimeout(() => { setVisible(true); publishOpen(); }, 5500);
+      }
     };
     const onInstalled = () => {
-      setVisible(false);
-      setShowInstructions(false);
-      setDeferredPrompt(null);
+      markInstalled();
       notifyPortal('success', 'University Pathway has been installed successfully.');
     };
 
-    syncInstalledState();
+    initialTimer = window.setTimeout(syncInstalledState, 0);
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onInstalled);
     displayMode.addEventListener?.('change', syncInstalledState);
@@ -64,10 +73,11 @@ export default function PwaInstallPrompt() {
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
       window.removeEventListener('appinstalled', onInstalled);
       displayMode.removeEventListener?.('change', syncInstalledState);
+      publishClosed();
     };
   }, []);
 
-  if (!visible || isAppInstalled()) return null;
+  if (!ready || !visible || isAppInstalled()) return null;
 
   const install = async () => {
     if (!deferredPrompt) {
@@ -78,7 +88,8 @@ export default function PwaInstallPrompt() {
     try {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') setVisible(false);
+      if (choice.outcome === 'accepted') { setVisible(false); writeFlag(INSTALLED_KEY, true); publishClosed(); }
+      else { setVisible(false); publishClosed(); writeFlag(DISMISSED_KEY, true); }
       setDeferredPrompt(null);
     } catch {
       setShowInstructions(true);
@@ -99,7 +110,7 @@ export default function PwaInstallPrompt() {
             <p className="text-sm font-extrabold text-[#111A43]">Install University Pathway</p>
             <p className="mt-1 text-xs leading-5 text-slate-600">Add the app to your device for quicker access and a full-screen experience.</p>
           </div>
-          <button type="button" onClick={() => { setVisible(false); setShowInstructions(false); }} aria-label="Dismiss install notice" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <button type="button" onClick={() => { setVisible(false); setShowInstructions(false); writeFlag(DISMISSED_KEY, true); publishClosed(); }} aria-label="Dismiss install notice" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
             <X size={17} />
           </button>
         </div>
