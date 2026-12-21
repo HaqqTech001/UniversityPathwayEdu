@@ -125,6 +125,11 @@ type Attempt = {
   remaining_seconds?: number;
   tab_focus_lost_count?: number | null;
   current_question_index?: number | null;
+  camera_status?: 'not_requested' | 'requested' | 'active' | 'stopped' | 'denied' | 'unsupported';
+  screen_share_status?: 'not_requested' | 'requested' | 'active' | 'stopped' | 'denied' | 'unsupported';
+  camera_consent_at?: string | null;
+  screen_share_consent_at?: string | null;
+  media_status_updated_at?: string | null;
 };
 
 type ResultRecord = {
@@ -2639,6 +2644,8 @@ export default function AdminCbtPage() {
                           <td className="py-2.5 px-3 tabular-nums text-slate-600">{attempt.status==='in-progress'?Math.floor((attempt.remaining_seconds||0)/60)+'m '+((attempt.remaining_seconds||0)%60)+'s':'—'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</td>
                           <td className="py-2.5 px-3 text-right text-slate-600">{attempt.tab_focus_lost_count??'—'}</td>
+                          <td className="py-2.5 px-3 text-slate-600">{attempt.camera_status||'Not requested'}</td>
+                          <td className="py-2.5 px-3 text-slate-600">{attempt.screen_share_status||'Not requested'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.current_question_index===null||attempt.current_question_index===undefined?'—':attempt.current_question_index+1}</td>
                           <td className="py-2.5 px-3"><button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="font-semibold text-[#111A43] underline underline-offset-2">View activity</button></td>
                           <td className="py-2.5 px-3 text-right font-bold text-[#111A43]">
