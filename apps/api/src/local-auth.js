@@ -103,9 +103,16 @@ async function verifyCode(account,purpose,code) {
   if(updateError)throw updateError;
   if(!updated)return false;
   if(!equalHash(challenge.token_hash,hashCode(account.id,purpose,code)))return false;
-  const {error:consumeError}=await db.from('local_auth_challenges').update({consumed_at:new Date().toISOString()}).eq('id',challenge.id).is('consumed_at',null);
+  // Consume with a compare-and-set and require the row to be returned.
+  // A second concurrent request with the same valid OTP must not also succeed.
+  const {data:consumed,error:consumeError}=await db.from('local_auth_challenges')
+    .update({consumed_at:new Date().toISOString()})
+    .eq('id',challenge.id)
+    .is('consumed_at',null)
+    .select('id')
+    .maybeSingle();
   if(consumeError)throw consumeError;
-  return true;
+  return !!consumed;
 }
 const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(err=>{
   if(err?.status===429){const retryAfterSeconds=Math.max(1,Number(err.retryAfterSeconds)||60);res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:err.message||'Please wait before requesting another code.',retryAfterSeconds});}
