@@ -63,7 +63,7 @@ interface AuthContextType {
   login: (identifier: string, pass: string, rememberMe?: boolean) => Promise<{ success: boolean; error?: string; requiresEmailVerification?: boolean; email?: string; resendAfterSeconds?: number }>;
   loginWithGoogle: (credential: string) => Promise<{ success: boolean; error?: string }>;
   loginAsDemoStudent: () => void;
-  registerAccount: (fullName: string, email: string, phone: string, pass: string) => Promise<{ success: boolean; studentId?: string; emailPending?: boolean; error?: string }>;
+  registerAccount: (fullName: string, email: string, phone: string, pass: string) => Promise<{ success: boolean; studentId?: string; emailPending?: boolean; resendAfterSeconds?: number; error?: string }>;
   verifyEmail: (code: string, email?: string) => Promise<boolean>;
   logout: () => void;
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
@@ -221,7 +221,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const registerAccount=async(fullName:string,email:string,phone:string,pass:string)=>{
     try{
       const res = await upecAuthApi.register(fullName,email,phone,pass);
-      return {success:true, studentId: res.studentId, emailPending: !!res.emailPending};
+      return {success:true, studentId: res.studentId, emailPending: !!res.emailPending, resendAfterSeconds: res.resendAfterSeconds};
     }
     catch(error){return {success:false,error:error instanceof Error?error.message:'Registration failed'};}
   };
