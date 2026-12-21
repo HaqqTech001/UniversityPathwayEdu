@@ -874,6 +874,7 @@ router.get('/assessments/:id/attempts/:attemptId/media-signals',grant(...questio
  if(examError)throw examError;
  if(!exam)return res.status(404).json({error:'Assessment not found.'});
  if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ await db.from('upec_cbt_media_signals').delete().lt('expires_at',new Date().toISOString());
  const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,student_account_id,submitted_at').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
  if(attemptError)throw attemptError;
  if(!attempt)return res.status(404).json({error:'Attempt not found.'});
