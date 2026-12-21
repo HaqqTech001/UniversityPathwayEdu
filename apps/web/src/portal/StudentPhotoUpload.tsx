@@ -3,7 +3,7 @@ import {Camera,ImagePlus,UserRound,Check,X,RotateCcw} from 'lucide-react';
 import {getStudentToken} from '../context/AuthContext';
 import {startUpecProcessing} from '../lib/upecProcessing';
 const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
-export default function StudentPhotoUpload({fullName,email}:{fullName?:string;email?:string}){
+export default function StudentPhotoUpload({fullName,email,compact=false}:{fullName?:string;email?:string;compact?:boolean}){
  const camera=useRef<HTMLInputElement>(null),gallery=useRef<HTMLInputElement>(null);
  const [file,setFile]=useState<File|null>(null),[photo,setPhoto]=useState<string|null>(null),[preview,setPreview]=useState<string|null>(null);
  const [chooser,setChooser]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -21,9 +21,9 @@ export default function StudentPhotoUpload({fullName,email}:{fullName?:string;em
   await api('/confirm',{path:signed.path,mimeType:file.type});const updated=await api('');
   setPhoto(updated.url);setFile(null);setNotice('Profile photograph updated.');
  }catch(e){setError(e instanceof Error?e.message:'Unable to save photo.');}finally{setSaving(false);processing.end();}};
- return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="passport-heading">
-  <div className="mb-5"><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#c62839]">My profile</p><h3 id="passport-heading" className="mt-1 text-lg font-bold text-[#111A43]">Personal identity</h3><p className="mt-1 text-sm text-slate-500">Your photograph and account details.</p></div>
-  <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+ return <section className={`w-full min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm ${compact?"p-3 sm:p-7":"p-5 sm:p-7"}`} aria-labelledby="passport-heading">
+  <div className={compact?"mb-3 sm:mb-5":"mb-5"}><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#c62839]">My profile</p><h3 id="passport-heading" className="mt-1 text-lg font-bold text-[#111A43]">Personal identity</h3><p className="mt-1 text-sm text-slate-500">Your photograph and account details.</p></div>
+  <div className={`flex min-w-0 flex-col ${compact?"gap-3 sm:gap-5":"gap-5"} sm:flex-row sm:items-center`}>
    <button type="button" aria-label="Change passport photograph" onClick={()=>setChooser(v=>!v)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();select(e.dataTransfer.files[0]);}} className="group relative flex h-40 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#c3cee2] bg-slate-50 outline-none transition duration-300 hover:border-[#c62839] focus-visible:ring-4 focus-visible:ring-red-200">
     {preview||photo?<img src={preview||photo||''} alt="Passport photograph" className="h-full w-full object-cover"/>:<UserRound size={46} className="text-slate-400"/>}
     <span className="absolute bottom-2 right-2 rounded-full bg-[#c62839] p-2 text-white shadow"><Camera size={15}/></span>
