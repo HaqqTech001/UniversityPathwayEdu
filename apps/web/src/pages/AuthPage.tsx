@@ -586,7 +586,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
                       </span>
                     )}
                   </div>
-                  <div className="relative">
+                  <div className="relative">0
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                       {/^UP\//i.test(loginIdentifier.trim()) ? (
                         <Hash size={16} className="text-[#c62839]" />
