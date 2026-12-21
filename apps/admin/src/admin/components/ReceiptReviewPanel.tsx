@@ -20,6 +20,14 @@ export default function ReceiptReviewPanel(){
  useEffect(()=>{const refreshPanel=()=>setRefresh(v=>v+1);window.addEventListener('upec-admin-refresh-active-module',refreshPanel);const timer=window.setInterval(()=>setRefresh(v=>v+1),30000);return()=>{window.removeEventListener('upec-admin-refresh-active-module',refreshPanel);window.clearInterval(timer);};},[]);
  const counts=useMemo(()=>({pending:receipts.filter(r=>r.review_status==='pending').length,approved:receipts.filter(r=>r.review_status==='approved').length,rejected:receipts.filter(r=>r.review_status==='rejected').length}),[receipts]);
  const preview=async(r:Receipt)=>{setError('');setPreviewing(r.id);try{const d=await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(r.id)+'/preview',{headers:auth()}));const url=d.previewUrl||d.url;if(typeof url!=='string'||!url.startsWith('https://'))throw Error('Unable to open this receipt.');setPreviewFile({url,mime:r.mime_type||d.mimeType||'application/pdf'});}catch(e){setError(e instanceof Error?e.message:'Unable to open this receipt.');}finally{setPreviewing(null);}};
+ const [autoOpenedReceipt,setAutoOpenedReceipt]=useState(false);
+ useEffect(()=>{
+  if(autoOpenedReceipt||!targetReceiptId||kind!=='application')return;
+  const target=receipts.find(receipt=>receipt.id===targetReceiptId);
+  if(!target)return;
+  setAutoOpenedReceipt(true);
+  void preview(target);
+ },[autoOpenedReceipt,targetReceiptId,kind,receipts]);
  const submitReview=async()=>{if(!decision)return;const {receipt,status:choice}=decision;if(choice==='rejected'&&reason.trim().length<5){setError('Please provide a rejection reason of at least five characters.');return;}const processing=startUpecProcessing(choice==='approved'?'Approving payment…':'Rejecting receipt…');setSaving(receipt.id);setError('');setNotice('');try{await read(await fetch(endpoint(kind)+'/'+encodeURIComponent(receipt.id)+'/review',{method:'PATCH',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify(kind==='registration'?{status:choice,...(choice==='rejected'?{reason:reason.trim()}:{})}:{status:choice})}));setNotice(choice==='approved'?'Payment approved and recorded.':'Receipt rejected. The student can now see the reason.');setDecision(null);setReason('');setRefresh(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Unable to review this receipt.');}finally{setSaving(null);processing.end();}};
  const student=(r:Receipt)=>r.student?.full_name||r.student?.student_id||'Student';
  const returnToApplication=(r:Receipt)=>{
