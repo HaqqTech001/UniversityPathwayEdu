@@ -405,9 +405,20 @@ router.post('/google',wrap(async(req,res)=>{
   if(!clientId)return respond(res,503,'Google sign-in is not configured yet.');
   if(!credential||credential.length>10000)return respond(res,400,'Google sign-in could not be verified.');
 
-  const verification=await fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(credential),{headers:{Accept:'application/json'}});
+  let verification;
+  try {
+    verification=await fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(credential),{
+      headers:{Accept:'application/json'},
+      signal:AbortSignal.timeout(10000)
+    });
+  } catch (error) {
+    if(error?.name==='TimeoutError'||error?.name==='AbortError')return respond(res,503,'Google sign-in is taking too long. Please try again.');
+    return respond(res,503,'Google sign-in is temporarily unavailable. Please try again.');
+  }
   if(!verification.ok)return respond(res,401,'Google sign-in could not be verified. Please try again.');
-  const identity=await verification.json();
+  let identity;
+  try { identity=await verification.json(); }
+  catch { return respond(res,401,'Google sign-in could not be verified. Please try again.'); }
   const issuerOk=['accounts.google.com','https://accounts.google.com'].includes(identity.iss);
   const expiry=Number(identity.exp||0);
   const email=normalize(identity.email);
