@@ -194,7 +194,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
 
     const processing = startUpecProcessing('Creating your student account and preparing email verification…');
     setAuthLoading(true);
-    let res: {success:boolean;studentId?:string;error?:string};
+    let res: {success:boolean;studentId?:string;emailPending?:boolean;error?:string};
     try { res = await registerAccount(regFullName, regEmail, regPhone, regPassword); }
     catch { res = {success:false,error:'Unable to create your account. Please try again.'}; }
     finally { setAuthLoading(false); processing.end(); }
@@ -207,10 +207,14 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       }
       setAuthMode('email-verify');
       setResendSeconds(60);
+      window.sessionStorage.setItem('upec_pending_verification_email',regEmail.trim());
+      window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+60000));
       setAuthSuccess(
-        res.studentId
-          ? `Account created! Your official Student ID is ${res.studentId}. A six-digit verification code has been dispatched to your email.`
-          : 'Account created. Check your inbox and spam folder for a six-digit verification code. If no email arrives, use Resend verification code.'
+        res.emailPending
+          ? 'Your account has been created, but the verification email could not be delivered. You can request another code when the countdown ends.'
+          : res.studentId
+            ? `Account created! Your official Student ID is ${res.studentId}. A six-digit verification code has been sent to your email.`
+            : 'Account created. Check your inbox and spam folder for your six-digit verification code.'
       );
     } else if (res.error?.includes('Account created but email delivery failed')) {
       setVerificationEmail(regEmail);
