@@ -947,6 +947,27 @@ router.post('/applications',wrap(async(req,res)=>{
     try{await queueEmail({key:'staff-email-'+key+':'+account.id,to:account.email,subject:'New programme application submitted | UPEC',text:fullName+' has submitted a '+programme+' programme application for '+academic_session+'.\\nApplication reference: '+data.reference_number+'.\\nOpen the staff portal to review the application.'});}catch(emailError){console.warn('Staff application email could not be queued:',emailError?.message||'delivery unavailable');}
    }
   }
+  // Finance receives a separate, receipt-linked alert only after the application
+  // has been created and the uploaded evidence has been linked to its reference.
+  const financeRecipients=(staff.data||[]).filter(member=>['super_admin','admin'].includes(member.role)||(member.permissions||[]).includes('finance.manage'));
+  if(financeRecipients.length){
+   const receiptKey='application-payment-receipt:'+evidenceId;
+   const receiptUrl='/admin#finance?kind=application&receiptId='+encodeURIComponent(evidenceId)+'&reference='+encodeURIComponent(data.reference_number);
+   const receiptBody=fullName+' submitted an application payment receipt for '+programme+' ('+academic_session+'). Application reference: '+data.reference_number+'. Receipt ID: '+evidenceId+'. Finance review is required.';
+   const financeRows=financeRecipients.map(member=>({staff_account_id:member.account_id,notification_key:receiptKey,category:'application',title:'Application payment receipt needs review',body:receiptBody,action_url:receiptUrl}));
+   const financeSaved=await db.from('upec_staff_notifications').upsert(financeRows,{onConflict:'staff_account_id,notification_key',ignoreDuplicates:true});
+   if(financeSaved.error)throw financeSaved.error;
+   const financeIds=financeRecipients.map(member=>member.account_id);
+   const financeAccounts=await db.from('local_accounts').select('id,email').in('id',financeIds);
+   if(financeAccounts.error)throw financeAccounts.error;
+   for(const member of financeRecipients){
+    try{await queuePush({key:'staff-'+receiptKey+':'+member.account_id,to:member.account_id,title:'Application receipt needs review',body:fullName+' · '+data.reference_number+' · Receipt '+evidenceId,url:receiptUrl,data:{type:'application_payment_receipt',receiptId:evidenceId,applicationId:data.id,reference:data.reference_number}});}catch(pushError){console.warn('Finance receipt push could not be queued:',pushError?.message||'delivery unavailable');}
+   }
+   for(const account of financeAccounts.data||[]){
+    if(!account.email)continue;
+    try{await queueEmail({key:'staff-email-'+receiptKey+':'+account.id,to:account.email,subject:'Application payment receipt requires review | University Pathway',text:fullName+' submitted an application payment receipt.\nApplication reference: '+data.reference_number+'\nReceipt ID: '+evidenceId+'\nProgramme: '+programme+'\nSession: '+academic_session+'\nOpen the Finance & Payments area in the staff portal to view the securely linked receipt and review it.'});}catch(emailError){console.warn('Finance receipt email could not be queued:',emailError?.message||'delivery unavailable');}
+   }
+  }
  }catch(notificationError){console.error('Application submitted but staff notification could not be recorded:',notificationError?.message||'notification unavailable');}
  res.status(201).json({application:data});
 }));
