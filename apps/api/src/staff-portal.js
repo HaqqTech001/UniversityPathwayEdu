@@ -352,7 +352,7 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
  if(error){
   if(error.code==='42501')return res.status(403).json({error:'Review permission denied.'});
   if(/not found/i.test(error.message))return res.status(404).json({error:'Application not found.'});
-  if(/invalid status|reason required|payment must be verified/i.test(error.message))return res.status(409).json({error:error.message});
+  if(error.code==='23514'||error.code==='55000'||/invalid status|reason required|payment.*(verified|approved)|receipt must be approved/i.test(error.message))return res.status(409).json({error:error.message});
   throw error;
  }
  if(!data?.length)return res.status(409).json({error:'Review could not be completed.'});
