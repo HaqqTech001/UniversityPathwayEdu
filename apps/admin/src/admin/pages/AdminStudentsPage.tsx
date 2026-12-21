@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { notifyPortal } from '../../components/PortalToasts';
 import { startUpecProcessing } from '../../utils/upecProcessing';
 import {
   Users,
@@ -218,16 +219,20 @@ export default function AdminStudentsPage() {
   const [reviewStatus,setReviewStatus]=useState('under_review');
   const [reviewNote,setReviewNote]=useState('');
   const [reviewSaving,setReviewSaving]=useState(false);
-  const [reviewFeedback,setReviewFeedback]=useState('');
+  const [reviewConfirmOpen,setReviewConfirmOpen]=useState(false);
   const submitReview=async()=>{
     if(!selectedStudent||!selectedStudent.applicationId||reviewSaving)return;
     const note=reviewNote.trim();
     if(['rejected','action_required'].includes(reviewStatus)&&note.length<5){
-      setReviewFeedback('Provide a reason of at least five characters.');return;
+      notifyPortal('warning','Provide a reason of at least five characters.');return;
     }
-    if(!window.confirm('Confirm application status change to '+reviewStatus.replace(/_/g,' ')+'?'))return;
+    setReviewConfirmOpen(true);
+  };
+  const confirmReview=async()=>{
+    if(!selectedStudent||!selectedStudent.applicationId||reviewSaving)return;
+    const note=reviewNote.trim();
     const processing=startUpecProcessing('Saving the admissions decision and updating the student record…');
-    setReviewSaving(true);setReviewFeedback('');
+    setReviewSaving(true);
     try{
       const token=sessionStorage.getItem('upec_admin_session');
       const response=await fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/applications/'+encodeURIComponent(selectedStudent.applicationId)+'/status',{
@@ -236,25 +241,16 @@ export default function AdminStudentsPage() {
       });
       let data=await response.json();
       if(!response.ok)throw new Error(data.error||'Could not save review.');
-      // Newly submitted applications must first enter the review queue. Preserve
-      // that audit transition, then apply the requested decision in the same action.
-      if(reviewStatus==='approved'&&currentApplication?.status==='submitted'){
-        const second=await fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/applications/'+encodeURIComponent(selectedStudent.applicationId)+'/status',{
-          method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-          body:JSON.stringify({status:'approved',note})
-        });
-        data=await second.json();
-        if(!second.ok)throw new Error(data.error||'The application was moved into review, but approval could not be completed. Verify the application payment in Finance and try again.');
-      }
       setReviewNote('');
       const notification=data.notification;
       const deliverySummary=notification
-        ? ' In-app update: '+(notification.inApp?'created':'not confirmed')+'. Email: '+(notification.email?.status|| (notification.email?.queued?'queued':'not queued'))+'. Browser push: '+(notification.push?.status|| (notification.push?.configured?(notification.push?.queued?'queued':'not queued'):'not configured'))+'.'
+        ? ' Student update: in-app '+(notification.inApp?'recorded':'not confirmed')+', email '+(notification.email?.status|| (notification.email?.queued?'queued':'not queued'))+', browser push '+(notification.push?.status|| (notification.push?.configured?(notification.push?.queued?'queued':'not queued'):'not configured'))+'.'
         : '';
-      setReviewFeedback('Review saved successfully.'+deliverySummary);
+      setReviewConfirmOpen(false);
+      notifyPortal('success','Application decision saved successfully.'+deliverySummary,7000);
       window.dispatchEvent(new Event('upec-admin-refresh-active-module'));
       setDetailReload(n=>n+1);setReload(n=>n+1);
-    }catch(error){setReviewFeedback(error instanceof Error?error.message:'Could not save review.');}
+    }catch(error){setReviewConfirmOpen(false);notifyPortal('error',error instanceof Error?error.message:'Could not save review.',7000);}
     finally{setReviewSaving(false);processing.end();}
   };
   type ApplicationDocument={id:string;document_type:string;original_filename:string;review_status:string;review_note:string|null;created_at:string};
@@ -457,7 +453,7 @@ export default function AdminStudentsPage() {
             {applicationDetail?.reviews?.length?<div className="space-y-3">{applicationDetail.reviews.map(review=><div key={review.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#111A43]">{review.new_status.replace(/_/g,' ')}</strong><span className="text-xs text-slate-500">{review.created_at?new Date(review.created_at).toLocaleString('en-NG'):'Date unavailable'}</span></div><p className="mt-1 text-sm text-slate-700">{displayValue(review.note)}</p></div>)}</div>:<p className="text-sm text-slate-500">No review history recorded.</p>}
           </section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 2xl:col-span-2"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Application decision</h3>
-            {currentApplication?<><div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">Decision<select value={reviewStatus} onChange={event=>setReviewStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2"><option value="under_review">Under review</option><option value="approved">Approve</option><option value="action_required">Request corrections</option><option value="rejected">Reject</option></select></label><label className="text-sm font-semibold text-slate-700">Review note<textarea value={reviewNote} onChange={event=>setReviewNote(event.target.value)} maxLength={2000} rows={2} placeholder="Explain the decision (required for rejection or corrections)" className="mt-1 w-full rounded-lg border border-slate-300 p-2"/></label></div>{reviewFeedback&&<p role="status" className="mt-2 text-sm text-slate-700">{reviewFeedback}</p>}<button type="button" onClick={submitReview} disabled={reviewSaving||detailLoading||Boolean(detailError)} className="mt-3 rounded-lg bg-[#111A43] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{reviewSaving?'Saving…':'Save application decision'}</button></>:<p className="text-sm text-slate-500">This student has not submitted an application. Application review is unavailable.</p>}
+            {currentApplication?<><div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">Decision<select value={reviewStatus} onChange={event=>setReviewStatus(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2"><option value="under_review">Under review</option><option value="approved">Approve</option><option value="action_required">Request corrections</option><option value="rejected">Reject</option></select></label><label className="text-sm font-semibold text-slate-700">Review note<textarea value={reviewNote} onChange={event=>setReviewNote(event.target.value)} maxLength={2000} rows={2} placeholder="Explain the decision (required for rejection or corrections)" className="mt-1 w-full rounded-lg border border-slate-300 p-2"/></label></div><button type="button" onClick={submitReview} disabled={reviewSaving||detailLoading||Boolean(detailError)} className="mt-3 rounded-lg bg-[#111A43] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{reviewSaving?'Saving…':'Save application decision'}</button>{reviewConfirmOpen&&<div className="fixed inset-0 z-[140] flex items-center justify-center bg-[#08132f]/60 p-4 backdrop-blur-sm" role="presentation"><section role="dialog" aria-modal="true" aria-labelledby="application-review-confirm-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"><h4 id="application-review-confirm-title" className="text-lg font-extrabold text-[#111A43]">Confirm application decision</h4><p className="mt-2 text-sm leading-6 text-slate-600">You are about to change this application to <strong className="text-[#111A43]">{reviewStatus.replace(/_/g,' ')}</strong>. The student will receive an update when the decision is saved.</p>{reviewNote.trim()&&<div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><span className="font-bold text-[#111A43]">Review note:</span> {reviewNote.trim()}</div>}<div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={reviewSaving} onClick={()=>setReviewConfirmOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel</button><button type="button" disabled={reviewSaving} onClick={()=>void confirmReview()} className="rounded-xl bg-[#111A43] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{reviewSaving?'Saving…':'Confirm decision'}</button></div></section></div>}</>:<p className="text-sm text-slate-500">This student has not submitted an application. Application review is unavailable.</p>}
           </section>
         </div>}
         {activeProfileTab==='Documents'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">Submitted documents</h3></div>{documentsLoading?<p className="text-sm text-slate-500">Loading documents…</p>:null}{documentError&&<p role="alert" className="mb-3 text-sm text-rose-700">{documentError}</p>}{documents.length===0&&!documentsLoading?<p className="text-sm text-slate-500">No submitted documents found for the latest application.</p>:null}<div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">{documents.map(doc=><article key={doc.id} className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-[#111A43]">{doc.original_filename||doc.document_type}</h4><p className="mt-1 text-xs text-slate-500">{doc.document_type} · {doc.review_status}</p>{doc.review_note&&<p className="mt-2 text-sm text-slate-600">Review note: {doc.review_note}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>viewDocument(doc.id)} className="rounded-lg border px-3 py-2 text-sm font-semibold">View document</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'verified')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Verify</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'rejected')} className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Reject</button></div><textarea aria-label={'Review note for '+doc.original_filename} value={documentNote[doc.id]||''} onChange={event=>setDocumentNote(previous=>({...previous,[doc.id]:event.target.value}))} rows={2} placeholder="Add a review note; required when rejecting" className="mt-3 w-full rounded-lg border border-slate-300 p-2 text-sm"/></article>)}</div></section>}
