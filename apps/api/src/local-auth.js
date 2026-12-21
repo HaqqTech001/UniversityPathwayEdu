@@ -217,6 +217,24 @@ router.post('/verify',wrap(async(req,res)=>{
   
   const {error:saveError}=await db.from('local_accounts').update({verified_at:new Date().toISOString()}).eq('id',account.id);
   if(saveError)throw saveError;
+
+  // Verification is already committed; welcome delivery is best-effort and must not
+  // turn a successful verification into a failed response or send on every login.
+  try {
+    const {data:profile,error:profileError}=await db.from('local_accounts')
+      .select('full_name').eq('id',account.id).maybeSingle();
+    if(profileError)throw profileError;
+    const firstName=String(profile?.full_name||'there').trim().split(/\\s+/)[0]||'there';
+    await sendEmail({
+      sender:'noreply',
+      to:account.email,
+      subject:'Welcome to University Pathway Educational Consult',
+      text:`Hello ${firstName},\\n\\nYour email address has been verified and your University Pathway student account is now active.\\n\\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\\n\\nWelcome aboard,\\nUniversity Pathway Educational Consult`,
+      html:`<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px;color:#111A43">Welcome, ${firstName}!</h1><p>Your email address has been verified and your student account is now active.</p><p>Your next step is to sign in and complete your student profile. You can then proceed with your programme registration.</p><p style="margin-top:28px">We look forward to supporting your academic journey.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult</p></div>`
+    });
+  } catch(welcomeError) {
+    console.error('Welcome email delivery failed after successful verification:',welcomeError?.code||'delivery_error');
+  }
   res.json({message:'Email verified', studentId: studentId || null});
 }));
 router.post('/login',wrap(async(req,res)=>{
