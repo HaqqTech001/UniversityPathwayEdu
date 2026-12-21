@@ -269,6 +269,29 @@ router.put('/assessments/attempts/:id/telemetry',wrap(async(req,res)=>{
  }
  res.json({recorded:true,recordedAt:data.recordedAt,graceAppliedSeconds:data.graceAppliedSeconds||0,expiresAt:data.expiresAt});
 }));
+router.put('/assessments/attempts/:id/media-status',wrap(async(req,res)=>{
+ const id=req.params.id;
+ if(!validUuid(id))return res.status(400).json({error:'Invalid attempt ID.'});
+ const kind=req.body&&req.body.kind;
+ const status=req.body&&req.body.status;
+ const allowed=['requested','active','stopped','denied','unsupported'];
+ if((kind!=='camera'&&kind!=='screen_share')||!allowed.includes(status))return res.status(400).json({error:'Invalid monitoring status.'});
+ const found=await db.from('upec_assessment_attempts').select('id,submitted_at').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(found.error)throw found.error;
+ if(!found.data)return res.status(404).json({error:'Attempt not found.'});
+ if(found.data.submitted_at)return res.status(409).json({error:'This examination has already been submitted.'});
+ const now=new Date().toISOString();
+ const column=kind==='camera'?'camera_status':'screen_share_status';
+ const consent=kind==='camera'?'camera_consent_at':'screen_share_consent_at';
+ const values={attempt_id:id,media_status_updated_at:now}; values[column]=status;
+ if(status==='requested'||status==='active')values[consent]=now;
+ const saved=await db.from('upec_assessment_telemetry').upsert(values,{onConflict:'attempt_id'});
+ if(saved.error)throw saved.error;
+ const eventType=kind==='camera'?(status==='active'?'camera_started':'camera_stopped'):(status==='active'?'screen_share_started':'screen_share_stopped');
+ const logged=await db.from('upec_cbt_attempt_events').insert({attempt_id:id,event_type:eventType,event_data:{kind:kind,status:status,source:'student_browser'},occurred_at:now});
+ if(logged.error)throw logged.error;
+ res.json({recorded:true,kind:kind,status:status,recordedAt:now});
+}));
 router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid attempt ID.'});
  const answers=req.body?.answers;
