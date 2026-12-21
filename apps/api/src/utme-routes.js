@@ -1,5 +1,8 @@
+import crypto from 'node:crypto';
 import {Router} from 'express';
 import {requireRole} from './security.js';
+import {supabaseAdmin as db} from './db.js';
+import {deduplicateQuestions,questionFingerprint} from './question-identity.js';
 
 const router=Router();
 router.use(requireRole('student'));
@@ -132,11 +135,295 @@ router.get('/utme/questions',async(req,res)=>{
    const result=await fetchQuestions(provider,subject,year,limit,cursor,reqExam);
    if(result.unconfigured||result.unsupportedCursor)continue;
    if(!result.questions.length){lastError=new Error('No questions returned by '+result.provider);continue;}
-   return res.json({provider:result.provider,mode:'practice',source:'third-party',officialJambApi:false,questions:result.questions,pagination:result.pagination,requestedYear:year,requestedExam:examKey,solutionsEnabled:provider==='sdashapi'});
+   const deduplicated=deduplicateQuestions(result.questions);
+   if(!deduplicated.questions.length){lastError=new Error('No unique questions returned by '+result.provider);continue;}
+   return res.json({provider:result.provider,mode:'practice',source:'third-party',officialJambApi:false,questions:deduplicated.questions,duplicatesRemoved:deduplicated.duplicates.length,pagination:result.pagination,requestedYear:year,requestedExam:examKey,solutionsEnabled:provider==='sdashapi'});
   }catch(error){lastError=error;}
  }
  if(!status.aloc.configured&&!status.sdashapi.configured)return res.status(503).json({error:'Configure ALOC_API_KEY or SDASH_API_TOKEN in the API environment.'});
  const statusCode=lastError?.status||(lastError?.name==='AbortError'?504:502);
  res.status(statusCode).json({error:'The configured past-question providers could not return questions. Please try another year or provider.'});
 });
+
+const practiceExamAliases={utme:{aloc:'jamb',sdash:'utme'},jamb:{aloc:'jamb',sdash:'utme'},waec:{aloc:'waec',sdash:'wassce'},wassce:{aloc:'waec',sdash:'wassce'},neco:{aloc:'neco',sdash:'neco'},'post-utme':{aloc:'post_utme',sdash:'post-utme'}};
+const practiceUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
+const practiceAnswer=value=>{
+ const answer=String(value??'').trim().toUpperCase().replace(/[()]/g,'').replace(/^OPTION[_\s-]*/,'');
+ return ['A','B','C','D'].includes(answer)?answer:null;
+};
+const practiceOptions=value=>{
+ const source=value&&typeof value==='object'?value:{};
+ const entries=Array.isArray(source)?source.map((item,index)=>[String.fromCharCode(65+index),item]):Object.entries(source);
+ const result={};
+ for(const [rawKey,rawValue] of entries){
+  const key=String(rawKey).toUpperCase().replace(/^OPTION[_\s-]*/,'').replace(/[()]/g,'');
+  const text=typeof rawValue==='object'&&rawValue!==null?String(rawValue.text??rawValue.value??''):String(rawValue??'');
+  if(['A','B','C','D'].includes(key)&&text.trim())result[key]=text.trim();
+ }
+ return result;
+};
+const practiceCanonicalQuestion=(question,subject,year)=>{
+ const prompt=String(question.text??question.question??question.questionHtml??question.prompt??'').trim();
+ const options=practiceOptions(question.options??question.option??question.answers);
+ const correctAnswer=practiceAnswer(question.correctAnswer??question.answer??question.correct_answer??question.correct_option??question.correctOption);
+ if(!prompt||!['A','B','C','D'].every(key=>options[key])||!correctAnswer)return null;
+ const fingerprint=questionFingerprint({text:prompt,options});
+ if(!fingerprint)return null;
+ return {
+  id:fingerprint,contentFingerprint:fingerprint,prompt,options,correctAnswer,
+  explanation:String(question.explanation??question.solution??question.answer_explanation??''),
+  solutionSteps:String(question.solutionSteps??question.solution_steps??question.worked_solution??''),
+  imageUrl:question.imageUrl??question.image??null,
+  subject,examYear:year,
+  providerSources:Array.isArray(question.sources)?question.sources:(question.sourceProvider?[question.sourceProvider]:[]),
+  providerIds:Array.isArray(question.providerIds)?question.providerIds.map(String).filter(Boolean):[question.id==null?'':String(question.id)].filter(Boolean)
+ };
+};
+const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
+ const reqExam=practiceExamAliases[exam];
+ const status=providerStatus();
+ const collected=[],providerErrors=[];
+ for(const provider of ['aloc','sdashapi']){
+  if(!status[provider].configured)continue;
+  let cursor='';
+  const providerQuestions=[];
+  try{
+   for(let page=0;page<5&&providerQuestions.length<needed*3;page++){
+    const result=await fetchQuestions(provider,subject,year,Math.min(50,Math.max(needed,15)),cursor,reqExam);
+    if(result.unconfigured||result.unsupportedCursor||!result.questions?.length)break;
+    providerQuestions.push(...result.questions);
+    cursor=typeof result.pagination?.nextCursor==='string'?result.pagination.nextCursor:'';
+    if(provider!=='aloc'||!cursor)break;
+   }
+   collected.push(...providerQuestions);
+  }catch(error){providerErrors.push({provider,message:error.message});}
+ }
+ const canonical=deduplicateQuestions(collected).questions
+  .map(question=>practiceCanonicalQuestion(question,subject,year))
+  .filter(Boolean);
+ if(!canonical.length&&providerErrors.length){
+  const error=new Error('All configured question providers failed for '+subject+'.');
+  error.providerErrors=providerErrors;throw error;
+ }
+ return canonical;
+};
+export const fetchExternalCbtPaper=async({subject,year,exam,questionCount})=>{
+ const canonicalExam=String(exam||'utme').toLowerCase();
+ if(!practiceExamAliases[canonicalExam]||!subjects.has(String(subject||'').toLowerCase())||
+    !Number.isInteger(Number(year))||Number(year)<YEAR_MIN||Number(year)>YEAR_MAX||
+    !Number.isInteger(Number(questionCount))||Number(questionCount)<1||Number(questionCount)>100)
+  throw new Error('Invalid external examination paper request.');
+ const questions=await fetchPracticeSubjectQuestions({
+  subject:String(subject).toLowerCase(),year:Number(year),exam:canonicalExam,needed:Number(questionCount)
+ });
+ if(questions.length<Number(questionCount)){
+  const error=new Error('Not enough unique provider questions are available for '+subject+'.');
+  error.code='INSUFFICIENT_QUESTIONS';error.available=questions.length;error.requested=Number(questionCount);throw error;
+ }
+ return questions.slice(0,Number(questionCount));
+};
+
+const practiceScore=(snapshot,answers)=>{
+ const bySubject={};
+ for(const question of snapshot){
+  const key=question.subject;
+  bySubject[key]??={subject:key,total:0,correct:0,answered:0};
+  bySubject[key].total++;
+  const answer=answers?.[question.id];
+  if(answer)bySubject[key].answered++;
+  if(answer===question.correctAnswer)bySubject[key].correct++;
+ }
+ const subjects=Object.values(bySubject).map(row=>({...row,score:row.total?Math.round(row.correct/row.total*100):0}));
+ const total=subjects.reduce((sum,row)=>sum+row.total,0);
+ const correct=subjects.reduce((sum,row)=>sum+row.correct,0);
+ return {subjects,totalQuestions:total,correct,answered:subjects.reduce((sum,row)=>sum+row.answered,0),score:total?Math.round(correct/total*100):0};
+};
+const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
+ id:question.id,subject:question.subject,prompt:question.prompt,options:question.options,
+ correctAnswer:question.correctAnswer,chosenAnswer:answers?.[question.id]||null,
+ isCorrect:answers?.[question.id]===question.correctAnswer,
+ explanation:question.explanation,solutionSteps:question.solutionSteps,imageUrl:question.imageUrl
+}));
+const publicPracticeQuestion=({correctAnswer,providerIds,providerSources,...question})=>question;
+const loadOwnedPracticeSession=async(id,studentId)=>{
+ const {data,error}=await db.from('upec_cbt_practice_sessions').select('*').eq('id',id).eq('student_account_id',studentId).maybeSingle();
+ if(error)throw error;
+ return data;
+};
+const finalizePracticeSession=async(session,status='submitted')=>{
+ const answers=session.answers&&typeof session.answers==='object'?session.answers:{};
+ const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+ const scoreSummary=practiceScore(snapshot,answers);
+ const submittedAt=new Date().toISOString();
+ const {data,error}=await db.from('upec_cbt_practice_sessions').update({
+  status,paused_at:null,score_summary:scoreSummary,submitted_at:submittedAt,
+  last_saved_at:submittedAt,updated_at:submittedAt
+ }).eq('id',session.id).eq('student_account_id',session.student_account_id).in('status',['active','paused']).select('*').maybeSingle();
+ if(error)throw error;
+ return data||{...session,status,score_summary:scoreSummary,submitted_at:submittedAt};
+};
+
+router.post('/sessions',async(req,res)=>{
+ try{
+  const body=req.body||{};
+  const selectedSubjects=Array.isArray(body.subjects)?[...new Set(body.subjects.map(value=>String(value).toLowerCase()))]:[];
+  const exam=String(body.exam||'utme').toLowerCase();
+  const year=Number(body.year);
+  const mode=body.mode==='revision'?'revision':'practice';
+  const timed=body.timed===true;
+  const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
+  let questionCount=Number(body.questionCount);
+  if(timed&&durationMinutes!==null){
+   if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
+   questionCount=Math.floor(durationMinutes/1.5);
+  }
+  if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
+    !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
+    !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
+   return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
+  if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
+  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*90):null;
+  const perSubject=Math.floor(questionCount/selectedSubjects.length),remainder=questionCount%selectedSubjects.length;
+  const requested=selectedSubjects.map((subject,index)=>({subject,count:perSubject+(index<remainder?1:0)})).filter(row=>row.count>0);
+  const providerState=providerStatus();
+  if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
+  const fetched=await Promise.all(requested.map(async row=>({
+   ...row,questions:await fetchPracticeSubjectQuestions({subject:row.subject,year,exam,needed:row.count})
+  })));
+  const allQuestions=fetched.flatMap(row=>row.questions);
+  const unique=deduplicateQuestions(allQuestions).questions;
+  const {data:used,error:usageError}=await db.from('upec_cbt_question_usage')
+   .select('content_fingerprint,last_attempted_at,reservation_expires_at').eq('student_account_id',req.actor.sub).limit(10000);
+  if(usageError)throw usageError;
+  const nowMs=Date.now();
+  const previouslySeen=new Set((used||[]).filter(row=>row.last_attempted_at||(row.reservation_expires_at&&Date.parse(row.reservation_expires_at)>nowMs)).map(row=>row.content_fingerprint));
+  const eligible=mode==='revision'?unique:unique.filter(question=>!previouslySeen.has(question.contentFingerprint));
+  const selected=[];
+  for(const request of requested){
+   const candidates=eligible.filter(question=>question.subject===request.subject);
+   selected.push(...candidates.slice(0,request.count));
+  }
+  if(selected.length!==questionCount){
+   return res.status(409).json({
+    code:'INSUFFICIENT_UNIQUE_QUESTIONS',
+    error:'There are not enough new questions for this practice session. Choose another year or use Revision Mode.',
+    requested:questionCount,available:selected.length,
+    subjects:fetched.map(row=>({subject:row.subject,requested:row.count,available:eligible.filter(q=>q.subject===row.subject).length}))
+   });
+  }
+  const sessionId=crypto.randomUUID();
+  const now=new Date().toISOString();
+  const subjectProgress=Object.fromEntries(requested.map(row=>[row.subject,{total:row.count,answered:0,completed:false}]));
+  const {data:session,error:sessionError}=await db.from('upec_cbt_practice_sessions').insert({
+   id:sessionId,student_account_id:req.actor.sub,mode,status:'active',timed,
+   question_count:questionCount,duration_seconds:durationSeconds,
+   deadline_at:timed?new Date(Date.now()+durationSeconds*1000).toISOString():null,
+   question_snapshot:selected,answers:{},subject_progress:subjectProgress,current_question_index:0,
+   started_at:now,last_saved_at:now,updated_at:now
+  }).select('*').single();
+  if(sessionError)throw sessionError;
+  if(mode==='practice'){
+   const {data:reservedCount,error:reserveError}=await db.rpc('upec_reserve_practice_questions',{
+    p_student:req.actor.sub,p_session:sessionId,
+    p_questions:selected.map(question=>({content_fingerprint:question.contentFingerprint,provider_ids:question.providerIds}))
+   });
+   if(reserveError||reservedCount!==selected.length){
+    await db.from('upec_cbt_practice_sessions').delete().eq('id',sessionId).eq('student_account_id',req.actor.sub);
+    if(reserveError)throw reserveError;
+    return res.status(409).json({code:'QUESTIONS_ALREADY_USED',error:'Some questions were just used in another session. Please start again to receive a fresh set.'});
+   }
+  }
+  res.status(201).json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,questionCount:session.question_count,currentQuestionIndex:0,answers:{},subjectProgress:session.subject_progress,questions:selected.map(publicPracticeQuestion)}});
+ }catch(error){console.error('CBT practice session creation failed:',error.message);res.status(error.status||503).json({error:error.status?error.message:'Could not start practice right now. Please try again.'});}
+});
+router.get('/sessions',async(req,res)=>{
+ try{
+  const limit=Math.min(50,Math.max(1,Number.parseInt(req.query.limit,10)||20));
+  const {data,error}=await db.from('upec_cbt_practice_sessions')
+   .select('id,mode,status,timed,question_count,duration_seconds,score_summary,started_at,submitted_at,last_saved_at')
+   .eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(limit);
+  if(error)throw error;
+  res.json({sessions:data||[]});
+ }catch(error){res.status(503).json({error:'Could not load practice history right now.'});}
+});
+router.get('/sessions/:id',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
+  if(!session)return res.status(404).json({error:'Practice session not found.'});
+  if(session.timed&&session.status==='active'&&Date.parse(session.deadline_at)<=Date.now()){
+   session=await finalizePracticeSession(session,'expired');
+   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
+  }
+  if(['submitted','expired'].includes(session.status)){
+   return res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
+  }
+  res.json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,pausedAt:session.paused_at,questionCount:session.question_count,currentQuestionIndex:session.current_question_index,answers:session.answers,subjectProgress:session.subject_progress,questions:session.question_snapshot.map(publicPracticeQuestion),lastSavedAt:session.last_saved_at}});
+ }catch(error){res.status(503).json({error:'Could not restore this practice session right now.'});}
+});
+router.put('/sessions/:id/save',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  const {questionId,answer,currentQuestionIndex}=req.body||{};
+  if(typeof questionId!=='string'||(answer!==null&&answer!==undefined&&!['A','B','C','D'].includes(answer)))return res.status(400).json({error:'Choose a valid question and answer.'});
+  const index=currentQuestionIndex===undefined?0:Number(currentQuestionIndex);
+  if(!Number.isInteger(index)||index<0||index>=500)return res.status(400).json({error:'Invalid question position.'});
+  const {data,error}=await db.rpc('upec_save_practice_progress',{
+   p_student:req.actor.sub,p_session:req.params.id,p_question_id:questionId,
+   p_answer:['A','B','C','D'].includes(answer)?answer:null,p_question_index:index
+  });
+  if(error){
+   if(/not found/i.test(error.message))return res.status(404).json({error:'Practice session not found.'});
+   if(/expired/i.test(error.message))return res.status(409).json({error:'Practice time has ended. Your saved answers are safe.'});
+   if(/not active|already submitted/i.test(error.message))return res.status(409).json({error:'This practice session is no longer active.'});
+   if(/question|answer|option|position/i.test(error.message))return res.status(400).json({error:'This answer or question position is not valid.'});
+   throw error;
+  }
+  res.json({saved:true,savedAt:data.savedAt,answers:data.answers});
+ }catch(error){console.error('Practice autosave failed:',error.message);res.status(503).json({error:'Your answer could not be saved. Please keep this page open and reconnect.'});}
+});
+router.post('/sessions/:id/pause',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
+  if(!session)return res.status(404).json({error:'Practice session not found.'});
+  if(session.status!=='active')return res.status(409).json({error:'Only an active practice session can be paused.'});
+  const now=new Date().toISOString();
+  const {data,error}=await db.from('upec_cbt_practice_sessions').update({status:'paused',paused_at:now,last_saved_at:now,updated_at:now})
+   .eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active').select('id,status,paused_at,deadline_at').maybeSingle();
+  if(error)throw error;
+  if(!data)return res.status(409).json({error:'This session has already changed. Refresh to continue.'});
+  res.json({session:{id:data.id,status:data.status,pausedAt:data.paused_at,deadlineAt:data.deadline_at}});
+ }catch(error){res.status(503).json({error:'Could not pause this practice session.'});}
+});
+router.post('/sessions/:id/resume',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
+  if(!session)return res.status(404).json({error:'Practice session not found.'});
+  if(session.status!=='paused'||!session.paused_at)return res.status(409).json({error:'This practice session is not paused.'});
+  const now=Date.now(),pausedSeconds=Math.max(0,Math.floor((now-Date.parse(session.paused_at))/1000));
+  const deadlineAt=session.timed?new Date(Date.parse(session.deadline_at)+pausedSeconds*1000).toISOString():null;
+  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
+   status:'active',paused_at:null,deadline_at:deadlineAt,
+   accumulated_pause_seconds:(session.accumulated_pause_seconds||0)+pausedSeconds,
+   last_saved_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()
+  }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','paused').select('id,status,deadline_at').maybeSingle();
+  if(error)throw error;
+  if(!data)return res.status(409).json({error:'This session has already changed. Refresh to continue.'});
+  res.json({session:{id:data.id,status:data.status,deadlineAt:data.deadline_at}});
+ }catch(error){res.status(503).json({error:'Could not resume this practice session.'});}
+});
+router.post('/sessions/:id/submit',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
+  if(!session)return res.status(404).json({error:'Practice session not found.'});
+  if(!['active','paused'].includes(session.status))return res.status(409).json({error:'This practice session has already been submitted.'});
+  session=await finalizePracticeSession(session,'submitted');
+  await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
+  res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
+ }catch(error){res.status(503).json({error:'Could not submit practice right now.'});}
+});
+
 export default router;
