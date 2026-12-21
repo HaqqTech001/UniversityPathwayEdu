@@ -68,34 +68,40 @@ export default function InstitutionalAssessments(){
   await upecAuthApi.assessmentMediaSignal(token(),attempt,type,payload);
  },[attempt]);
  const startMediaPeer=useCallback(async()=>{
-  if(!attempt||!mediaConsent||mediaPeerRef.current||(!cameraStreamRef.current&&!screenStreamRef.current))return;
+  if(!attempt||!mediaConsent||(!cameraStreamRef.current&&!screenStreamRef.current))return;
   if(!window.isSecureContext||!window.RTCPeerConnection){setMediaConnection('failed');setMediaNotice('Secure live monitoring is not supported by this browser or connection.');return;}
-  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
-  mediaPeerRef.current=pc;setMediaConnection('connecting');
-  const remote=new MediaStream();setRemoteMediaStream(remote);
-  pc.ontrack=event=>{if(event.track&&!remote.getTracks().some(track=>track.id===event.track.id))remote.addTrack(event.track);setMediaConnection('connected');};
-  pc.onicecandidate=event=>{if(event.candidate)void sendMediaSignal('ice-candidate',{candidate:event.candidate.toJSON()}).catch(()=>setMediaNotice('Live connection signal could not be sent.'));};
-  pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setMediaConnection('connected');else if(['failed','disconnected','closed'].includes(pc.connectionState))setMediaConnection('failed');};
-  [cameraStreamRef.current,screenStreamRef.current].filter(Boolean).forEach(stream=>stream!.getTracks().forEach(track=>pc.addTrack(track,stream!)));
+  let pc=mediaPeerRef.current;
+  const isNew=!pc;
+  if(!pc){pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});mediaPeerRef.current=pc;setMediaConnection('connecting');const remote=new MediaStream();setRemoteMediaStream(remote);
+   pc.ontrack=event=>{if(event.track&&!remote.getTracks().some(track=>track.id===event.track.id))remote.addTrack(event.track);setMediaConnection('connected');};
+   pc.onicecandidate=event=>{if(event.candidate)void sendMediaSignal('ice-candidate',{candidate:event.candidate.toJSON()}).catch(()=>setMediaNotice('Live connection signal could not be sent.'));};
+   pc.onconnectionstatechange=()=>{if(pc?.connectionState==='connected')setMediaConnection('connected');else if(pc&&['failed','disconnected','closed'].includes(pc.connectionState))setMediaConnection('failed');};
+  }
+  const streams=[cameraStreamRef.current,screenStreamRef.current].filter(Boolean);
+  let added=false;
+  streams.forEach(stream=>stream!.getTracks().forEach(track=>{if(!pc!.getSenders().some(sender=>sender.track?.id===track.id)){pc!.addTrack(track,stream!);added=true;}}));
+  if(!added&&!isNew)return;
   try{
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
    await sendMediaSignal('offer',{type:pc.localDescription?.type,sdp:pc.localDescription?.sdp});
-   let after='';
-   mediaPollRef.current=window.setInterval(async()=>{
-    if(mediaNegotiationRef.current||!mediaPeerRef.current)return;
-    mediaNegotiationRef.current=true;
-    try{
-     const inbox=await upecAuthApi.assessmentMediaSignals(token(),attempt,after);
-     for(const signal of inbox.signals||[]){
-      after=signal.created_at;
-      if(signal.message_type==='answer'&&pc.signalingState==='have-local-offer'&&typeof signal.payload.sdp==='string'){
-       await pc.setRemoteDescription({type:'answer',sdp:signal.payload.sdp});
-      }else if(signal.message_type==='ice-candidate'&&signal.payload.candidate){
-       try{await pc.addIceCandidate(signal.payload.candidate as RTCIceCandidateInit);}catch{}
-      }else if(signal.message_type==='hangup'){await stopMediaPeer();return;}
-     }
-    }catch{}finally{mediaNegotiationRef.current=false;}
-   },1500);
+   if(mediaPollRef.current===null){
+    let after='';
+    mediaPollRef.current=window.setInterval(async()=>{
+     if(mediaNegotiationRef.current||!mediaPeerRef.current)return;
+     mediaNegotiationRef.current=true;
+     try{
+      const inbox=await upecAuthApi.assessmentMediaSignals(token(),attempt,after);
+      for(const signal of inbox.signals||[]){
+       after=signal.created_at;
+       if(signal.message_type==='answer'&&pc!.signalingState==='have-local-offer'&&typeof signal.payload.sdp==='string'){
+        await pc!.setRemoteDescription({type:'answer',sdp:signal.payload.sdp});
+       }else if(signal.message_type==='ice-candidate'&&signal.payload.candidate){
+        try{await pc!.addIceCandidate(signal.payload.candidate as RTCIceCandidateInit);}catch{}
+       }else if(signal.message_type==='hangup'){await stopMediaPeer();return;}
+      }
+     }catch{}finally{mediaNegotiationRef.current=false;}
+    },1500);
+   }
   }catch(e){await stopMediaPeer();setMediaConnection('failed');setMediaNotice(e instanceof Error?e.message:'Unable to start the secure media connection.');}
  },[attempt,mediaConsent,sendMediaSignal,stopMediaPeer]);
  const stopMedia=useCallback((kind:'camera'|'screen_share')=>{const ref=kind==='camera'?cameraStreamRef:screenStreamRef;ref.current?.getTracks().forEach(track=>track.stop());ref.current=null;if(kind==='camera')setCameraState('off');else setScreenState('off');void reportMedia(kind,'stopped');},[reportMedia]);
