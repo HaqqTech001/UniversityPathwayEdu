@@ -3,11 +3,16 @@ import { Cookie, Settings2, ShieldCheck, X } from 'lucide-react';
 
 type Consent = { necessary: true; functional: boolean; analytics: boolean; marketing: boolean; savedAt: string; version: 1 };
 const STORAGE_KEY = 'upec_cookie_consent_v1';
+const CONSENT_COOKIE = 'upec_cookie_consent_v1';
+function readStoredConsent(): string | null {
+  try { const value = localStorage.getItem(STORAGE_KEY); if (value) return value; } catch {}
+  try { const match = document.cookie.split('; ').find(item => item.startsWith(CONSENT_COOKIE + '=')); return match ? decodeURIComponent(match.slice(CONSENT_COOKIE.length + 1)) : null; } catch { return null; }
+}
 const defaults = (): Consent => ({ necessary: true, functional: false, analytics: false, marketing: false, savedAt: '', version: 1 });
 
 function readConsent(): Consent | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readStoredConsent();
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<Consent>;
     if (value.version !== 1 || typeof value.necessary !== 'boolean') return null;
@@ -19,12 +24,19 @@ export default function CookieConsent() {
   const [consent, setConsent] = useState<Consent | null>(() => typeof window === 'undefined' ? null : readConsent());
   const [open, setOpen] = useState(false);
   const [showBanner, setShowBanner] = useState(false);
+  const installPromptOpen = React.useRef(false);
   const [draft, setDraft] = useState<Consent>(defaults());
 
   useEffect(() => {
     if (consent) return;
-    const timer = window.setTimeout(() => setShowBanner(true), 5000);
-    return () => window.clearTimeout(timer);
+    let timer: number | undefined;
+    const reveal = () => { if (!installPromptOpen.current) setShowBanner(true); };
+    const onInstallOpen = () => { installPromptOpen.current = true; };
+    const onInstallClosed = () => { installPromptOpen.current = false; if (!readConsent()) reveal(); };
+    timer = window.setTimeout(reveal, 6500);
+    window.addEventListener('upec-install-prompt-open', onInstallOpen);
+    window.addEventListener('upec-install-prompt-closed', onInstallClosed);
+    return () => { if (timer !== undefined) window.clearTimeout(timer); window.removeEventListener('upec-install-prompt-open', onInstallOpen); window.removeEventListener('upec-install-prompt-closed', onInstallClosed); };
   }, [consent]);
 
   useEffect(() => {
@@ -44,7 +56,9 @@ export default function CookieConsent() {
 
   const save = (next: Consent) => {
     const value = { ...next, necessary: true as const, savedAt: new Date().toISOString(), version: 1 as const };
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch {}
+    const serialized = JSON.stringify(value);
+    try { localStorage.setItem(STORAGE_KEY, serialized); } catch {}
+    try { document.cookie = `${CONSENT_COOKIE}=${encodeURIComponent(serialized)}; Path=/; Max-Age=31536000; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`; } catch {}
     setConsent(value);
     setDraft(value);
     setOpen(false);
