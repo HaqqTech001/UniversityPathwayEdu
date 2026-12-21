@@ -266,7 +266,57 @@ export default function AdminCbtPage() {
   const [selectedMonitoringAttemptId, setSelectedMonitoringAttemptId] = useState('');
   const [monitoringEvents, setMonitoringEvents] = useState<Array<{id:string;event_type:string;event_data:Record<string,unknown>;occurred_at:string}>>([]);
   const [monitoringEventsLoading, setMonitoringEventsLoading] = useState(false);
+  const [liveMediaAttemptId,setLiveMediaAttemptId]=useState('');
+  const [liveMediaState,setLiveMediaState]=useState<'idle'|'connecting'|'connected'|'failed'>('idle');
+  const [liveMediaStream,setLiveMediaStream]=useState<MediaStream|null>(null);
+  const liveMediaVideoRef=useRef<HTMLVideoElement|null>(null);
+  const liveMediaPeerRef=useRef<RTCPeerConnection|null>(null);
+  const liveMediaPollRef=useRef<number|null>(null);
+  const liveMediaCursorRef=useRef('');
+  const liveMediaBusyRef=useRef(false);
+  const liveMediaAttemptRef=useRef('');
 
+
+  const stopLiveMedia = async (notifyStudent=false) => {
+    const attemptId=liveMediaAttemptRef.current;
+    if(liveMediaPollRef.current!==null){window.clearInterval(liveMediaPollRef.current);liveMediaPollRef.current=null;}
+    const pc=liveMediaPeerRef.current;liveMediaPeerRef.current=null;
+    if(pc){try{pc.ontrack=null;pc.onicecandidate=null;pc.close();}catch{}}
+    if(notifyStudent&&attemptId&&monitoringExamId){try{await api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attemptId)+'/media-signals',{method:'POST',body:JSON.stringify({messageType:'hangup',payload:{reason:'supervisor_ended'}})});}catch{}}
+    liveMediaAttemptRef.current='';liveMediaCursorRef.current='';liveMediaBusyRef.current=false;
+    setLiveMediaAttemptId('');setLiveMediaStream(null);setLiveMediaState('idle');
+  };
+  const startLiveMedia = async (attempt: Attempt) => {
+    if(liveMediaAttemptRef.current===attempt.id)return;
+    await stopLiveMedia(false);
+    liveMediaAttemptRef.current=attempt.id;setLiveMediaAttemptId(attempt.id);setLiveMediaState('connecting');
+    if(!window.isSecureContext||!window.RTCPeerConnection){setLiveMediaState('failed');notify('Live video is not supported by this browser or secure connection.','error');return;}
+    const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
+    liveMediaPeerRef.current=pc;const remote=new MediaStream();setLiveMediaStream(remote);
+    pc.ontrack=event=>{if(event.track&&!remote.getTracks().some(track=>track.id===event.track.id))remote.addTrack(event.track);setLiveMediaState('connected');};
+    pc.onicecandidate=event=>{if(event.candidate)void api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attempt.id)+'/media-signals',{method:'POST',body:JSON.stringify({messageType:'ice-candidate',payload:{candidate:event.candidate.toJSON()}})}).catch(()=>notify('A live connection signal could not be sent.','error'));};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setLiveMediaState('connected');else if(['failed','disconnected','closed'].includes(pc.connectionState))setLiveMediaState('failed');};
+    let after='';
+    liveMediaPollRef.current=window.setInterval(async()=>{
+      if(liveMediaBusyRef.current||liveMediaPeerRef.current!==pc)return;
+      liveMediaBusyRef.current=true;
+      try{
+        const result=await api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attempt.id)+'/media-signals'+(after?'?after='+encodeURIComponent(after):''));
+        for(const signal of result.signals||[]){
+          after=signal.created_at;
+          if(signal.message_type==='offer'&&pc.signalingState==='stable'&&typeof signal.payload.sdp==='string'){
+            await pc.setRemoteDescription({type:'offer',sdp:signal.payload.sdp});
+            const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+            await api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attempt.id)+'/media-signals',{method:'POST',body:JSON.stringify({messageType:'answer',payload:{type:pc.localDescription?.type,sdp:pc.localDescription?.sdp}})});
+          }else if(signal.message_type==='ice-candidate'&&signal.payload.candidate){try{await pc.addIceCandidate(signal.payload.candidate as RTCIceCandidateInit);}catch{}}
+          else if(signal.message_type==='hangup'){await stopLiveMedia(false);return;}
+        }
+        if(result.ended){await stopLiveMedia(false);return;}
+      }catch{}finally{liveMediaBusyRef.current=false;}
+    },1200);
+  };
+  useEffect(()=>{if(liveMediaVideoRef.current&&liveMediaStream)liveMediaVideoRef.current.srcObject=liveMediaStream;},[liveMediaStream]);
+  useEffect(()=>()=>{if(liveMediaPollRef.current!==null)window.clearInterval(liveMediaPollRef.current);liveMediaPeerRef.current?.close();},[]);
   const loadMonitoringEvents = async (attemptId: string) => {
     setSelectedMonitoringAttemptId(attemptId);
     setMonitoringEvents([]);
@@ -2530,6 +2580,16 @@ export default function AdminCbtPage() {
               </section>
             )}
 
+            {liveMediaAttemptId && (
+              <section className="shrink-0 border-b border-slate-200 bg-white p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><h3 className="text-sm font-bold text-[#111A43]">Live candidate media</h3><p className="text-xs text-slate-500">Candidate-approved camera and screen stream · {liveMediaState}</p></div>
+                  <button type="button" onClick={()=>void stopLiveMedia(true)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">End viewing</button>
+                </div>
+                <video ref={liveMediaVideoRef} autoPlay playsInline className="mt-3 aspect-video max-h-[360px] w-full rounded-xl bg-slate-950 object-contain"/>
+                <p className="mt-2 text-[11px] text-slate-500">The candidate can stop sharing at any time. Streams are not recorded.</p>
+              </section>
+            )}
             {/* Attempts Live Table */}
             <div className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto">
               {attemptsState.loading ? (
@@ -2574,6 +2634,7 @@ export default function AdminCbtPage() {
                         <div><p className="text-slate-500">Screen sharing</p><strong>{attempt.screen_share_status||'Not requested'}</strong></div>
                         <div className="col-span-2"><p className="text-slate-500">Last question viewed</p><strong className="text-slate-700">{attempt.current_question_index===null||attempt.current_question_index===undefined?'Not recorded':'Question '+(attempt.current_question_index+1)}</strong></div>
                         <button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-[#111A43] hover:bg-slate-50">View candidate activity</button>
+                        {attempt.status==='in-progress'&&<button type="button" onClick={()=>void startLiveMedia(attempt)} className="col-span-2 rounded-lg bg-[#111A43] px-3 py-2 text-left text-xs font-semibold text-white">View consented live camera / screen</button>}
                         <div className="col-span-2"><p className="text-slate-500">Recorded score</p><strong className="text-[#111A43]">{submitted && attempt.score !== null && attempt.total_questions !== null ? String(attempt.score) + ' / ' + String(attempt.total_questions) : '—'}</strong></div>
                       </div>
                     </article>;
@@ -2647,7 +2708,7 @@ export default function AdminCbtPage() {
                           <td className="py-2.5 px-3 text-slate-600">{attempt.camera_status||'Not requested'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.screen_share_status||'Not requested'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.current_question_index===null||attempt.current_question_index===undefined?'—':attempt.current_question_index+1}</td>
-                          <td className="py-2.5 px-3"><button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="font-semibold text-[#111A43] underline underline-offset-2">View activity</button></td>
+                          <td className="py-2.5 px-3"><div className="flex flex-col items-start gap-1"><button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="font-semibold text-[#111A43] underline underline-offset-2">View activity</button>{attempt.status==='in-progress'&&<button type="button" onClick={()=>void startLiveMedia(attempt)} className="font-semibold text-[#111A43] underline underline-offset-2">View live media</button>}</div></td>
                           <td className="py-2.5 px-3 text-right font-bold text-[#111A43]">
                             {isSubmitted && attempt.score !== null && attempt.total_questions !== null
                               ? `${attempt.score} / ${attempt.total_questions}`
