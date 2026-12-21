@@ -20,7 +20,7 @@ function throttle(req,res,next) {
   if (buckets.size > 10000) for (const [ip,b] of buckets) if (b.until <= now) buckets.delete(ip);
   const bucket = buckets.get(key);
   if (!bucket || bucket.until <= now) { buckets.set(key,{count:1,until:now+60000}); return next(); }
-  if (++bucket.count > 20) {res.set('Retry-After',String(Math.ceil((bucket.until-now)/1000)));return respond(res,429,'Too many requests. Try again shortly.');}
+  if (++bucket.count > 20) {const retryAfterSeconds=Math.max(1,Math.ceil((bucket.until-now)/1000));res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:'Too many requests. Try again shortly.',retryAfterSeconds});}
   next();
 }
 router.use(throttle);
@@ -45,7 +45,7 @@ async function assignStudentId(accountId, regDate = new Date()) {
 async function issueCode(account, purpose) {
   const { data: last, error: readError } = await db.from('local_auth_challenges').select('created_at').eq('account_id', account.id).eq('purpose', purpose).order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (readError) throw readError;
-  if (last && Date.now() - new Date(last.created_at).getTime() < 60000) throw Object.assign(Error('Wait before requesting another code'), { status: 429 });
+  if (last && Date.now() - new Date(last.created_at).getTime() < 60000) throw Object.assign(Error('Wait before requesting another code'), { status: 429, retryAfterSeconds: Math.max(1, Math.ceil((60000 - (Date.now() - new Date(last.created_at).getTime())) / 1000)) });
   const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
   const { data: challenge, error } = await db.from('local_auth_challenges')
     .insert({ account_id: account.id, purpose, token_hash: hashCode(account.id, purpose, code), expires_at: new Date(Date.now() + 10 * 60000).toISOString() })
@@ -107,7 +107,7 @@ async function verifyCode(account,purpose,code) {
   if(consumeError)throw consumeError;
   return true;
 }
-const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
+const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(err=>{\n  if(err?.status===429){const retryAfterSeconds=Math.max(1,Number(err.retryAfterSeconds)||60);res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:err.message||'Please wait before requesting another code.',retryAfterSeconds});}\n  next(err);\n});
 router.post('/register',wrap(async(req,res)=>{
   const {fullName,phone,password}=req.body||{},email=normalize(req.body?.email);
   if(!emailPattern.test(email))return respond(res,400,'Enter a valid email address.');
@@ -189,15 +189,23 @@ router.post('/register',wrap(async(req,res)=>{
   try {
     await issueCode({ id: accountId, email, student_id: studentId }, 'signup');
   } catch (err) {
-    console.error('Registration email delivery failed', err);
+    if (err?.status === 429) {
+      return res.status(200).json({
+        message: 'A verification code was recently requested. Check your inbox before requesting another.',
+        studentId,
+        resendAfterSeconds: Math.max(1, Number(err.retryAfterSeconds) || 60),
+      });
+    }
+    console.error('Registration email delivery failed', err?.code || err?.message || 'delivery_error');
     return res.status(202).json({
       message: 'Account created. Verification email could not be delivered yet; please request another code from the verification screen.',
       studentId,
       emailPending: true,
+      resendAfterSeconds: 60,
     });
   }
 
-  res.status(201).json({ message: 'Verification code sent', studentId });
+  res.status(201).json({ message: 'Verification code sent', studentId, resendAfterSeconds: 60 });
 }));
 router.post('/resend',wrap(async(req,res)=>{
   const rawIdentifier=String(req.body?.email||req.body?.identifier||'').trim();
