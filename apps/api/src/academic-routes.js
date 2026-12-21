@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express, {Router} from 'express';
 import {inflateRawSync} from 'node:zlib';
 import {supabaseAdmin as db} from './db.js';
+import {fetchExternalCbtPaper} from './utme-routes.js';
 import {queueEmail,queuePush} from './notification-worker.js';
 import {jambCombinationPayload,validateJambCombination,validateJambVerification,validateJambProgrammeVerification,validateJambEntryRequirements,validateJambProgrammeDiscovery} from './jamb-catalogue.js';
 
@@ -558,8 +559,119 @@ router.post('/questions/:id/history/:historyId/restore',grant(...questionRoles),
  const auditRecorded=await auditQuestion({questionId:id,req,action:'restored',beforeData:current,afterData:data});
  res.json({question:data,auditRecorded,message:'Previous content restored as a draft. Review it before publishing.'});
 }));
+
+const externalExamTypes=new Set(['utme','jamb','waec','neco','post-utme']);
+router.get('/assessments/external-papers',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_cbt_exam_papers').select('id,assessment_id,version,status,exam_type,subject_manifest,question_count,validation_report,validated_at,published_at,created_at').order('created_at',{ascending:false}).limit(100);
+ if(error)throw error;
+ res.json({papers:data||[]});
+}));
+router.post('/assessments/external-draft',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
+ const body=req.body||{};
+ const title=typeof body.title==='string'?body.title.trim():'';
+ const examType=String(body.examType||'').toLowerCase();
+ const subjects=Array.isArray(body.subjects)?body.subjects:[];
+ const durationMinutes=Number(body.durationMinutes);
+ const opensAt=body.opensAt?new Date(body.opensAt):null,closesAt=body.closesAt?new Date(body.closesAt):null;
+ if((body.opensAt&&(!opensAt||Number.isNaN(opensAt.getTime())))||(body.closesAt&&(!closesAt||Number.isNaN(closesAt.getTime())))||(opensAt&&closesAt&&closesAt<=opensAt))return res.status(400).json({error:'Choose a valid opening and closing schedule.'});
+ const shuffleQuestions=body.shuffleQuestions===true,shuffleOptions=body.shuffleOptions===true;
+ const interruptionGraceSeconds=Number(body.interruptionGraceSeconds||0);
+ if(title.length<5||title.length>160||!externalExamTypes.has(examType)||!subjects.length||subjects.length>10||
+   !Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>480||
+   !Number.isInteger(interruptionGraceSeconds)||interruptionGraceSeconds<0||interruptionGraceSeconds>1800||
+   subjects.some(s=>!uuid(s.subjectId)||typeof s.subject!=='string'||!Number.isInteger(Number(s.year))||Number(s.year)<1990||Number(s.year)>2030||!Number.isInteger(Number(s.questionCount))||Number(s.questionCount)<1||Number(s.questionCount)>100)||
+   subjects.reduce((sum,s)=>sum+Number(s.questionCount||0),0)>300)
+  return res.status(400).json({error:'Check the examination title, type, subjects, years, question counts and duration.'});
+ const subjectIds=[...new Set(subjects.map(s=>s.subjectId))];
+ if(subjectIds.length!==subjects.length)return res.status(400).json({error:'Each subject can only appear once in this examination.'});
+ const {data:catalogue,error:catalogueError}=await db.from('upec_academic_subjects').select('id,name,code,active').in('id',subjectIds);
+ if(catalogueError)throw catalogueError;
+ if(!catalogue||catalogue.length!==subjectIds.length||catalogue.some(s=>!s.active))return res.status(400).json({error:'Choose active academic subjects for this examination.'});
+ const papers=[];
+ for(const subject of subjects){
+  let fetched;
+  try{fetched=await fetchExternalCbtPaper({subject:subject.subject,year:Number(subject.year),exam:examType,questionCount:Number(subject.questionCount)});}
+  catch(fetchError){
+   if(fetchError.code==='INSUFFICIENT_QUESTIONS')return res.status(409).json({code:'INSUFFICIENT_QUESTIONS',error:fetchError.message,subject:subject.subject,requested:fetchError.requested,available:fetchError.available});
+   console.error('External CBT paper fetch failed:',fetchError.message);
+   return res.status(503).json({error:'Questions could not be fetched from the configured providers. Please retry later.'});
+  }
+  papers.push({subjectId:subject.subjectId,subject:subject.subject,subjectName:catalogue.find(s=>s.id===subject.subjectId)?.name||subject.subject,year:Number(subject.year),questionCount:fetched.length,questions:fetched});
+ }
+ const snapshot=papers.flatMap(p=>p.questions.map(q=>({...q,subject:p.subject,subjectName:p.subjectName,examYear:p.year})));
+ const fingerprints=new Set(snapshot.map(q=>q.contentFingerprint));
+ if(fingerprints.size!==snapshot.length)return res.status(409).json({error:'The providers returned duplicate questions. Refresh the paper and try again.'});
+ const subjectId=subjects[0].subjectId;
+ const {data:assessment,error:assessmentError}=await db.from('upec_assessments').insert({
+  subject_id:subjectId,title,duration_minutes:durationMinutes,status:'draft',created_by:req.actor.sub,
+  question_source:'external_provider',shuffle_questions:shuffleQuestions,shuffle_options:shuffleOptions,
+  opens_at:opensAt?opensAt.toISOString():null,closes_at:closesAt?closesAt.toISOString():null,
+  hide_score_until_closed:true,interruption_grace_seconds:interruptionGraceSeconds,auto_submit:true,
+  result_release_policy:'manual'
+ }).select('id,title,status').single();
+ if(assessmentError)throw assessmentError;
+ const {data:versions,error:versionError}=await db.from('upec_cbt_exam_papers').select('version').eq('assessment_id',assessment.id).order('version',{ascending:false}).limit(1);
+ if(versionError){await db.from('upec_assessments').delete().eq('id',assessment.id);throw versionError;}
+ const version=(versions?.[0]?.version||0)+1;
+ const checksum='sha256:'+crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+ const {data:paper,error:paperError}=await db.from('upec_cbt_exam_papers').insert({
+  assessment_id:assessment.id,version,status:'draft',exam_type:examType,
+  provider_manifest:[...new Set(snapshot.flatMap(q=>q.providerSources||[]))],
+  subject_manifest:papers.map(({questions,...s})=>s),
+  question_snapshot:snapshot,question_count:snapshot.length,content_checksum:checksum,
+  validation_report:{valid:false,checks:[],warnings:['External provider permission and examination-use terms must be verified before publication.']},
+  created_by:req.actor.sub
+ }).select('id,version,status,question_count').single();
+ if(paperError){await db.from('upec_assessments').delete().eq('id',assessment.id);throw paperError;}
+ res.status(201).json({assessment,paper,subjects:papers.map(({questions,...s})=>s),questionCount:snapshot.length});
+}));
+router.post('/assessments/external-papers/:id/validate',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
+ if(!uuid(req.params.id))return res.status(400).json({error:'Invalid paper ID.'});
+ const {data:paper,error}=await db.from('upec_cbt_exam_papers').select('*').eq('id',req.params.id).maybeSingle();
+ if(error)throw error;if(!paper)return res.status(404).json({error:'Paper not found.'});
+ if(paper.status==='published'||paper.status==='retired')return res.status(409).json({error:'This paper version is locked.'});
+ const questions=Array.isArray(paper.question_snapshot)?paper.question_snapshot:[];
+ const checks=[
+  {key:'question_count',valid:questions.length===paper.question_count&&questions.length>0},
+  {key:'unique_fingerprints',valid:new Set(questions.map(q=>q.contentFingerprint)).size===questions.length},
+  {key:'complete_options',valid:questions.every(q=>q.prompt&&['A','B','C','D'].every(k=>typeof q.options?.[k]==='string'&&q.options[k].trim()))},
+  {key:'answer_keys',valid:questions.every(q=>['A','B','C','D'].includes(q.correctAnswer))},
+  {key:'subjects',valid:Array.isArray(paper.subject_manifest)&&paper.subject_manifest.length>0},
+  {key:'provider_provenance',valid:questions.every(q=>Array.isArray(q.providerIds)&&q.providerIds.length>0&&Array.isArray(q.providerSources)&&q.providerSources.length>0)}
+ ];
+ const valid=checks.every(x=>x.valid);
+ const validationReport={valid,checks,validatedBy:req.actor.sub,validatedAt:new Date().toISOString(),warnings:['Provider licence, caching, redistribution and formal examination-use permissions must be verified separately by the institution.']};
+ const {data:updated,error:updateError}=await db.from('upec_cbt_exam_papers').update({status:valid?'validated':'draft',validation_report:validationReport,validated_at:valid?new Date().toISOString():null}).eq('id',paper.id).in('status',['draft','validated']).select('id,status,validation_report,validated_at').single();
+ if(updateError)throw updateError;
+ res.json({paper:updated});
+}));
+router.post('/assessments/:id/external-publish',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
+ if(!uuid(req.params.id))return res.status(400).json({error:'Invalid assessment ID.'});
+ const {data:activeAttempts,error:activeError}=await db.from('upec_assessment_attempts').select('id').eq('assessment_id',req.params.id).is('submitted_at',null).limit(1);
+ if(activeError)throw activeError;if(activeAttempts?.length)return res.status(409).json({error:'This examination already has an active candidate attempt and cannot be republished.'});
+ if(req.body?.providerRightsConfirmed!==true)return res.status(400).json({error:'Confirm that the institution has verified permission to store, display and use these provider questions in this examination.'});
+ const {data:paperId,error}=await db.rpc('upec_publish_external_cbt_paper',{p_assessment:req.params.id,p_staff:req.actor.sub});
+ if(error?.message?.includes('not been validated'))return res.status(409).json({error:'Validate the external question paper before publishing.'});
+ if(error)throw error;
+ const {data:assessment,error:assessmentError}=await db.from('upec_assessments').select('id,title,status').eq('id',req.params.id).single();
+ if(assessmentError)throw assessmentError;
+ res.json({assessment,paperId});
+}));
+router.patch('/assessments/:id/results-publication',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
+ if(!uuid(req.params.id))return res.status(400).json({error:'Invalid examination ID.'});
+ const published=req.body?.published;
+ if(typeof published!=='boolean')return res.status(400).json({error:'Choose whether to publish or hide results.'});
+ const {data:assessment,error}=await db.from('upec_assessments').select('id,status,closes_at,question_source').eq('id',req.params.id).maybeSingle();
+ if(error)throw error;if(!assessment)return res.status(404).json({error:'Examination not found.'});
+ if(published&&assessment.status!=='closed'&&(!assessment.closes_at||Date.parse(assessment.closes_at)>Date.now()))return res.status(409).json({error:'Close the examination before publishing results.'});
+ if(published){const {data:active,error:activeError}=await db.from('upec_assessment_attempts').select('id').eq('assessment_id',assessment.id).is('submitted_at',null).limit(1);if(activeError)throw activeError;if(active?.length)return res.status(409).json({error:'Some candidates still have an active attempt. Wait until all attempts are submitted or expired.'});}
+ const {data,error:updateError}=await db.from('upec_assessments').update({results_published_at:published?new Date().toISOString():null,result_release_policy:published?'after_close':'manual'}).eq('id',assessment.id).select('id,results_published_at,result_release_policy').single();
+ if(updateError)throw updateError;
+ res.json({assessment:data});
+}));
+
 router.get('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
- let query=db.from('upec_assessments').select('id,subject_id,title,duration_minutes,status,created_by,created_at,opens_at,closes_at,correction_release_mode,corrections_release_at,corrections_released_at').order('created_at',{ascending:false}).limit(100);
+ let query=db.from('upec_assessments').select('id,subject_id,title,duration_minutes,status,created_by,created_at,opens_at,closes_at,correction_release_mode,corrections_release_at,corrections_released_at,question_source,results_published_at,interruption_grace_seconds,auto_submit,result_release_policy,restricted').order('created_at',{ascending:false}).limit(100);
  if(req.staff.role==='teacher')query=query.eq('created_by',req.actor.sub);
  const {data,error}=await query;if(error)throw error;res.json({assessments:data||[]});
 }));
@@ -598,9 +710,10 @@ router.post('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
 router.patch('/assessments/:id/status',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
  const id=req.params.id,status=req.body?.status;
  if(!uuid(id)||!['draft','published','closed'].includes(status))return res.status(400).json({error:'Invalid assessment status request.'});
- const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status,restricted').eq('id',id).maybeSingle();
+ const {data:assessment,error:lookupError}=await db.from('upec_assessments').select('id,subject_id,status,restricted,question_source').eq('id',id).maybeSingle();
  if(lookupError)throw lookupError;
  if(!assessment)return res.status(404).json({error:'Assessment not found.'});
+ if(status==='published'&&assessment.question_source==='external_provider')return res.status(409).json({error:'External-provider examinations must be validated and published from their versioned paper.'});
  if(status==='published'){
   const {data:links,error:linkError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',id).limit(101);
   if(linkError)throw linkError;
@@ -715,7 +828,7 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
  if(e)throw e;
  if(!exam)return res.status(404).json({error:'Assessment not found.'});
  if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
- const {data:attempts,error}=await db.from('upec_assessment_attempts').select('id,student_account_id,started_at,expires_at,submitted_at,score,total_questions').eq('assessment_id',exam.id).order('started_at',{ascending:false}).limit(200);
+ const {data:attempts,error}=await db.from('upec_assessment_attempts').select('id,student_account_id,started_at,expires_at,submitted_at,score,total_questions,last_saved_at').eq('assessment_id',exam.id).order('started_at',{ascending:false}).limit(200);
  if(error)throw error;
  const studentIds=[...new Set((attempts||[]).map(a=>a.student_account_id))];
  const attemptIds=(attempts||[]).map(a=>a.id);
@@ -727,7 +840,7 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
  }
  const telemetryByAttempt=new Map();
  if(attemptIds.length){
-  const {data:telemetry,error:telemetryError}=await db.from('upec_assessment_telemetry').select('attempt_id,last_heartbeat_at,tab_focus_lost_count,current_question_index').in('attempt_id',attemptIds).order('last_heartbeat_at',{ascending:true});
+  const {data:telemetry,error:telemetryError}=await db.from('upec_assessment_telemetry').select('attempt_id,last_heartbeat_at,tab_focus_lost_count,current_question_index,camera_status,screen_share_status,camera_consent_at,screen_share_consent_at,media_status_updated_at').in('attempt_id',attemptIds).order('last_heartbeat_at',{ascending:true});
   if(telemetryError)throw telemetryError;
   (telemetry||[]).forEach(row=>telemetryByAttempt.set(row.attempt_id,row));
  }
@@ -741,11 +854,63 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
    status:autoFinalized?'expired':a.submitted_at?'submitted':expired?'time-expired':'in-progress',
    student_name:studentsMap[a.student_account_id]||null,
    last_heartbeat_at:telemetry?.last_heartbeat_at||null,
+   last_saved_at:a.last_saved_at||null,
+   connection_state:a.submitted_at?'Finished':!telemetry?.last_heartbeat_at?'Awaiting signal':now-Date.parse(telemetry.last_heartbeat_at)<=45000?'Connected':'No recent signal',
+   remaining_seconds:a.submitted_at?0:Math.max(0,Math.ceil((Date.parse(a.expires_at)-now)/1000)),
    tab_focus_lost_count:telemetry?.tab_focus_lost_count??null,
-   current_question_index:telemetry?.current_question_index??null
+   current_question_index:telemetry?.current_question_index??null,
+   camera_status:telemetry?.camera_status||'not_requested',
+   screen_share_status:telemetry?.screen_share_status||'not_requested',
+   camera_consent_at:telemetry?.camera_consent_at||null,
+   screen_share_consent_at:telemetry?.screen_share_consent_at||null,
+   media_status_updated_at:telemetry?.media_status_updated_at||null
   };
  });
  res.json({assessment:exam,attempts:formatted});
+}));
+router.get('/assessments/:id/attempts/:attemptId/media-signals',grant(...questionRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam)return res.status(404).json({error:'Assessment not found.'});
+ if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ await db.from('upec_cbt_media_signals').delete().lt('expires_at',new Date().toISOString());
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,student_account_id,submitted_at').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ const after=typeof req.query.after==='string'&&Number.isFinite(Date.parse(req.query.after))?req.query.after:'1970-01-01T00:00:00.000Z';
+ const {data,error}=await db.from('upec_cbt_media_signals').select('id,sender_role,message_type,payload,created_at').eq('attempt_id',attempt.id).eq('recipient_account_id',exam.created_by).gt('created_at',after).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:true}).limit(50);
+ if(error)throw error;
+ res.json({signals:data||[],studentAccountId:attempt.student_account_id,ended:Boolean(attempt.submitted_at)});
+}));
+router.post('/assessments/:id/attempts/:attemptId/media-signals',grant(...questionRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
+ const {messageType,payload}=req.body||{};
+ if(!['offer','answer','ice-candidate','hangup'].includes(messageType)||!payload||typeof payload!=='object'||Array.isArray(payload)||Buffer.byteLength(JSON.stringify(payload))>60000)return res.status(400).json({error:'Invalid media signal.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam)return res.status(404).json({error:'Assessment not found.'});
+ if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,student_account_id,submitted_at').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ if(attempt.submitted_at)return res.status(409).json({error:'This examination has ended.'});
+ const {data,error}=await db.from('upec_cbt_media_signals').insert({attempt_id:attempt.id,sender_account_id:req.actor.sub,sender_role:'staff',recipient_account_id:attempt.student_account_id,message_type:messageType,payload,expires_at:new Date(Date.now()+600000).toISOString()}).select('id,created_at').single();
+ if(error)throw error;
+ res.status(201).json({signal:data});
+}));
+router.get('/assessments/:id/attempts/:attemptId/events',grant(...questionRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam)return res.status(404).json({error:'Assessment not found.'});
+ if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ const {data:events,error}=await db.from('upec_cbt_attempt_events').select('id,event_type,event_data,occurred_at').eq('attempt_id',attempt.id).order('occurred_at',{ascending:false}).limit(100);
+ if(error)throw error;
+ res.json({events:events||[]});
 }));
 // Limited, verified student directory for assessment assignment; no email or phone exposed.
 router.get('/students/search',grant('super_admin','admin','cbt_manager'),wrap(async(req,res)=>{
