@@ -62,7 +62,7 @@ export const upecAuthApi = {
   saveBiodata: (token: string, details: Record<string,unknown>) => authorized<{biodata:any}>('/api/student/biodata',token,'PUT',{details}),
   submitApplication: (token: string, formData: Record<string,unknown>) => authorized<{application:{reference_number:string}}>('/api/student/applications',token,'POST',{formData}),
   register: (fullName: string, email: string, phone: string, password: string) =>
-    post<{message:string; studentId?: string; emailPending?: boolean}>('/register', { fullName, email, phone, password }),
+    post<{message:string; studentId?: string; emailPending?: boolean; resendAfterSeconds?: number}>('/register', { fullName, email, phone, password }),
   verify: (email: string, code: string) =>
     post<{message:string; studentId?: string}>('/verify', { email, code, purpose: 'signup' }),
   resend: (email: string, purpose: 'signup' | 'recovery') =>
