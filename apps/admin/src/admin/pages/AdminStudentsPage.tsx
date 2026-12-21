@@ -320,7 +320,7 @@ export default function AdminStudentsPage() {
       try{
         const token=sessionStorage.getItem('upec_admin_session')||localStorage.getItem('upec_admin_session');
         if(!token)throw new Error('Your Admin session has expired. Please sign in again.');
-        const base=(import.meta.env.VITE_API_URL||'').replace(/\\/$/,'');
+        const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
         const response=await fetch(base+'/api/staff/applications/resolve?reference='+encodeURIComponent(reference),{headers:{Authorization:'Bearer '+token}});
         const data=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(data.error||'Unable to find the application from this notification.');
