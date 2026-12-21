@@ -280,6 +280,17 @@ router.get('/students/:id',permit('applications.read'),wrap(async(req,res)=>{
  if(reviews.error)throw reviews.error;
  res.json({student:account.data,biodata:biodata.data,applications:applications.data||[],reviews:reviews.data||[]});
 }));
+router.get('/notifications/overview',permit('applications.read'),wrap(async(req,res)=>{
+ const countStatus=async status=>db.from('local_student_applications').select('id',{count:'exact',head:true}).eq('status',status);
+ const [total,submitted,underReview,approved,actionRequired,rejected,unread]=await Promise.all([
+  db.from('local_student_applications').select('id',{count:'exact',head:true}),
+  countStatus('submitted'),countStatus('under_review'),countStatus('approved'),
+  countStatus('action_required'),countStatus('rejected'),
+  db.from('upec_staff_notifications').select('id',{count:'exact',head:true}).eq('staff_account_id',req.actor.sub).is('read_at',null)
+ ]);
+ for(const result of [total,submitted,underReview,approved,actionRequired,rejected,unread])if(result.error)throw result.error;
+ res.json({metrics:{total:total.count||0,submitted:submitted.count||0,underReview:underReview.count||0,approved:approved.count||0,actionRequired:actionRequired.count||0,rejected:rejected.count||0,unread:unread.count||0}});
+}));
 router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,res)=>{
  const countRows=async(table,status)=>db.from(table).select('id',{count:'exact',head:true}).eq('status',status);
  const [emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed]=await Promise.all([
@@ -329,11 +340,19 @@ router.get('/applications',permit('applications.read'),wrap(async(req,res)=>{
  if(error)throw error;
  res.json({applications:data||[]});
 }));
+router.get('/applications/resolve',permit('applications.read'),wrap(async(req,res)=>{
+ const reference=String(req.query.reference||'').trim();
+ if(!/^[A-Za-z0-9-]{4,80}$/.test(reference))return res.status(400).json({error:'Invalid application reference.'});
+ const {data,error}=await db.from('local_student_applications').select('id,account_id,reference_number,programme,academic_session,status,submitted_at,student_registration_number,form_data,subjects').eq('reference_number',reference).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Application record not found.'});
+ res.json({application:data});
+}));
 router.get('/applications/:id',permit('applications.read'),wrap(async(req,res)=>{
  const id=req.params.id;
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid application ID.'});
  const [application,reviews,resubmissions]=await Promise.all([
-  db.from('local_student_applications').select('id,reference_number,programme,academic_session,status,submitted_at,student_registration_number,form_data,subjects').eq('id',id).maybeSingle(),
+  db.from('local_student_applications').select('id,account_id,reference_number,programme,academic_session,status,submitted_at,student_registration_number,form_data,subjects').eq('id',id).maybeSingle(),
   db.from('local_application_reviews').select('id,previous_status,new_status,note,created_at').eq('application_id',id).order('created_at',{ascending:false}).limit(100),
   db.from('local_application_resubmissions').select('id,submitted_at').eq('application_id',id).order('submitted_at',{ascending:false}).limit(100)
  ]);
