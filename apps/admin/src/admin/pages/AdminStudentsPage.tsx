@@ -325,13 +325,12 @@ export default function AdminStudentsPage() {
         const data=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error(data.error||'Unable to find the application from this notification.');
         const application=data.application as Record<string,any>;
-        const studentResponse=await fetch(base+'/api/staff/students?limit=500&offset=0',{headers:{Authorization:'Bearer '+token}});
+        const studentResponse=await fetch(base+'/api/staff/students/'+encodeURIComponent(String(application.account_id)),{headers:{Authorization:'Bearer '+token}});
         const studentData=await studentResponse.json().catch(()=>({}));
         if(!studentResponse.ok)throw new Error(studentData.error||'Unable to load the student record.');
-        const rawStudents=Array.isArray(studentData.students)?studentData.students:[];
-        const studentRecord=rawStudents.find((item:Record<string,any>)=>String(item.id)===String(application.account_id));
-        if(!studentRecord)throw new Error('The student record linked to this application could not be found.');
-        const biodata=flattenProfile(asRecord(studentRecord.biodata?.details));
+        const studentRecord=studentData.student as Record<string,any>;
+        if(!studentRecord?.id)throw new Error('The student record linked to this application could not be found.');
+        const biodata=flattenProfile(asRecord(studentData.biodata?.details));
         const form=flattenProfile(asRecord(application.form_data));
         const profile={...form,...biodata};
         const name=String(studentRecord.full_name||[profile.firstName||profile.first_name,profile.otherNames||profile.other_names,profile.surname||profile.lastName||profile.last_name].filter(Boolean).join(' ')||'Name unavailable');
