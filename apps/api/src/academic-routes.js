@@ -840,7 +840,7 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
  }
  const telemetryByAttempt=new Map();
  if(attemptIds.length){
-  const {data:telemetry,error:telemetryError}=await db.from('upec_assessment_telemetry').select('attempt_id,last_heartbeat_at,tab_focus_lost_count,current_question_index').in('attempt_id',attemptIds).order('last_heartbeat_at',{ascending:true});
+  const {data:telemetry,error:telemetryError}=await db.from('upec_assessment_telemetry').select('attempt_id,last_heartbeat_at,tab_focus_lost_count,current_question_index,camera_status,screen_share_status,camera_consent_at,screen_share_consent_at,media_status_updated_at').in('attempt_id',attemptIds).order('last_heartbeat_at',{ascending:true});
   if(telemetryError)throw telemetryError;
   (telemetry||[]).forEach(row=>telemetryByAttempt.set(row.attempt_id,row));
  }
@@ -858,7 +858,12 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
    connection_state:a.submitted_at?'Finished':!telemetry?.last_heartbeat_at?'Awaiting signal':now-Date.parse(telemetry.last_heartbeat_at)<=45000?'Connected':'No recent signal',
    remaining_seconds:a.submitted_at?0:Math.max(0,Math.ceil((Date.parse(a.expires_at)-now)/1000)),
    tab_focus_lost_count:telemetry?.tab_focus_lost_count??null,
-   current_question_index:telemetry?.current_question_index??null
+   current_question_index:telemetry?.current_question_index??null,
+   camera_status:telemetry?.camera_status||'not_requested',
+   screen_share_status:telemetry?.screen_share_status||'not_requested',
+   camera_consent_at:telemetry?.camera_consent_at||null,
+   screen_share_consent_at:telemetry?.screen_share_consent_at||null,
+   media_status_updated_at:telemetry?.media_status_updated_at||null
   };
  });
  res.json({assessment:exam,attempts:formatted});
