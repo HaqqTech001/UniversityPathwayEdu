@@ -945,7 +945,7 @@ router.patch('/finance/application-receipts/:id/review',permit('finance.manage')
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid receipt ID.'});
  if(!['approved','verified','rejected'].includes(requestedStatus))return res.status(400).json({error:'Review status must be approved or rejected.'});
  // The database contract uses "verified"; "approved" remains the finance UI/API label.
- const reviewStatus=requestedStatus==='verified'?'approved':requestedStatus;
+ const reviewStatus=requestedStatus==='approved'?'verified':requestedStatus;
  const {data,error}=await db.from('upec_application_payment_evidence').update({review_status:reviewStatus,reviewed_by:req.actor.sub,reviewed_at:new Date().toISOString(),rejection_reason:reviewStatus==='rejected'?String(req.body?.reason||'Payment evidence was not accepted.').trim().slice(0,1000):null}).eq('id',id).eq('review_status','pending').select('id,review_status').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'Receipt not found or already reviewed.'});
