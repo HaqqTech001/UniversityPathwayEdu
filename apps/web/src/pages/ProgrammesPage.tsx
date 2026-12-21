@@ -43,9 +43,9 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badgeColor: 'bg-[#0b1a42]',
       image: 'https://images.pexels.com/photos/6683675/pexels-photo-6683675.jpeg?auto=compress&cs=tinysrgb&w=1800',
       description: 'Structured coaching for candidates preparing for WAEC, NECO and NABTEB, with Science, Arts and Social Science study tracks.',
-      highlights: ['Full-Time Coaching: 8:00 a.m. – 6:00 p.m.', 'After-School Coaching: 4:00 p.m. – 6:00 p.m.', 'Science, Arts and Social Science tracks', 'Science practical included in the Full-Time Science fee', 'Subject revision, assessments and mock examinations'],
+      highlights: ['Regular Programme: 8:00 a.m. – 6:00 p.m.', 'After-School Programme: 4:00 p.m. – 6:00 p.m.', 'Science, Arts and Social Science tracks', 'Science practical included in the Regular Programme Science fee', 'Subject revision, assessments and mock examinations'],
       duration: 'Monthly coaching',
-      feeInfo: 'Full-Time: ₦55,000/month (all tracks; Science includes practical). After-School: ₦35,000/month (all tracks).',
+      feeInfo: 'Regular Programme: ₦55,000/month (all tracks; Science includes practical). After-School Programme: ₦35,000/month (all tracks).',
     },
     {
       id: 'jamb',
@@ -58,7 +58,7 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       description: 'Prepare for the Unified Tertiary Matriculation Examination with subject-focused teaching, past-question analysis and CBT practice.',
       highlights: ['Full-Time Coaching: 8:00 a.m. – 6:00 p.m.', 'After-School Coaching: 4:00 p.m. – 6:00 p.m.', 'UTME subject-combination guidance', 'Complete syllabus coverage, mock CBT and examination strategies'],
       duration: 'Monthly coaching',
-      feeInfo: 'Full-Time: ₦55,000/month. After-School: ₦35,000/month.',
+      feeInfo: 'Regular Programme: ₦55,000/month. After-School Programme: ₦35,000/month.',
     },
     {
       id: 'private',
@@ -69,9 +69,9 @@ export default function ProgrammesPage({ onNavigate }: PageProps) {
       badgeColor: 'bg-[#111A43]',
       image: 'https://images.pexels.com/photos/5940710/pexels-photo-5940710.jpeg?auto=compress&cs=tinysrgb&w=2200',
       description: 'Personalised academic support through home lessons or private lessons delivered at the Pathway centre.',
-      highlights: ['Home Lesson', 'Private Lesson at Pathway', 'Individual learning support', 'Schedule arranged with the centre'],
-      duration: 'Arranged with admissions',
-      feeInfo: 'Home Lesson: ₦100,000. Private Lesson at Pathway: ₦85,000.',
+      highlights: ['Home Lesson: three sessions per week', 'Private Lesson at Pathway: regular schedule', 'Individual learning support'],
+      duration: 'Regular sessions at Pathway; home lessons three times weekly',
+      feeInfo: 'Home Lesson: ₦100,000 (three times a week). Private Lesson at Pathway: ₦85,000 (regular schedule).',
     },
   ];
 
