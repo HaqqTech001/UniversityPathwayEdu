@@ -18,6 +18,32 @@ export default function CbtTabView({currentUser:_currentUser,onNavigateTab:_onNa
  const [selectedSubjects,setSelectedSubjects]=useState<string[]>(['english']);
  const [exam,setExam]=useState('utme');
  const [year,setYear]=useState(2025);
+ const [availableYears,setAvailableYears]=useState<number[]>([]);
+ const [yearsLoading,setYearsLoading]=useState(false);
+ const [yearsError,setYearsError]=useState('');
+ useEffect(()=>{
+  if(exam!=='utme'||!selectedSubjects.length){setAvailableYears([]);setYearsError('');setYearsLoading(false);return;}
+  let active=true;
+  const accessToken=getStudentToken();
+  if(!accessToken){setAvailableYears([]);setYearsError('Please sign in again to load available JAMB question years.');return;}
+  const base=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\\/$/,'');
+  setYearsLoading(true);setYearsError('');setAvailableYears([]);
+  Promise.all(selectedSubjects.map(async subject=>{
+   const response=await fetch(base+'/api/student/practice/utme/subjects/'+encodeURIComponent(subject)+'/years',{headers:{Authorization:'Bearer '+accessToken}});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'Unable to load available JAMB question years.');
+   return (Array.isArray(data.years)?data.years:[]).map((row:any)=>Number(typeof row==='number'||typeof row==='string'?row:row?.year)).filter((value:number)=>Number.isInteger(value));
+  })).then(lists=>{
+   if(!active)return;
+   const common=lists.length?lists[0].filter((candidate:number)=>lists.every((list:number[])=>list.includes(candidate))):[];
+   const sorted=[...new Set(common)].sort((a,b)=>b-a);
+   setAvailableYears(sorted);setYear(previous=>sorted.includes(previous)?previous:(sorted[0]??0));
+   if(!sorted.length)setYearsError('No common question years are available for the selected subjects. Choose another subject combination.');
+  }).catch(error=>{
+   if(active){setAvailableYears([]);setYearsError(error instanceof Error?error.message:'Unable to load available JAMB question years.');}
+  }).finally(()=>{if(active)setYearsLoading(false);});
+  return()=>{active=false;};
+ },[exam,selectedSubjects.join('|')]);
  const [mode,setMode]=useState<'practice'|'revision'>('practice');
  const [timed,setTimed]=useState(true);
  const [duration,setDuration]=useState(30);
@@ -73,10 +99,11 @@ export default function CbtTabView({currentUser:_currentUser,onNavigateTab:_onNa
   <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-xl bg-[#111A43]/5 p-3 text-[#111A43]"><BookOpenCheck size={22}/></span><div><h2 className="text-lg font-bold text-[#111A43]">Start personal practice</h2><p className="text-xs text-slate-500">Choose your subjects and session settings.</p></div></div>
     <div className="mt-5"><p className="mb-2 text-sm font-semibold text-[#111A43]">Subjects</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{SUBJECTS.map(([id,label])=><label key={id} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm"><input type="checkbox" checked={selectedSubjects.includes(id)} onChange={e=>setSelectedSubjects(old=>e.target.checked?[...old,id]:old.filter(x=>x!==id))} className="h-4 w-4 accent-[#111A43]"/><span>{label}</span></label>)}</div></div>
-    <div className="mt-5 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-[#111A43]">Examination type<select value={exam} onChange={e=>setExam(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"><option value="utme">JAMB UTME</option><option value="waec">WAEC</option><option value="neco">NECO</option><option value="post-utme">Post-UTME</option></select></label><label className="text-sm font-semibold text-[#111A43]">Question year<input type="number" min="1990" max="2030" value={year} onChange={e=>setYear(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label></div>
+    <div className="mt-5 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-[#111A43]">Examination type<select value={exam} onChange={e=>setExam(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"><option value="utme">JAMB UTME</option><option value="waec">WAEC</option><option value="neco">NECO</option><option value="post-utme">Post-UTME</option></select></label><label className="text-sm font-semibold text-[#111A43]">Question year{exam==='utme'?<select value={year||''} onChange={e=>setYear(Number(e.target.value))} disabled={yearsLoading||!availableYears.length} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 disabled:bg-slate-50">{yearsLoading&&<option value="">Loading available years…</option>}{!yearsLoading&&!availableYears.length&&<option value="">No years available</option>}{availableYears.map(value=><option key={value} value={value}>{value}</option>)}</select>:<input type="number" min="1990" max="2030" value={year} onChange={e=>setYear(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"/>}</label></div>
+    {exam==='utme'&&yearsError&&<p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{yearsError}</p>}
     <div className="mt-5"><p className="mb-2 text-sm font-semibold text-[#111A43]">Practice mode</p><div className="grid grid-cols-2 gap-2"><button onClick={()=>setMode('practice')} className={'rounded-xl border p-3 text-sm font-semibold '+(mode==='practice'?'border-[#111A43] bg-[#111A43]/5 text-[#111A43]':'border-slate-200')}>New questions</button><button onClick={()=>setMode('revision')} className={'rounded-xl border p-3 text-sm font-semibold '+(mode==='revision'?'border-[#111A43] bg-[#111A43]/5 text-[#111A43]':'border-slate-200')}>Revision mode</button></div></div>
     <div className="mt-5"><p className="mb-2 text-sm font-semibold text-[#111A43]">Timing</p><div className="grid grid-cols-2 gap-2"><button onClick={()=>setTimed(true)} className={'rounded-xl border p-3 text-sm font-semibold '+(timed?'border-[#111A43] bg-[#111A43]/5':'border-slate-200')}>Timed</button><button onClick={()=>setTimed(false)} className={'rounded-xl border p-3 text-sm font-semibold '+(!timed?'border-[#111A43] bg-[#111A43]/5':'border-slate-200')}>Untimed</button></div>{timed?<label className="mt-3 block text-sm text-slate-600">Duration<select value={duration} onChange={e=>setDuration(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3"><option value={15}>15 minutes · 10 questions</option><option value={30}>30 minutes · 20 questions</option><option value={45}>45 minutes · 30 questions</option><option value={60}>60 minutes · 40 questions</option><option value={90}>90 minutes · 60 questions</option></select></label>:<label className="mt-3 block text-sm text-slate-600">Number of questions<input type="number" min="1" max="200" value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 p-3"/></label>}</div>
-    <button disabled={creating||!selectedSubjects.length} onClick={()=>void start()} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C62839] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-50"><Play size={17}/> {creating?'Preparing your questions…':'Start practice'}</button>
+    <button disabled={creating||!selectedSubjects.length||(exam==='utme'&&(yearsLoading||!availableYears.includes(year)))} onClick={()=>void start()} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C62839] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-50"><Play size={17}/> {creating?'Preparing your questions…':'Start practice'}</button>
    </section>
    <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-xl bg-[#D5A75B]/15 p-3 text-[#8A6429]"><CalendarClock size={22}/></span><div><h2 className="text-lg font-bold text-[#111A43]">Scheduled examinations</h2><p className="text-xs text-slate-500">Examinations assigned by the school.</p></div></div><div className="mt-4"><InstitutionalAssessments/></div></section>
   </div>
