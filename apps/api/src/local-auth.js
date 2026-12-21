@@ -85,13 +85,13 @@ async function sendWelcomeEmail(account) {
   const { data: profile, error } = await db.from('local_accounts')
     .select('full_name').eq('id', account.id).maybeSingle();
   if (error) throw error;
-  const firstName = String(profile?.full_name || 'there').trim().split(/\\s+/)[0] || 'there';
+  const firstName = String(profile?.full_name || 'there').trim().split(/\s+/)[0] || 'there';
   const safeName = firstName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   await sendEmail({
     sender: 'noreply',
     to: account.email,
     subject: 'Welcome to University Pathway Educational Consult',
-    text: `Hello ${firstName},\\n\\nYour email address has been verified and your University Pathway student account is now active.\\n\\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\\n\\nWelcome aboard,\\nUniversity Pathway Educational Consult`,
+    text: `Hello ${firstName},\n\nYour email address has been verified and your University Pathway student account is now active.\n\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\n\nWelcome aboard,\nUniversity Pathway Educational Consult`,
     html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px;color:#111A43">Welcome, ${safeName}!</h1><p>Your email address has been verified and your student account is now active.</p><p>Your next step is to sign in and complete your student profile. You can then proceed with your programme registration.</p><p style="margin-top:28px">We look forward to supporting your academic journey.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult</p></div>`
   });
 }
