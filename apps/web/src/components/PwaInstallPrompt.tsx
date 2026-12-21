@@ -17,6 +17,8 @@ const INSTALLED_KEY = 'upec_pwa_installed_v1';
 const DISMISSED_KEY = 'upec_pwa_install_dismissed_v1';
 function readFlag(key: string): boolean { try { return localStorage.getItem(key) === '1'; } catch { return false; } }
 function writeFlag(key: string, value: boolean) { try { if (value) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch {} }
+const publishInstallPromptOpen = () => window.dispatchEvent(new Event('upec-install-prompt-open'));
+const publishInstallPromptClosed = () => window.dispatchEvent(new Event('upec-install-prompt-closed'));
 function isAppInstalled() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
   const iosStandalone = navigator.standalone === true;
@@ -39,9 +41,7 @@ export default function PwaInstallPrompt() {
   useEffect(() => {
     let revealTimer: number | undefined;
     let initialTimer: number | undefined;
-    const publishOpen = () => window.dispatchEvent(new Event('upec-install-prompt-open'));
-    const publishClosed = () => window.dispatchEvent(new Event('upec-install-prompt-closed'));
-    const markInstalled = () => { writeFlag(INSTALLED_KEY, true); writeFlag(DISMISSED_KEY, false); setVisible(false); setShowInstructions(false); setDeferredPrompt(null); publishClosed(); };
+    const markInstalled = () => { writeFlag(INSTALLED_KEY, true); writeFlag(DISMISSED_KEY, false); setVisible(false); setShowInstructions(false); setDeferredPrompt(null); publishInstallPromptClosed(); };
     const displayMode = window.matchMedia('(display-mode: standalone)');
     const syncInstalledState = () => {
       if (isAppInstalled()) { markInstalled(); setReady(true); return; }
@@ -49,7 +49,7 @@ export default function PwaInstallPrompt() {
       if (readFlag(DISMISSED_KEY)) { setVisible(false); publishClosed(); return; }
       if (revealTimer !== undefined) window.clearTimeout(revealTimer);
       if (initialTimer !== undefined) window.clearTimeout(initialTimer);
-      revealTimer = window.setTimeout(() => { if (!isAppInstalled() && !readFlag(DISMISSED_KEY)) { setVisible(true); publishOpen(); } }, 5500);
+      revealTimer = window.setTimeout(() => { if (!isAppInstalled() && !readFlag(DISMISSED_KEY)) { setVisible(true); publishInstallPromptOpen(); } }, 5500);
     };
     const onBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -70,6 +70,7 @@ export default function PwaInstallPrompt() {
     displayMode.addEventListener?.('change', syncInstalledState);
     return () => {
       if (revealTimer !== undefined) window.clearTimeout(revealTimer);
+      if (initialTimer !== undefined) window.clearTimeout(initialTimer);
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
       window.removeEventListener('appinstalled', onInstalled);
       displayMode.removeEventListener?.('change', syncInstalledState);
