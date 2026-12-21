@@ -798,6 +798,15 @@ router.get('/application-payment/receipts',wrap(async(req,res)=>{
  if(error)throw error;
  res.json({receipts:data||[]});
 }));
+router.get('/application-payment/status/:id',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data,error}=await db.from('upec_application_payment_evidence')
+  .select('id,review_status,application_id,created_at')
+  .eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Payment receipt not found.'});
+ res.json({receipt:{id:data.id,status:data.review_status,application_id:data.application_id}});
+}));
 router.get('/application-payment/receipts/:id/preview',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
  const {data,error}=await db.from('upec_application_payment_evidence').select('storage_path,mime_type').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
@@ -846,9 +855,10 @@ router.post('/applications',wrap(async(req,res)=>{
  if(!programme||!academic_session)return res.status(400).json({error:'Programme and session are required'});
  const evidenceId=req.body?.paymentEvidenceId;
  if(typeof evidenceId!=='string'||! /^[0-9a-f-]{36}$/i.test(evidenceId))return res.status(409).json({error:'Upload your application payment receipt before final submission.'});
- const evidence=await db.from('upec_application_payment_evidence').select('id,application_id').eq('id',evidenceId).eq('student_account_id',req.actor.sub).maybeSingle();
+ const evidence=await db.from('upec_application_payment_evidence').select('id,application_id,review_status').eq('id',evidenceId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(evidence.error)throw evidence.error;
  if(!evidence.data||evidence.data.application_id)return res.status(409).json({error:'A valid, unused payment receipt is required.'});
+ if(evidence.data.review_status!=='verified')return res.status(409).json({error:'Your application payment must be verified by Finance before you can submit an application.'});
  if(formData.coachingMode!==undefined&&!['physical','online'].includes(formData.coachingMode))return res.status(400).json({error:'Choose a valid coaching mode.'});
  if(programme==='IJMB'&&!['Science','Arts','Commercial'].includes(formData.ijmbDepartment))return res.status(400).json({error:'Choose an IJMB department: Science, Arts or Commercial.'});
  const {data:profile,error:profileError}=await db.from('local_student_biodata').select('completed_at,details').eq('account_id',req.actor.sub).maybeSingle();
