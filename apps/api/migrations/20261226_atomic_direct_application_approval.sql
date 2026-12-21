@@ -18,6 +18,7 @@ declare
  v_permissions text[];
  v_ref text;
  v_payment_status text;
+ v_account uuid;
 begin
  select role,permissions into v_role,v_permissions
  from public.local_staff_members
@@ -38,7 +39,7 @@ begin
   raise exception 'Review reason required';
  end if;
 
- select a.status,a.reference_number into v_old,v_ref
+ select a.status,a.reference_number,a.account_id into v_old,v_ref,v_account
  from public.local_student_applications a
  where a.id=p_application_id
  for update;
@@ -58,12 +59,13 @@ begin
  if p_status='approved' then
   select e.review_status into v_payment_status
   from public.upec_application_payment_evidence e
-  where e.application_id=p_application_id
-  for update;
+  where e.application_id=p_application_id and e.student_account_id=v_account
+  order by e.created_at desc limit 1 for update;
 
-  if coalesce(v_payment_status,'')<>'verified' then
-   raise exception 'Application payment must be verified by Finance before admission approval'
-    using errcode='55000';
+  -- Match the live beta Finance workflow: approved is the persisted receipt status.
+  if v_payment_status is distinct from 'approved' then
+   raise exception 'Application payment receipt must be approved by Finance before admission approval'
+    using errcode='23514';
   end if;
  end if;
 
