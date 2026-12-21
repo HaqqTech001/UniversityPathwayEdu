@@ -17,7 +17,10 @@ const SCRIPT_ID = 'upec-google-identity-services';
 
 export default function GoogleAuthButton({ onCredential, disabled = false, text = 'continue_with' }: GoogleAuthButtonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const onCredentialRef = useRef(onCredential);
   const [error, setError] = useState('');
+
+  useEffect(() => { onCredentialRef.current = onCredential; }, [onCredential]);
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
   useEffect(() => {
@@ -34,7 +37,7 @@ export default function GoogleAuthButton({ onCredential, disabled = false, text 
       google.initialize({
         client_id: clientId,
         callback: response => {
-          if (active && response.credential) onCredential(response.credential);
+          if (active && response.credential) onCredentialRef.current(response.credential);
           else if (active) setError('Google did not return a sign-in credential. Please try again.');
         }
       });
@@ -62,7 +65,7 @@ export default function GoogleAuthButton({ onCredential, disabled = false, text 
       document.head.appendChild(script);
     }
     return () => { active = false; };
-  }, [clientId, onCredential, text]);
+  }, [clientId, text]);
 
   return (
     <div className={disabled ? 'pointer-events-none opacity-60' : ''} aria-busy={disabled}>
