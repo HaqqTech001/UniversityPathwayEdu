@@ -47,7 +47,10 @@ async function issueCode(account, purpose) {
   if (readError) throw readError;
   if (last && Date.now() - new Date(last.created_at).getTime() < 60000) throw Object.assign(Error('Wait before requesting another code'), { status: 429 });
   const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
-  const { error } = await db.from('local_auth_challenges').insert({ account_id: account.id, purpose, token_hash: hashCode(account.id, purpose, code), expires_at: new Date(Date.now() + 10 * 60000).toISOString() });
+  const { data: challenge, error } = await db.from('local_auth_challenges')
+    .insert({ account_id: account.id, purpose, token_hash: hashCode(account.id, purpose, code), expires_at: new Date(Date.now() + 10 * 60000).toISOString() })
+    .select('id')
+    .single();
   if (error) throw error;
 
   const studentId = account.student_id || account.studentId || '';
@@ -60,13 +63,23 @@ async function issueCode(account, purpose) {
 
   const studentIdText = (purpose === 'signup' && studentId) ? `\n\nYour official Student ID is: ${studentId}\nYou can use this Student ID or your email address to sign in to your student portal.\n` : '';
 
-  await sendEmail({
+  try {
+    await sendEmail({
     sender: 'noreply',
     to: account.email,
     subject: purpose === 'signup' ? `Your verification code & Student ID (${studentId || 'UPEC'}) — University Pathway` : 'Password recovery — University Pathway Educational Consult',
     text: `Your security code is ${code}. It expires in 10 minutes. Never share it.${studentIdText}`,
     html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px">${purpose === 'signup' ? 'Welcome & Verify Your Email' : 'Reset Your Password'}</h1>${studentIdHtml}<p>Enter this verification code in your student portal to activate your account:</p><div style="font-size:36px;font-weight:bold;letter-spacing:9px;padding:18px;background:#f4f6fa;text-align:center;color:#111A43;border-radius:8px">${code}</div><p style="margin-top:16px">This code expires in 10 minutes. Never share it with anyone.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult · Automated security email</p></div>`,
   });
+  } catch (deliveryError) {
+    // Do not leave an unusable OTP active when the provider rejects delivery.
+    const { error: invalidateError } = await db.from('local_auth_challenges')
+      .update({ consumed_at: new Date().toISOString() })
+      .eq('id', challenge.id)
+      .is('consumed_at', null);
+    if (invalidateError) console.error('Could not invalidate undelivered email challenge:', invalidateError.code || 'database_error');
+    throw deliveryError;
+  }
 }
 async function verifyCode(account,purpose,code) {
   const {data:challenge,error}=await db.from('local_auth_challenges').select('*').eq('account_id',account.id).eq('purpose',purpose).is('consumed_at',null).order('created_at',{ascending:false}).limit(1).maybeSingle();
