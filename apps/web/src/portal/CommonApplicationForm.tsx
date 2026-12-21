@@ -79,14 +79,29 @@ export default function CommonApplicationForm({selectedProgrammeCode=''}:{select
  const [applicantSignatureDate,setApplicantSignatureDate]=useState('');
  const [declarationChecks,setDeclarationChecks]=useState([false,false,false,false,false]);
  const [draftRestored,setDraftRestored]=useState(false);
+ // Application workflow state (kept explicit for every rendered step).
+ const [reviewing,setReviewing]=useState(false);
+ const [paymentStep,setPaymentStep]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [reference,setReference]=useState('');
+ const [draftSavedAt,setDraftSavedAt]=useState('');
+ const [validationIssues,setValidationIssues]=useState<string[]>([]);
+ const [universityPreferences,setUniversityPreferences]=useState<any[]>([]);
+ const [selectedSubjects,setSelectedSubjects]=useState<string[]>(['']);
+ const [hostelInterest,setHostelInterest]=useState('');
+ const [applicationFee,setApplicationFee]=useState<{amount_ngn:number;effective_month:string}|null>(null);
+ const [applicationFeeError,setApplicationFeeError]=useState('');
+ const [applicationFeeLoading,setApplicationFeeLoading]=useState(true);
+ const declarationAccepted=guardianConsent&&guardianSignatureMatches&&applicantSignatureMatches&&Boolean(guardianSignatureDate&&applicantSignatureDate)&&declarationChecks.every(Boolean);
  useEffect(()=>{if(!currentUser)return;const b=currentUser.biodata;setGuardianName(v=>v||b.guardianName||'');setGuardianPhone(v=>v||b.guardianPhone||'');setGuardianRelationship(v=>v||b.guardianRelationship||'');setGuardianAddress(v=>v||b.guardianAddress||'');setEmergencyContactName(v=>v||b.guardianName||'');setEmergencyContactPhone(v=>v||b.guardianPhone||'');let hasSavedDraft=false;try{const activeId=window.sessionStorage.getItem('upec_active_application_draft');hasSavedDraft=Boolean(activeId&&window.localStorage.getItem(`upec_application_draft:${currentUser.id}:${activeId}`));}catch{}if(!hasSavedDraft){setHasGraduatedSecondary(Boolean(b.previousSchool));setCurrentSchool(v=>v||b.previousSchool||'');setEducationHistory(rows=>rows.length===1&&!rows[0].school&&b.previousSchool?[{school:b.previousSchool,qualification:'',completionYear:''}]:rows);}},[currentUser]);
- useEffect(()=>{const token=getStudentToken();if(!token){setProgrammesLoading(false);return;}let active=true;void fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/student/application-payment/fee',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+ useEffect(()=>{const token=getStudentToken();if(!token){setApplicationFeeLoading(false);setApplicationFeeError('Sign in to view the current application fee.');return;}const controller=new AbortController();void fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/student/application-payment/fee',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
    .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'The current application fee could not be loaded.');return data;})
    .then(data=>{if(!controller.signal.aborted)setApplicationFee(data.fee||null);})
    .catch(error=>{if(!controller.signal.aborted)setApplicationFeeError(error instanceof Error?error.message:'The current application fee could not be loaded.');})
    .finally(()=>{if(!controller.signal.aborted)setApplicationFeeLoading(false);});
   return()=>controller.abort();
- },[paymentStep]);
+ },[currentUser?.id]);
  // Restore the exact in-progress wizard, including the last step, after reload or modal close.
  useEffect(()=>{
   if(!currentUser?.id||typeof window==='undefined')return;
