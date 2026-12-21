@@ -929,7 +929,7 @@ router.post('/applications',wrap(async(req,res)=>{
  try{
   const staff=await db.from('local_staff_members').select('account_id,role,permissions').eq('active',true).limit(500);
   if(staff.error)throw staff.error;
-  const recipients=(staff.data||[]).filter(member=>['super_admin','admin','admissions_officer'].includes(member.role)||(member.permissions||[]).includes('applications.read'));
+  const recipients=(staff.data||[]).filter(member=>['super_admin','admin','admissions_officer'].includes(member.role)||(member.permissions||[]).some(permission=>['applications.read','finance.manage'].includes(permission)));
   if(recipients.length){
    const fullName=String((await db.from('local_accounts').select('full_name').eq('id',req.actor.sub).maybeSingle()).data?.full_name||'A student');
    const key='application-submitted:'+data.id;
