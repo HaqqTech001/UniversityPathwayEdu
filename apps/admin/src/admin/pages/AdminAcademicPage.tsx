@@ -21,6 +21,7 @@ import {
   MoreVertical,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
   UserCheck,
@@ -64,7 +65,7 @@ const fieldMap: Record<string, { key: string; label: string; type: string; optio
     { key: 'student_id', label: 'Student', type: 'student' },
     { key: 'attendance_date', label: 'Date', type: 'date' },
     { key: 'status', label: 'Attendance status', type: 'attendance' },
-    { key: 'notes', label: 'Notes', type: 'text', optional: true },
+    { key: 'notes', label: 'Attendance notes / correction reason', type: 'text' },
   ],
   Assignments: [
     { key: 'programme_id', label: 'Programme', type: 'programme' },
@@ -101,7 +102,7 @@ export default function AdminAcademicPage() {
 
   // Editing state
   const [editing, setEditing] = useState<AcademicRecord | null | undefined>(undefined);
-  const [form, setForm] = useState({ name: '', code: '', description: '', programmeId: '', active: true });
+  const [form, setForm] = useState({ name: '', code: '', description: '', programmeId: '', parentCode: '', active: true });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [otherForm, setOtherForm] = useState<Record<string, string | number | boolean>>({});
@@ -111,6 +112,8 @@ export default function AdminAcademicPage() {
   const [studentPicker, setStudentPicker] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
   const [attendanceStudent, setAttendanceStudent] = useState<string | null>(null);
+  const [attendanceDateFilter,setAttendanceDateFilter]=useState('');
+  const [attendanceStatusFilter,setAttendanceStatusFilter]=useState('All');
 
   // Timetable plans and matrix state
   const [timetableClass, setTimetableClass] = useState('');
@@ -171,6 +174,14 @@ export default function AdminAcademicPage() {
     };
   }, [refreshCount]);
 
+  const filteredAttendanceRows = useMemo(() => (academicData.attendance || []).filter((row:any) =>
+    (!attendanceStudent || row.student_id === attendanceStudent) &&
+    (!attendanceDateFilter || row.attendance_date === attendanceDateFilter) &&
+    (attendanceStatusFilter === 'All' || row.status === attendanceStatusFilter) &&
+    (!programmeFilter || programmeFilter === 'All' || row.programme_id === programmeFilter) &&
+    (!query.trim() || (students.find(student=>student.id===row.student_id)?.name||'').toLowerCase().includes(query.trim().toLowerCase()) || row.student_id.toLowerCase().includes(query.trim().toLowerCase()))
+  ),[academicData.attendance,attendanceStudent,attendanceDateFilter,attendanceStatusFilter,programmeFilter,query,students]);
+
   const currentArea = activeTab === 'overview' ? null : (activeTab as Area);
   const resourceKey = currentArea?.toLowerCase() || '';
 
@@ -213,6 +224,7 @@ export default function AdminAcademicPage() {
       code: item?.details.code || item?.subtitle || '',
       description: item?.details.description || '',
       programmeId: item?.details.programme_id || catalogue.programmes[0]?.id || '',
+      parentCode: item?.details.parent_code || '',
       active: item?.status !== 'Inactive',
     });
   };
@@ -245,6 +257,7 @@ export default function AdminAcademicPage() {
               } : {}),
               description: form.description.trim(),
               active: form.active,
+              ...(currentArea === 'Programmes' ? { parentCode: form.parentCode || null } : {}),
               ...(currentArea === 'Subjects' ? { programmeId: form.programmeId } : {}),
             }
           : Object.fromEntries(
@@ -768,6 +781,13 @@ export default function AdminAcademicPage() {
             </div>
           </div>
 
+          <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:grid-cols-[minmax(0,1fr)_190px_190px_auto]">
+            <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search student name or ID…" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43] outline-none focus:border-[#111A43]"/>
+            <input type="date" value={attendanceDateFilter} onChange={e=>setAttendanceDateFilter(e.target.value)} aria-label="Filter attendance by date" className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43]"/>
+            <select value={attendanceStatusFilter} onChange={e=>setAttendanceStatusFilter(e.target.value)} aria-label="Filter attendance status" className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#111A43]"><option value="All">All statuses</option><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select>
+            <button type="button" onClick={()=>{setQuery('');setAttendanceDateFilter('');setAttendanceStatusFilter('All');setProgrammeFilter('All');}} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Clear filters</button>
+          </div>
+
           {/* Breakdown Stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             {[
@@ -776,9 +796,7 @@ export default function AdminAcademicPage() {
               { state: 'late', label: 'Late', color: 'text-amber-700 bg-amber-50 border-amber-200' },
               { state: 'excused', label: 'Excused', color: 'text-blue-700 bg-blue-50 border-blue-200' },
             ].map(({ state, label, color }) => {
-              const rows = (academicData.attendance || []).filter(
-                (x) => (!attendanceStudent || x.student_id === attendanceStudent) && x.status === state
-              );
+              const rows = filteredAttendanceRows.filter((x:any) => x.status === state);
               return (
                 <div key={state} className={`p-4 rounded-2xl border ${color} shadow-xs`}>
                   <span className="text-xs font-bold block">{label}</span>
@@ -789,7 +807,7 @@ export default function AdminAcademicPage() {
           </div>
 
           {(() => {
-            const rows = (academicData.attendance || []).filter((row) => !attendanceStudent || row.student_id === attendanceStudent);
+            const rows = filteredAttendanceRows;
             const total = rows.length;
             const states = [
               { state: 'present', label: 'Present', color: 'bg-emerald-500', text: 'text-emerald-700' },
@@ -836,16 +854,19 @@ export default function AdminAcademicPage() {
               Attendance Records Log
             </h3>
             <div className="mt-3 divide-y divide-slate-100 text-xs">
-              {(academicData.attendance || [])
-                .filter((x) => !attendanceStudent || x.student_id === attendanceStudent)
-                .map((row) => {
+              {filteredAttendanceRows
+                .map((row:any) => {
                   const studentName = students.find((s) => s.id === row.student_id)?.name || row.student_id;
                   return (
-                    <div key={row.id} className="py-3 flex items-center justify-between gap-4">
+                    <div key={row.id} className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-slate-50">
                       <div>
-                        <strong className="text-[#111A43] font-bold block">{studentName}</strong>
+                        <button type="button" onClick={()=>setAttendanceStudent(row.student_id)} className="text-left font-bold text-[#111A43] hover:text-[#C62839] hover:underline">{studentName}</button>
                         <span className="text-slate-400 text-[11px] font-mono">{row.attendance_date}</span>
-                        {row.notes && <span className="text-slate-500 ml-2">· {row.notes}</span>}
+                        <span className="ml-2 text-[10px] font-semibold text-slate-500">{row.check_in_source === 'student' ? 'Student self check-in' : 'Staff entry'}</span>
+                        {row.location_verified && <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700"><ShieldCheck size={12}/> Location verified · GPS ±{Number(row.location_accuracy_m||0).toFixed(0)}m</span>}
+                        {row.created_at && <span className="ml-2 text-[10px] text-slate-400">{new Date(row.created_at).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Lagos'})}</span>}
+                        {row.notes && <span className="block mt-1 text-slate-500">{row.notes}</span>}
+                        {Array.isArray(row.audit)&&row.audit.length>0&&<details className="mt-2 max-w-xl rounded-lg border border-slate-100 bg-slate-50 p-2"><summary className="cursor-pointer text-[10px] font-bold text-[#111A43]">Audit history ({row.audit.length})</summary><div className="mt-2 space-y-2">{row.audit.map((entry:any)=><div key={entry.id} className="border-t border-slate-200 pt-2"><p className="text-[10px] font-bold text-slate-700">{entry.action==='corrected'?'Staff correction':'Attendance recorded'} · {entry.actor_role} · {new Date(entry.created_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})}</p><p className="mt-0.5 text-[10px] text-slate-500">{entry.previous_status?entry.previous_status+' → ':''}{entry.new_status}{entry.reason?' · '+entry.reason:''}</p></div>)}</div></details>}
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${
@@ -863,7 +884,7 @@ export default function AdminAcademicPage() {
                     </div>
                   );
                 })}
-              {!(academicData.attendance || []).length && (
+              {!filteredAttendanceRows.length && (
                 <p className="py-8 text-center text-slate-400">No attendance entries recorded yet.</p>
               )}
             </div>
@@ -1164,10 +1185,21 @@ export default function AdminAcademicPage() {
                     maxLength={160}
                     value={form.name}
                     onChange={(e) => setForm((v) => ({ ...v, name: e.target.value }))}
-                    placeholder="e.g. IJMB Science Pathway"
+                    placeholder="e.g. A-Level Programmes"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-1 focus:ring-[#111A43] focus:outline-none"
                   />
                 </div>
+
+                {currentArea === 'Programmes' && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#111A43] mb-1">Parent programme (optional)</label>
+                    <select value={form.parentCode} onChange={(e) => setForm((v) => ({ ...v, parentCode: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                      <option value="">Top-level programme</option>
+                      {catalogue.programmes.filter((p) => p.code !== 'JUPEB' && p.code !== 'IJMB').map((p) => <option key={p.id} value={p.code}>{p.name}</option>)}
+                    </select>
+                    <p className="mt-1 text-[11px] text-slate-500">Group related pathways, such as IJMB and JUPEB under A-Level.</p>
+                  </div>
+                )}
 
                 {currentArea === 'Subjects' &&
                   isIjmbProgramme(catalogue.programmes.find((p) => p.id === form.programmeId)) && (

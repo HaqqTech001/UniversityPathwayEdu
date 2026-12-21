@@ -1,315 +1,118 @@
-import React, { useState, useEffect } from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {Award,BookOpenCheck,CalendarClock,Pause,Play,ShieldCheck} from 'lucide-react';
 import {getStudentToken} from '../../context/AuthContext';
-import {
-  BookOpenCheck,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  Play,
-  RotateCcw,
-  Award,
-  Zap,
-  HelpCircle,
-  Flag,
-  FileText,
-  ChevronRight,
-  TrendingUp,
-  Sliders,
-  Calendar,
-  Sparkles,
-  X,
-} from 'lucide-react';
-import { StudentUser } from '../../context/AuthContext';
-import CbtExamWizard from '../CbtExamWizard';
-import JambPastQuestions from '../JambPastQuestions';
+import type {StudentUser} from '../../context/AuthContext';
+import {upecAuthApi} from '../../lib/upecAuthApi';
 import InstitutionalAssessments from '../InstitutionalAssessments';
+import JambPastQuestions from '../JambPastQuestions';
 
-interface CbtTabViewProps {
-  currentUser: StudentUser;
-  onNavigateTab: (tab: string) => void;
-}
+type PracticeQuestion={id:string;subject:string;prompt:string;options:Record<string,string>;imageUrl?:string|null};
+type PracticeSession={id:string;status:string;timed:boolean;deadlineAt:string|null;questionCount:number;currentQuestionIndex:number;answers:Record<string,string>;subjectProgress:Record<string,{total:number;answered:number;completed:boolean}>;questions:PracticeQuestion[];score?:{score:number;totalQuestions:number;correct:number;answered:number;subjects:Array<{subject:string;score:number;correct:number;total:number;answered:number}>};review?:Array<any>;lastSavedAt?:string};
+type HistoryItem={id:string;mode:string;status:string;question_count:number;timed:boolean;score_summary:any;started_at:string;submitted_at:string|null};
+const SUBJECTS=[['english','Use of English'],['mathematics','Mathematics'],['physics','Physics'],['chemistry','Chemistry'],['biology','Biology'],['government','Government'],['economics','Economics'],['literature-in-english','Literature in English'],['commerce','Commerce'],['accounting','Principles of Accounts'],['geography','Geography'],['history','History'],['crs','Christian Religious Studies'],['irs','Islamic Religious Studies'],['agricultural-science','Agricultural Science']] as const;
+const fmt=(seconds:number)=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 
-export default function CbtTabView({
-  currentUser,
-  onNavigateTab,
-}: CbtTabViewProps) {
-  const [activeMode, setActiveMode] = useState<'timed' | 'untimed' | 'speed'>('timed');
-  const [showFullWizard, setShowFullWizard] = useState(false);
-  const [selectedSubTab, setSelectedSubTab] = useState<'practice' | 'past_questions' | 'assessments'>('practice');
-
-  const subjects = [
-    { id: 'eng', name: 'Use of English', questions: 60, time: '40 mins', score: '—' },
-    { id: 'mth', name: 'Mathematics', questions: 40, time: '45 mins', score: '—' },
-    { id: 'phy', name: 'Physics', questions: 40, time: '40 mins', score: '—' },
-    { id: 'chm', name: 'Chemistry', questions: 40, time: '40 mins', score: '—' },
-    { id: 'bio', name: 'Biology', questions: 40, time: '40 mins', score: '—' },
-  ];
-
-  const [recentHistory,setRecentHistory]=useState<Array<{id:string;date:string;test:string;subject:string;score:string;pct:string;status:string}>>([]);
-  const [historyError,setHistoryError]=useState('');
-  const [historyLoading,setHistoryLoading]=useState(false);
-  useEffect(()=>{
-    const token=getStudentToken();
-    if(!token){setHistoryError('Sign in to view assessment results.');return;}
-    let active=true;setHistoryLoading(true);
-    fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student/assessment-results',{headers:{Authorization:'Bearer '+token}})
-      .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Could not load assessment results.');return data;})
-      .then(data=>{if(active)setRecentHistory((data.results||[]).map((r:any)=>({id:r.id,date:new Date(r.submitted_at).toLocaleDateString('en-NG'),test:'Institutional Assessment',subject:'Assessment '+String(r.assessment_id).slice(0,8),score:String(r.score??0)+' / '+String(r.total_questions??0),pct:r.total_questions?Math.round(Number(r.score||0)/Number(r.total_questions)*100)+'%':'—',status:'Submitted'})));})
-      .catch(e=>{if(active)setHistoryError(e instanceof Error?e.message:'Assessment history unavailable.');})
-      .finally(()=>{if(active)setHistoryLoading(false);});
-    return ()=>{active=false;};
-  },[]);
-
-  return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white rounded-2xl border border-[#dce5f0] p-5 shadow-xs">
-        <div>
-          <h1 className="text-xl font-black text-[#111A43] tracking-tight">
-            CBT Practice Simulator
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Simulate standard UTME, IJMB &amp; JUPEB examinations with authentic timed questions
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowFullWizard(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-          >
-            <Play size={14} fill="white" />
-            <span>Launch Exam Simulator</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Sub-Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#dce5f0] pb-2">
-        <button
-          type="button"
-          onClick={() => setSelectedSubTab('practice')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            selectedSubTab === 'practice'
-              ? 'bg-[#111A43] text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          CBT Practice &amp; Drills
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedSubTab('past_questions')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            selectedSubTab === 'past_questions'
-              ? 'bg-[#111A43] text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          JAMB Historical Past Questions
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedSubTab('assessments')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            selectedSubTab === 'assessments'
-              ? 'bg-[#111A43] text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Institutional Assessments
-        </button>
-      </div>
-
-      {selectedSubTab === 'past_questions' && (
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-          <JambPastQuestions />
-        </div>
-      )}
-
-      {selectedSubTab === 'assessments' && (
-        <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-          <InstitutionalAssessments />
-        </div>
-      )}
-
-      {selectedSubTab === 'practice' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
-          {/* LEFT COLUMN: Subjects, Active Test Banner, Question Grid Preview, History */}
-          <div className="space-y-6">
-            {/* Never display invented in-progress exams or countdowns. */}
-            <div className="rounded-2xl bg-gradient-to-r from-[#111A43] to-[#1c3275] p-6 text-white shadow-md">
-              <h2 className="text-lg font-black">Ready for CBT practice?</h2>
-              <p className="mt-2 text-sm text-slate-200">Start a practice session to view your real questions, timer and progress.</p>
-              <button type="button" onClick={() => setShowFullWizard(true)} className="mt-4 rounded-xl bg-[#c62839] px-4 py-2 text-sm font-bold text-white">Start Practice</button>
-            </div>
-
-            {/* Subject Selector Grid */}
-            <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <h2 className="text-sm font-extrabold text-[#111A43]">
-                  Select Subject for Individual Practice Drill
-                </h2>
-                <span className="text-xs text-slate-400">Choose a practice subject</span>
-              </div>
-
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {subjects.map((subj) => (
-                  <div
-                    key={subj.id}
-                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-[#111A43] hover:shadow-sm transition-all"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <strong className="text-sm font-bold text-[#111A43]">
-                        {subj.name}
-                      </strong>
-                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                        {subj.score} avg
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      {subj.questions} Questions · {subj.time}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowFullWizard(true)}
-                      className="mt-3 w-full py-1.5 rounded-lg bg-[#111A43] hover:bg-[#1c3275] text-white text-xs font-bold transition-colors cursor-pointer"
-                    >
-                      Practice Now
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Practice Question Grid Preview (1..20 Mockup Feature) */}
-            <div className="rounded-2xl border border-[#dce5f0] bg-white p-6">
-              <h3 className="font-extrabold text-[#111A43]">Live CBT question navigator</h3>
-              <p className="mt-2 text-xs text-slate-600">Question numbers, answered status and flagged questions are displayed inside an active CBT session, using your actual responses.</p>
-              <button type="button" onClick={()=>setShowFullWizard(true)} className="mt-4 rounded-xl bg-[#111A43] px-4 py-2 text-xs font-bold text-white">Start CBT session</button>
-            </div>
-
-            {/* Recent Practice History Table */}
-            <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <h3 className="text-sm font-extrabold text-[#111A43]">
-                  Recent Practice History &amp; Diagnostics
-                </h3>
-                <span className="text-xs text-slate-400">Saved results</span>
-              </div>
-
-              {historyLoading && <p role="status" className="text-sm text-slate-600">Loading assessment results…</p>}
-              {historyError && <p role="alert" className="text-sm text-red-700">{historyError}</p>}
-              {!historyLoading && !historyError && recentHistory.length===0 && <p className="text-sm text-slate-600">No completed assessments recorded yet.</p>}
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[500px]">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-slate-400 uppercase text-[10px] font-bold">
-                      <th className="py-2.5">Date</th>
-                      <th className="py-2.5">Session Name</th>
-                      <th className="py-2.5">Subject Stream</th>
-                      <th className="py-2.5">Raw Score</th>
-                      <th className="py-2.5">Percentage</th>
-                      <th className="py-2.5 text-right">Result</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {recentHistory.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 text-slate-500">{item.date}</td>
-                        <td className="py-3 font-bold text-[#111A43]">{item.test}</td>
-                        <td className="py-3 text-slate-600">{item.subject}</td>
-                        <td className="py-3 font-mono font-bold">{item.score}</td>
-                        <td className="py-3 font-bold text-emerald-700">{item.pct}</td>
-                        <td className="py-3 text-right">
-                          <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                            {item.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN: Performance Stats, Strategy Carousel & Announcements */}
-          <div className="space-y-6">
-            {/* 3 KPI Summary Cards */}
-            <div className="bg-white rounded-2xl border border-[#dce5f0] p-6 shadow-xs">
-              <h3 className="text-sm font-extrabold text-[#111A43] pb-3 border-b border-slate-100">
-                Performance Diagnostics
-              </h3>
-              <div className="mt-4 space-y-3.5">
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Overall Average</span>
-                    <strong className="text-lg font-black text-[#111A43]">{recentHistory.length ? (recentHistory.reduce((sum,item)=>sum+Number.parseFloat(item.pct||'0'),0)/recentHistory.length).toFixed(1)+'%' : '—'}</strong>
-                  </div>
-                  <span className="p-2 rounded-lg bg-emerald-100 text-emerald-700">
-                    <TrendingUp size={18} />
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Accuracy Rate</span>
-                    <strong className="text-lg font-black text-[#111A43]">{recentHistory.length ? (recentHistory.reduce((sum,item)=>sum+Number.parseFloat(item.pct||'0'),0)/recentHistory.length).toFixed(1)+'%' : '—'}</strong>
-                  </div>
-                  <span className="p-2 rounded-lg bg-blue-100 text-[#2456a0]">
-                    <CheckCircle2 size={18} />
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Completed Drills</span>
-                    <strong className="text-lg font-black text-[#111A43]">{recentHistory.length+' Tests'}</strong>
-                  </div>
-                  <span className="p-2 rounded-lg bg-purple-100 text-purple-700">
-                    <Award size={18} />
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Exam Strategy Tip Card */}
-            <div className="bg-gradient-to-br from-[#111A43] to-[#1c3275] rounded-2xl p-6 text-white shadow-md">
-              <div className="flex items-center gap-2 pb-2">
-                <Sparkles size={18} className="text-[#d5a75b]" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#d5a75b]">
-                  Exam Strategy Tip
-                </h3>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-200">
-                <strong>JAMB UTME Time Management:</strong> Allocate approximately 40 seconds per question on English Language comprehension. Answer all straightforward questions first, flag tricky calculations, and return in the final 15 minutes.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-[#dce5f0] bg-white p-6 shadow-xs">
-              <h3 className="text-sm font-extrabold text-[#111A43]">Upcoming CBT Events</h3>
-              <p className="mt-3 text-xs text-slate-600">No verified upcoming CBT events have been published here.</p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Full Screen Exam Runner Modal if opened */}
-      {showFullWizard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-5xl w-full p-4 sm:p-8 my-auto max-h-[95vh] overflow-y-auto relative shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setShowFullWizard(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
-            >
-              <X size={20} />
-            </button>
-            <CbtExamWizard />
-          </div>
-        </div>
-      )}
-    </div>
-  );
+export default function CbtTabView({currentUser:_currentUser,onNavigateTab:_onNavigateTab}: {currentUser:StudentUser;onNavigateTab:(tab:string)=>void}) {
+ const [history,setHistory]=useState<HistoryItem[]>([]);
+ const [cbtSection,setCbtSection]=useState<'practice'|'past_questions'>('practice');
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState('');
+ const [selectedSubjects,setSelectedSubjects]=useState<string[]>(['english']);
+ const [exam,setExam]=useState('utme');
+ const [year,setYear]=useState(2025);
+ const [availableYears,setAvailableYears]=useState<number[]>([]);
+ const [yearsLoading,setYearsLoading]=useState(false);
+ const [yearsError,setYearsError]=useState('');
+ useEffect(()=>{
+  if(exam!=='utme'||!selectedSubjects.length){setAvailableYears([]);setYearsError('');setYearsLoading(false);return;}
+  let active=true;
+  const accessToken=getStudentToken();
+  if(!accessToken){setAvailableYears([]);setYearsError('Please sign in again to load available JAMB question years.');return;}
+  const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
+  setYearsLoading(true);setYearsError('');setAvailableYears([]);
+  Promise.all(selectedSubjects.map(async subject=>{
+   const response=await fetch(base+'/api/student/practice/utme/subjects/'+encodeURIComponent(subject)+'/years',{headers:{Authorization:'Bearer '+accessToken}});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'Unable to load available JAMB question years.');
+   return (Array.isArray(data.years)?data.years:[]).map((row:any)=>Number(typeof row==='number'||typeof row==='string'?row:row?.year)).filter((value:number)=>Number.isInteger(value));
+  })).then(lists=>{
+   if(!active)return;
+   const common=lists.length?lists[0].filter((candidate:number)=>lists.every((list:number[])=>list.includes(candidate))):[];
+   const sorted=[...new Set(common)].sort((a,b)=>b-a);
+   setAvailableYears(sorted);setYear(previous=>sorted.includes(previous)?previous:(sorted[0]??0));
+   if(!sorted.length)setYearsError('No common question years are available for the selected subjects. Choose another subject combination.');
+  }).catch(error=>{
+   if(active){setAvailableYears([]);setYearsError(error instanceof Error?error.message:'Unable to load available JAMB question years.');}
+  }).finally(()=>{if(active)setYearsLoading(false);});
+  return()=>{active=false;};
+ },[exam,selectedSubjects.join('|')]);
+ const [mode,setMode]=useState<'practice'|'revision'>('practice');
+ const [timed,setTimed]=useState(true);
+ const [duration,setDuration]=useState(30);
+ const [questionCount,setQuestionCount]=useState(20);
+ const [creating,setCreating]=useState(false);
+ const [session,setSession]=useState<PracticeSession|null>(null);
+ const [activeIndex,setActiveIndex]=useState(0);
+ const [saving,setSaving]=useState(false);
+ const [saveState,setSaveState]=useState('Saved');
+ const [remaining,setRemaining]=useState<number|null>(null);
+ const [submitting,setSubmitting]=useState(false);
+ const timerSubmitted=useRef(false);
+ const [result,setResult]=useState<PracticeSession|null>(null);
+ const saveQueue=useRef<Promise<void>>(Promise.resolve());
+ const failedSaves=useRef(false);
+ const retrySave=async(sessionId:string,payload:{questionId:string;answer:string|null;currentQuestionIndex:number})=>{
+  let lastError:unknown;
+  for(let attempt=0;attempt<3;attempt++){
+   try{return await upecAuthApi.cbtSavePractice(token(),sessionId,payload);}
+   catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>window.setTimeout(resolve,500*(attempt+1)));}
+  }
+  throw lastError instanceof Error?lastError:new Error('Your answer could not be saved.');
+ };
+ const token=()=>{const value=getStudentToken();if(!value)throw new Error('Please sign in again.');return value;};
+ const refreshHistory=useCallback(async()=>{const data=await upecAuthApi.cbtPracticeHistory(token());setHistory(data.sessions||[]);},[]);
+ useEffect(()=>{let alive=true;setLoading(true);refreshHistory().catch(e=>{if(alive)setError(e.message||'Practice history is unavailable.');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[refreshHistory]);
+ useEffect(()=>{if(!session?.timed||!session.deadlineAt)return;const tick=()=>setRemaining(Math.max(0,Math.ceil((Date.parse(session.deadlineAt!)-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[session?.id,session?.deadlineAt,session?.timed]);
+ const start=async()=>{if(questionCount<selectedSubjects.length&&!timed){setError('Choose at least one question for each selected subject.');return;}if(timed&&Math.floor(duration/1.5)<selectedSubjects.length){setError('Choose a longer duration or fewer subjects.');return;}setCreating(true);setError('');try{const data=await upecAuthApi.cbtCreatePractice(token(),{subjects:selectedSubjects,exam,year,mode,timed,durationMinutes:timed?duration:undefined,questionCount:timed?undefined:questionCount});setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');}catch(e){setError(e instanceof Error?e.message:'Unable to start practice.');}finally{setCreating(false);}};
+ const restore=async(id:string)=>{setError('');try{const data=await upecAuthApi.cbtGetPractice(token(),id);if(['submitted','expired'].includes(data.session.status)){setResult(data.session);setSession(null);}else{setSession(data.session);setActiveIndex(data.session.currentQuestionIndex||0);if(data.session.status==='paused'){const resumed=await upecAuthApi.cbtResumePractice(token(),id);setSession((current:PracticeSession|null)=>current?{...current,status:'active',deadlineAt:resumed.session.deadlineAt}:current);}}}catch(e){setError(e instanceof Error?e.message:'Unable to restore this session.');}};
+ const persist=(questionId:string,answer:string|null,index:number)=>{if(!session)return Promise.resolve();const sessionId=session.id;const payload={questionId,answer,currentQuestionIndex:index};const operation=saveQueue.current.catch(()=>{}).then(async()=>{setSaving(true);setSaveState('Saving…');try{await retrySave(sessionId,payload);failedSaves.current=false;setSaveState('All changes saved');}catch(e){failedSaves.current=true;setSaveState('Not saved — reconnecting');setError(e instanceof Error?e.message:'Your answer could not be saved. Please retry before submitting.');throw e;}finally{setSaving(false);}});saveQueue.current=operation;operation.catch(()=>{});return operation;};
+ const choose=(answer:string)=>{if(!session)return;const q=session.questions[activeIndex];const next={...session,answers:{...session.answers,[q.id]:answer}};setSession(next);void persist(q.id,answer,activeIndex);};
+ const navigate=(index:number)=>{if(!session||index<0||index>=session.questions.length)return;setActiveIndex(index);const q=session.questions[index];void persist(q.id,session.answers[q.id]||null,index);};
+ const pause=async()=>{if(!session)return;try{await saveQueue.current;if(failedSaves.current)throw new Error('Some answers are not saved yet. Reconnect and try again.');await upecAuthApi.cbtPausePractice(token(),session.id);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not pause practice.');}};
+ const submit=async()=>{if(!session||submitting)return;setSubmitting(true);setError('');try{await saveQueue.current;if(failedSaves.current)throw new Error('Some answers are not saved yet. Reconnect before submitting so your latest answers are not lost.');const data=await upecAuthApi.cbtSubmitPractice(token(),session.id);setResult(data.session);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not submit practice.');}finally{setSubmitting(false);}};
+ useEffect(()=>{if(session?.timed&&remaining===0&&!timerSubmitted.current){timerSubmitted.current=true;void submit();}if(!session)timerSubmitted.current=false;},[session?.id,remaining]);
+ const activeQuestion=session?.questions[activeIndex];
+ const answered=session?Object.keys(session.answers||{}).length:0;
+ const percent=session?.questions.length?Math.round(answered/session.questions.length*100):0;
+ if(result)return <div className="space-y-5">
+  <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-xl bg-emerald-50 p-3 text-emerald-700"><Award size={24}/></span><div><h2 className="text-xl font-bold text-[#111A43]">Practice completed</h2><p className="text-sm text-slate-500">Your result is ready immediately.</p></div></div>
+   <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Overall score</p><p className="mt-1 text-3xl font-black text-[#111A43]">{result.score?.score??0}%</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Correct answers</p><p className="mt-1 text-3xl font-black text-[#111A43]">{result.score?.correct??0}/{result.score?.totalQuestions??result.questionCount}</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Questions answered</p><p className="mt-1 text-3xl font-black text-[#111A43]">{result.score?.answered??0}</p></div></div>
+   <h3 className="mt-7 font-bold text-[#111A43]">Subject performance</h3><div className="mt-3 grid gap-3 sm:grid-cols-2">{(result.score?.subjects||[]).map((s:any)=><div key={s.subject} className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between gap-3"><span className="font-semibold capitalize">{s.subject.replaceAll('-',' ')}</span><strong>{s.score}%</strong></div><p className="mt-1 text-xs text-slate-500">{s.correct} correct out of {s.total}</p></div>)}</div></section>
+   <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><h3 className="font-bold text-[#111A43]">Corrections and explanations</h3><div className="mt-4 space-y-4">{(result.review||[]).map((q:any,i:number)=><article key={q.id} className="rounded-xl border border-slate-200 p-4"><div className="flex items-start justify-between gap-3"><p className="font-semibold text-[#111A43]">{i+1}. {q.prompt}</p><span className={q.isCorrect?'text-emerald-700':'text-red-700'}>{q.isCorrect?'Correct':'Incorrect'}</span></div><p className="mt-2 text-sm text-slate-600">Your answer: {q.chosenAnswer||'Not answered'} · Correct answer: {q.correctAnswer}</p>{q.explanation&&<p className="mt-2 text-sm text-slate-600">{q.explanation}</p>}</article>)}</div><button onClick={()=>{setResult(null);void refreshHistory();}} className="mt-5 rounded-xl bg-[#111A43] px-5 py-3 text-sm font-bold text-white">Back to CBT</button></section>
+ </div>;
+ if(session&&activeQuestion)return <section className="space-y-4">
+  <header className="rounded-2xl bg-[#111A43] p-4 text-white sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-slate-300">Personal practice</p><h2 className="text-lg font-bold">{activeQuestion.subject.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase())}</h2></div><div className="flex items-center gap-3"><span className="text-xs text-slate-200">{saveState}</span>{session.timed&&<span role="timer" className="rounded-lg bg-white/10 px-3 py-2 font-mono text-lg">{fmt(remaining??0)}</span>}<button onClick={()=>void pause()} className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm"><Pause size={16}/>Pause</button></div></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-[#D5A75B]" style={{width:percent+'%'}}/></div><div className="mt-2 flex justify-between text-xs text-slate-300"><span>{answered} of {session.questions.length} answered</span><span>Question {activeIndex+1} of {session.questions.length}</span></div></header>
+  <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]"><article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Question {activeIndex+1}</p><h3 className="mt-4 whitespace-pre-wrap text-base font-semibold leading-8 text-[#111A43] sm:text-lg">{activeQuestion.prompt}</h3>{activeQuestion.imageUrl&&<img src={activeQuestion.imageUrl} alt="Question illustration" className="mt-4 max-h-72 max-w-full rounded-xl object-contain"/>}<div className="mt-6 grid gap-3">{Object.entries(activeQuestion.options).map(([key,value])=><button key={key} onClick={()=>choose(key)} className={'flex min-w-0 items-start gap-3 rounded-xl border p-4 text-left text-sm transition-colors '+(session.answers[activeQuestion.id]===key?'border-[#111A43] bg-[#111A43]/5 ring-1 ring-[#111A43]':'border-slate-200 hover:border-slate-400')}><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold">{key}</span><span className="min-w-0 break-words">{value}</span></button>)}</div><div className="mt-7 flex flex-wrap items-center justify-between gap-3"><button disabled={activeIndex===0} onClick={()=>navigate(activeIndex-1)} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold disabled:opacity-40">Previous</button><div className="flex flex-wrap gap-2"><button disabled={activeIndex===session.questions.length-1} onClick={()=>navigate(activeIndex+1)} className="rounded-xl bg-[#111A43] px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Next question</button><button disabled={submitting} onClick={()=>void submit()} className="rounded-xl bg-[#C62839] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">Submit practice</button></div></div><p className="mt-3 text-xs text-slate-500" role="status">{saving?'Saving your answer…':saveState}</p></article>
+  <aside className="rounded-2xl border border-slate-200 bg-white p-4"><h3 className="font-bold text-[#111A43]">Question navigator</h3><div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-4">{session.questions.map((q,i)=><button key={q.id} onClick={()=>navigate(i)} aria-label={'Go to question '+(i+1)} className={'aspect-square rounded-lg border text-xs font-bold '+(i===activeIndex?'border-[#111A43] bg-[#111A43] text-white':session.answers[q.id]?'border-emerald-300 bg-emerald-50 text-emerald-800':'border-slate-200 text-slate-600')}>{i+1}</button>)}</div><div className="mt-4 flex items-center gap-2 text-xs text-slate-500"><span className="h-2.5 w-2.5 rounded bg-emerald-200"/>Answered <span className="ml-2 h-2.5 w-2.5 rounded border border-slate-300"/>Not answered</div></aside></div>
+ </section>;
+ if(cbtSection==='past_questions')return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-black text-[#111A43]">JAMB past questions</h1><p className="mt-1 text-sm text-slate-500">Practise by subject and examination year.</p></div><button type="button" onClick={()=>setCbtSection('practice')} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-[#111A43]">Back to CBT practice</button></div><JambPastQuestions/></div>;
+ return <div className="space-y-5">
+  <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7"><div><h1 className="text-xl font-black tracking-tight text-[#111A43] sm:text-2xl">CBT Practice &amp; Examinations</h1><p className="mt-1 text-sm text-slate-500">Practise at your pace or take an examination scheduled by the school.</p></div><div className="flex items-center gap-2 text-xs text-slate-500"><ShieldCheck size={17}/> Your progress is saved automatically</div></header>
+  <nav aria-label="CBT sections" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"><button type="button" aria-current={cbtSection==='practice'?'page':undefined} onClick={()=>setCbtSection('practice')} className={'rounded-lg px-4 py-2 text-sm font-semibold '+(cbtSection==='practice'?'bg-[#111A43] text-white':'border border-slate-300 text-[#111A43]')}>Practice &amp; examinations</button><button type="button" aria-current={cbtSection==='past_questions'?'page':undefined} onClick={()=>setCbtSection('past_questions')} className={'rounded-lg px-4 py-2 text-sm font-semibold '+(cbtSection==='past_questions'?'bg-[#111A43] text-white':'border border-slate-300 text-[#111A43]')}>JAMB past questions</button></nav>
+  {error&&<div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+  <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
+   <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-xl bg-[#111A43]/5 p-3 text-[#111A43]"><BookOpenCheck size={22}/></span><div><h2 className="text-lg font-bold text-[#111A43]">Start personal practice</h2><p className="text-xs text-slate-500">Choose your subjects and session settings.</p></div></div>
+    <div className="mt-5"><p className="mb-2 text-sm font-semibold text-[#111A43]">Subjects</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{SUBJECTS.map(([id,label])=><label key={id} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm"><input type="checkbox" checked={selectedSubjects.includes(id)} onChange={e=>setSelectedSubjects(old=>e.target.checked?[...old,id]:old.filter(x=>x!==id))} className="h-4 w-4 accent-[#111A43]"/><span>{label}</span></label>)}</div></div>
+    <div className="mt-5 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-[#111A43]">Examination type<select value={exam} onChange={e=>setExam(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"><option value="utme">JAMB UTME</option><option value="waec">WAEC</option><option value="neco">NECO</option><option value="post-utme">Post-UTME</option></select></label><label className="text-sm font-semibold text-[#111A43]">Question year{exam==='utme'?<select value={year||''} onChange={e=>setYear(Number(e.target.value))} disabled={yearsLoading||!availableYears.length} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 disabled:bg-slate-50">{yearsLoading&&<option value="">Loading available years…</option>}{!yearsLoading&&!availableYears.length&&<option value="">No years available</option>}{availableYears.map(value=><option key={value} value={value}>{value}</option>)}</select>:<input type="number" min="1990" max="2030" value={year} onChange={e=>setYear(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"/>}</label></div>
+    {exam==='utme'&&yearsError&&<p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{yearsError}</p>}
+    <div className="mt-5"><p className="mb-2 text-sm font-semibold text-[#111A43]">Practice mode</p><div className="grid grid-cols-2 gap-2"><button onClick={()=>setMode('practice')} className={'rounded-xl border p-3 text-sm font-semibold '+(mode==='practice'?'border-[#111A43] bg-[#111A43]/5 text-[#111A43]':'border-slate-200')}>New questions</button><button onClick={()=>setMode('revision')} className={'rounded-xl border p-3 text-sm font-semibold '+(mode==='revision'?'border-[#111A43] bg-[#111A43]/5 text-[#111A43]':'border-slate-200')}>Revision mode</button></div></div>
+    <div className="mt-5"><p className="mb-2 text-sm font-semibold text-[#111A43]">Timing</p><div className="grid grid-cols-2 gap-2"><button onClick={()=>setTimed(true)} className={'rounded-xl border p-3 text-sm font-semibold '+(timed?'border-[#111A43] bg-[#111A43]/5':'border-slate-200')}>Timed</button><button onClick={()=>setTimed(false)} className={'rounded-xl border p-3 text-sm font-semibold '+(!timed?'border-[#111A43] bg-[#111A43]/5':'border-slate-200')}>Untimed</button></div>{timed?<label className="mt-3 block text-sm text-slate-600">Duration<select value={duration} onChange={e=>setDuration(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3"><option value={15}>15 minutes · 10 questions</option><option value={30}>30 minutes · 20 questions</option><option value={45}>45 minutes · 30 questions</option><option value={60}>60 minutes · 40 questions</option><option value={90}>90 minutes · 60 questions</option></select></label>:<label className="mt-3 block text-sm text-slate-600">Number of questions<input type="number" min="1" max="200" value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))} className="mt-2 w-full rounded-xl border border-slate-300 p-3"/></label>}</div>
+    <button disabled={creating||!selectedSubjects.length||(exam==='utme'&&(yearsLoading||!availableYears.includes(year)))} onClick={()=>void start()} className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C62839] px-5 py-3.5 text-sm font-bold text-white disabled:opacity-50"><Play size={17}/> {creating?'Preparing your questions…':'Start practice'}</button>
+   </section>
+   <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-xl bg-[#D5A75B]/15 p-3 text-[#8A6429]"><CalendarClock size={22}/></span><div><h2 className="text-lg font-bold text-[#111A43]">Scheduled examinations</h2><p className="text-xs text-slate-500">Examinations assigned by the school.</p></div></div><div className="mt-4"><InstitutionalAssessments/></div></section>
+  </div>
+  <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-[#111A43]">Practice history</h2><p className="text-xs text-slate-500">Your saved personal practice sessions.</p></div></div>
+   {loading?<p className="mt-4 text-sm text-slate-500">Loading your history…</p>:history.length===0?<p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No personal practice sessions yet.</p>:<div className="mt-4 space-y-2">{history.map(item=><div key={item.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold text-[#111A43]">{item.mode==='revision'?'Revision practice':'Personal practice'} · {item.question_count} questions</p><p className="mt-1 text-xs text-slate-500">{new Date(item.started_at).toLocaleString()} · {item.status==='active'?'In progress':item.status}</p>{item.score_summary&&<p className="mt-1 text-xs font-semibold text-emerald-700">Score: {item.score_summary.score}%</p>}</div>{['active','paused'].includes(item.status)&&<button onClick={()=>void restore(item.id)} className="rounded-lg bg-[#111A43] px-4 py-2 text-sm font-semibold text-white">Resume session</button>}</div>)}</div>}
+  </section>
+ </div>;
 }

@@ -4,6 +4,7 @@ import StudentFeeStatement from '../portal/StudentFeeStatement';
 import StudentRegistrationFees from '../portal/StudentRegistrationFees';
 import StudentSupportChat from '../portal/StudentSupportChat';
 import StudentNotifications from '../portal/StudentNotifications';
+import PushNotifications from '../components/PushNotifications';
 import StudentPhotoUpload from '../portal/StudentPhotoUpload';
 import StudentApplicationRegister from '../portal/StudentApplicationRegister';
 import StudentHostelRequests from '../portal/StudentHostelRequests';
@@ -12,6 +13,7 @@ import ConductAcknowledgement from '../portal/ConductAcknowledgement';
 import StudentMonthlyFees from '../portal/StudentMonthlyFees';
 import GuardianContact from '../portal/GuardianContact';
 import StudentNotices from '../portal/StudentNotices';
+import AttendanceTabView from '../portal/AttendanceTabView';
 import StudentLearningResources from '../portal/StudentLearningResources';
 import InstitutionalAssessments from '../portal/InstitutionalAssessments';
 import React, { useState } from 'react';
@@ -83,6 +85,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     'notices',
     'messages',
     'payments',
+    'attendance',
     'settings',
   ];
   const tabFromHash = () => {
@@ -120,7 +123,12 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     void loadApplications();
     window.addEventListener('upec:application-submitted', loadApplications);
     window.addEventListener('upec-app-pull-refresh', loadApplications);
-    return () => { controller.abort(); window.removeEventListener('upec:application-submitted', loadApplications); window.removeEventListener('upec-app-pull-refresh', loadApplications); };
+    const syncStatus=()=>{if(document.visibilityState==='visible'){void loadApplications();void refreshStudent();}};
+    const statusTimer=window.setInterval(syncStatus,20000);
+    window.addEventListener('focus',syncStatus);
+    document.addEventListener('visibilitychange',syncStatus);
+    window.addEventListener('upec:student-application-status-changed',syncStatus);
+    return () => { controller.abort();window.clearInterval(statusTimer);window.removeEventListener('focus',syncStatus);document.removeEventListener('visibilitychange',syncStatus);window.removeEventListener('upec:student-application-status-changed',syncStatus);window.removeEventListener('upec:application-submitted', loadApplications); window.removeEventListener('upec-app-pull-refresh', loadApplications); };
   }, [isAuthenticated, currentUser?.id]);
   React.useEffect(() => {
     const syncProgress = () => {
@@ -161,10 +169,16 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     if(dashboardTab!=='overview'||!isAuthenticated)return;
     const token=getStudentToken();if(!token)return;
     let active=true;setNoticesLoading(true);setNoticesError('');
-    upecAuthApi.studentNotifications(token).then(result=>{
+    const loadNotices=()=>upecAuthApi.studentNotifications(token).then(result=>{
       if(active)setDashboardNotices((result.notifications||[]).slice(0,3));
-    }).catch(error=>{if(active){setDashboardNotices([]);setNoticesError(error instanceof Error?error.message:'Unable to load notifications.');}}).finally(()=>{if(active)setNoticesLoading(false);});
-    return()=>{active=false;};
+    }).catch(error=>{if(active)setNoticesError(error instanceof Error?error.message:'Unable to load notifications.');}).finally(()=>{if(active)setNoticesLoading(false);});
+    void loadNotices();
+    const sync=()=>{if(document.visibilityState==='visible')void loadNotices();};
+    const timer=window.setInterval(sync,20000);
+    window.addEventListener('focus',sync);
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('upec:student-notifications-refresh-request',sync);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',sync);document.removeEventListener('visibilitychange',sync);window.removeEventListener('upec:student-notifications-refresh-request',sync);};
   },[dashboardTab,isAuthenticated]);
 
   React.useEffect(() => {
@@ -191,7 +205,7 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [historyLoading,setHistoryLoading]=useState(false);
   const [historyError,setHistoryError]=useState('');
   const applicationId=currentUser?.application?.id;
-  const isAdmitted=currentUser?.application?.status==='approved';
+  const isAdmitted=currentUser?.application?.status==='approved'||serverApplications.some(application=>application.status==='approved');
   const latestServerApplication=serverApplications[0];
   const normalizeApplicationStatus=(status?:string)=>{
     if(!status)return 'Not started';
@@ -351,9 +365,10 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       activeTab={dashboardTab}
       onTabChange={selectPortalTab}
       onNavigate={onNavigate}
-      lockedTabs={studentAccess === 'approved' ? [] : ['documents','cbt','resources']}
+      lockedTabs={[...(studentAccess === 'approved' ? [] : ['documents','cbt','resources']), ...(!isAdmitted ? ['attendance'] : [])]}
     >
       <div className="relative min-h-full">
+      {isAuthenticated && <PushNotifications />}
       {protectedStudentTab && studentAccess !== 'approved' ? (
         <section className="absolute inset-0 z-30 flex min-h-[65vh] items-center justify-center overflow-hidden rounded-3xl bg-[#111A43]/20 p-4 backdrop-blur-md sm:p-8" aria-labelledby="student-access-title">
           <div aria-hidden="true" className="pointer-events-none select-none space-y-4 blur-md opacity-60">
@@ -452,8 +467,9 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
                       {label:'My Profile',tab:'profile',Icon:User,tone:'bg-[#eef3ff] text-[#3359a5]'},
                       {label:'Applications',tab:'applications',Icon:FileText,tone:'bg-[#fff1e5] text-[#ab651a]'},
                       {label:'CBT Practice',tab:'cbt',Icon:BookOpen,tone:'bg-[#f3ecff] text-[#754cb2]'},
-                      {label:'Documents',tab:'documents',Icon:Download,tone:'bg-[#e9f6ee] text-[#237e52]'}
-                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}><item.Icon size={24}/>{item.label}</button>)}
+                      {label:'Documents',tab:'documents',Icon:Download,tone:'bg-[#e9f6ee] text-[#237e52]'},
+                      {label:'Attendance',tab:'attendance',Icon:Calendar,tone:'bg-[#e8f2ff] text-[#2456a0]',locked:!isAdmitted}
+                    ].map(item=><button type="button" key={item.tab} onClick={()=>selectPortalTab(item.tab)} className={`relative flex min-h-[100px] min-w-0 flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center text-xs font-bold transition-transform hover:-translate-y-0.5 ${item.tone}`}>{item.locked&&<Lock size={13} className="absolute right-2 top-2"/>}<item.Icon size={24}/>{item.label}</button>)}
                   </div>
                 </section>
               </div>
@@ -533,6 +549,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         )}
 
         {dashboardTab === 'notifications' && <StudentNotifications />}
+
+        {dashboardTab === 'attendance' && (isAdmitted ? <AttendanceTabView /> : <section className="mx-auto max-w-2xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div><h2 className="mt-4 text-xl font-black text-[#111A43]">Attendance is locked</h2><p className="mt-2 text-sm leading-6 text-slate-600">Complete and submit your programme application. Attendance becomes available once your application is approved by Admissions.</p><button type="button" onClick={()=>selectPortalTab('applications')} className="mt-5 rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">View my application</button></section>)}
 
         {/* =========================================================================
             TAB 7: NOTICE BOARD (Category Pills, Pinned Cards, Feed & Important Dates)

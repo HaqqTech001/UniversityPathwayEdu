@@ -67,7 +67,15 @@ export default function StudentNotifications(){
     finally{setBusy(false);setRefreshing(false);}
   };
 
-  useEffect(()=>{void refresh();},[]);
+  useEffect(()=>{
+    void refresh();
+    const sync=()=>{if(document.visibilityState==='visible')void refresh(true);};
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh(true);},20000);
+    window.addEventListener('focus',sync);
+    document.addEventListener('visibilitychange',sync);
+    window.addEventListener('upec:student-notifications-refresh-request',sync);
+    return()=>{window.clearInterval(timer);window.removeEventListener('focus',sync);document.removeEventListener('visibilitychange',sync);window.removeEventListener('upec:student-notifications-refresh-request',sync);};
+  },[]);
   useEffect(()=>{if(!currentUser?.id||!isBrowserPushConfigured())return;let active=true;void browserPushStatus().then(status=>{if(active)setPushEnabled(status.enabled);}).catch(error=>{if(active)setPushMessage(error instanceof Error?error.message:'Browser alerts are unavailable.');});return()=>{active=false;};},[currentUser?.id]);
   const enablePush=async()=>{if(!currentUser?.id||pushBusy)return;setPushBusy(true);setPushMessage('');try{const result=await enableBrowserPush(currentUser.id);setPushEnabled(result.enabled);setPushMessage(result.enabled?'Browser alerts are enabled on this device.':'Please allow browser notifications to continue.');}catch(error){setPushMessage(error instanceof Error?error.message:'Unable to enable browser alerts.');}finally{setPushBusy(false);}};
 

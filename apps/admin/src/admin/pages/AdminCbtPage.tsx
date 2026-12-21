@@ -40,6 +40,8 @@ type Exam = {
   opens_at?: string | null;
   closes_at?: string | null;
   restricted?: boolean;
+  question_source?: 'institutional' | 'external_provider';
+  results_published_at?: string | null;
   correction_release_mode?: 'after_close' | 'scheduled' | 'manual';
   corrections_release_at?: string | null;
   corrections_released_at?: string | null;
@@ -118,8 +120,16 @@ type Attempt = {
   total_questions: number | null;
   status?: 'expired' | 'submitted' | 'time-expired' | 'in-progress';
   last_heartbeat_at?: string | null;
+  last_saved_at?: string | null;
+  connection_state?: 'Finished' | 'Awaiting signal' | 'Connected' | 'No recent signal';
+  remaining_seconds?: number;
   tab_focus_lost_count?: number | null;
   current_question_index?: number | null;
+  camera_status?: 'not_requested' | 'requested' | 'active' | 'stopped' | 'denied' | 'unsupported';
+  screen_share_status?: 'not_requested' | 'requested' | 'active' | 'stopped' | 'denied' | 'unsupported';
+  camera_consent_at?: string | null;
+  screen_share_consent_at?: string | null;
+  media_status_updated_at?: string | null;
 };
 
 type ResultRecord = {
@@ -253,6 +263,73 @@ export default function AdminCbtPage() {
   // Selected Exam Targets
   const [selectedExamForResults, setSelectedExamForResults] = useState<string>('');
   const [monitoringExamId, setMonitoringExamId] = useState<string>('');
+  const [selectedMonitoringAttemptId, setSelectedMonitoringAttemptId] = useState('');
+  const [monitoringEvents, setMonitoringEvents] = useState<Array<{id:string;event_type:string;event_data:Record<string,unknown>;occurred_at:string}>>([]);
+  const [monitoringEventsLoading, setMonitoringEventsLoading] = useState(false);
+  const [liveMediaAttemptId,setLiveMediaAttemptId]=useState('');
+  const [liveMediaState,setLiveMediaState]=useState<'idle'|'connecting'|'connected'|'failed'>('idle');
+  const [liveMediaStream,setLiveMediaStream]=useState<MediaStream|null>(null);
+  const liveMediaVideoRef=useRef<HTMLVideoElement|null>(null);
+  const liveMediaPeerRef=useRef<RTCPeerConnection|null>(null);
+  const liveMediaPollRef=useRef<number|null>(null);
+  const liveMediaCursorRef=useRef('');
+  const liveMediaBusyRef=useRef(false);
+  const liveMediaAttemptRef=useRef('');
+
+
+  const stopLiveMedia = async (notifyStudent=false) => {
+    const attemptId=liveMediaAttemptRef.current;
+    if(liveMediaPollRef.current!==null){window.clearInterval(liveMediaPollRef.current);liveMediaPollRef.current=null;}
+    const pc=liveMediaPeerRef.current;liveMediaPeerRef.current=null;
+    if(pc){try{pc.ontrack=null;pc.onicecandidate=null;pc.close();}catch{}}
+    if(notifyStudent&&attemptId&&monitoringExamId){try{await api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attemptId)+'/media-signals',{method:'POST',body:JSON.stringify({messageType:'hangup',payload:{reason:'supervisor_ended'}})});}catch{}}
+    liveMediaAttemptRef.current='';liveMediaCursorRef.current='';liveMediaBusyRef.current=false;
+    setLiveMediaAttemptId('');setLiveMediaStream(null);setLiveMediaState('idle');
+  };
+  const startLiveMedia = async (attempt: Attempt) => {
+    if(liveMediaAttemptRef.current===attempt.id)return;
+    await stopLiveMedia(false);
+    liveMediaAttemptRef.current=attempt.id;setLiveMediaAttemptId(attempt.id);setLiveMediaState('connecting');
+    if(!window.isSecureContext||!window.RTCPeerConnection){setLiveMediaState('failed');notify('Live video is not supported by this browser or secure connection.','error');return;}
+    const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
+    liveMediaPeerRef.current=pc;const remote=new MediaStream();setLiveMediaStream(remote);
+    pc.ontrack=event=>{if(event.track&&!remote.getTracks().some(track=>track.id===event.track.id))remote.addTrack(event.track);setLiveMediaState('connected');};
+    pc.onicecandidate=event=>{if(event.candidate)void api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attempt.id)+'/media-signals',{method:'POST',body:JSON.stringify({messageType:'ice-candidate',payload:{candidate:event.candidate.toJSON()}})}).catch(()=>notify('A live connection signal could not be sent.','error'));};
+    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setLiveMediaState('connected');else if(['failed','disconnected','closed'].includes(pc.connectionState))setLiveMediaState('failed');};
+    let after='';
+    liveMediaPollRef.current=window.setInterval(async()=>{
+      if(liveMediaBusyRef.current||liveMediaPeerRef.current!==pc)return;
+      liveMediaBusyRef.current=true;
+      try{
+        const result=await api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attempt.id)+'/media-signals'+(after?'?after='+encodeURIComponent(after):''));
+        for(const signal of result.signals||[]){
+          after=signal.created_at;
+          if(signal.message_type==='offer'&&pc.signalingState==='stable'&&typeof signal.payload.sdp==='string'){
+            await pc.setRemoteDescription({type:'offer',sdp:signal.payload.sdp});
+            const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+            await api('/api/staff/academic/assessments/'+encodeURIComponent(monitoringExamId)+'/attempts/'+encodeURIComponent(attempt.id)+'/media-signals',{method:'POST',body:JSON.stringify({messageType:'answer',payload:{type:pc.localDescription?.type,sdp:pc.localDescription?.sdp}})});
+          }else if(signal.message_type==='ice-candidate'&&signal.payload.candidate){try{await pc.addIceCandidate(signal.payload.candidate as RTCIceCandidateInit);}catch{}}
+          else if(signal.message_type==='hangup'){await stopLiveMedia(false);return;}
+        }
+        if(result.ended){await stopLiveMedia(false);return;}
+      }catch{}finally{liveMediaBusyRef.current=false;}
+    },1200);
+  };
+  useEffect(()=>{if(liveMediaVideoRef.current&&liveMediaStream)liveMediaVideoRef.current.srcObject=liveMediaStream;},[liveMediaStream]);
+  useEffect(()=>()=>{if(liveMediaPollRef.current!==null)window.clearInterval(liveMediaPollRef.current);liveMediaPeerRef.current?.close();},[]);
+  const loadMonitoringEvents = async (attemptId: string) => {
+    setSelectedMonitoringAttemptId(attemptId);
+    setMonitoringEvents([]);
+    setMonitoringEventsLoading(true);
+    try {
+      const response = await api('/api/staff/academic/assessments/' + encodeURIComponent(monitoringExamId) + '/attempts/' + encodeURIComponent(attemptId) + '/events');
+      setMonitoringEvents(Array.isArray(response.events) ? response.events : []);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to load candidate activity.', 'error');
+    } finally {
+      setMonitoringEventsLoading(false);
+    }
+  };
 
   // Modals & Action Forms
   const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
@@ -296,6 +373,10 @@ export default function AdminCbtPage() {
   });
 
   const [isCreatingExam, setIsCreatingExam] = useState(false);
+  const [isExternalExamOpen,setIsExternalExamOpen]=useState(false);
+  const [externalExamForm,setExternalExamForm]=useState({title:'',examType:'utme',durationMinutes:120,opensAt:'',closesAt:'',interruptionGraceSeconds:0,shuffleQuestions:true,shuffleOptions:true,subjects:[{subjectId:'',subject:'english',year:2025,questionCount:40}] as Array<{subjectId:string;subject:string;year:number;questionCount:number}>});
+  const [externalPapers,setExternalPapers]=useState<any[]>([]);
+  const [externalPapersLoading,setExternalPapersLoading]=useState(false);
   const [examForm, setExamForm] = useState({
     title: '',
     subjectId: '',
@@ -765,6 +846,28 @@ export default function AdminCbtPage() {
     }
   };
 
+  const fetchExternalPapers=async()=>{setExternalPapersLoading(true);try{const result=await api('/api/staff/academic/assessments/external-papers');setExternalPapers(result.papers||[]);}catch(err:any){notify(err.message||'Unable to load external examination papers.','error');}finally{setExternalPapersLoading(false);}};
+  const createExternalExam=async(e:React.FormEvent)=>{
+   e.preventDefault();
+   if(!externalExamForm.title.trim()||!externalExamForm.subjects.length||externalExamForm.subjects.some(s=>!s.subjectId||!s.subject||!s.questionCount)){notify('Complete the examination title and every subject row.','error');return;}
+   setSavingAction(true);
+   try{
+    const payload={...externalExamForm,opensAt:externalExamForm.opensAt?new Date(externalExamForm.opensAt).toISOString():null,closesAt:externalExamForm.closesAt?new Date(externalExamForm.closesAt).toISOString():null};
+    const result=await api('/api/staff/academic/assessments/external-draft',{method:'POST',body:JSON.stringify(payload)});
+    notify('External-provider examination draft and question snapshot created.','success');
+    setIsExternalExamOpen(false);setExternalExamForm(v=>({...v,title:''}));
+    await fetchAssessments();await fetchExternalPapers();
+    setActiveSection('Examinations');
+   }catch(err:any){notify(err.message||'Unable to prepare the external examination paper.','error');}
+   finally{setSavingAction(false);}
+  };
+  const validateExternalPaper=async(paperId:string)=>{
+   setSavingAction(true);try{const result=await api('/api/staff/academic/assessments/external-papers/'+paperId+'/validate',{method:'POST',body:JSON.stringify({})});notify(result.paper?.status==='validated'?'Paper passed technical validation. Confirm provider rights before publication.':'Paper needs attention before publication.','info');await fetchExternalPapers();}catch(err:any){notify(err.message||'Paper validation failed.','error');}finally{setSavingAction(false);}
+  };
+  const publishExternalPaper=async(assessmentId:string)=>{
+   if(!window.confirm('Have you verified that the institution has permission to store, display and use these provider questions in this examination?'))return;
+   setSavingAction(true);try{await api('/api/staff/academic/assessments/'+assessmentId+'/external-publish',{method:'POST',body:JSON.stringify({providerRightsConfirmed:true})});notify('External examination published.','success');await fetchAssessments();await fetchExternalPapers();}catch(err:any){notify(err.message||'Unable to publish the examination.','error');}finally{setSavingAction(false);}
+  };
   // Create Assessment
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -806,6 +909,13 @@ export default function AdminCbtPage() {
   };
 
   // Update Assessment Status
+  const handlePublishResults=async(exam:Exam,published:boolean)=>{
+   if(published&&!window.confirm('Publish this examination result to eligible candidates now?'))return;
+   setSavingAction(true);
+   try{await api('/api/staff/academic/assessments/'+exam.id+'/results-publication',{method:'PATCH',body:JSON.stringify({published})});notify(published?'Examination results published to candidates.':'Examination results hidden from candidates.','success');void fetchAssessments();}
+   catch(err:any){notify(err.message||'Unable to update result publication.','error');}
+   finally{setSavingAction(false);}
+  };
   const handleChangeExamStatus = async (exam: Exam, newStatus: 'draft' | 'published' | 'closed') => {
     setSavingAction(true);
     try {
@@ -1201,6 +1311,7 @@ export default function AdminCbtPage() {
             <span>Add Question</span>
           </button>
 
+          <button onClick={()=>{void fetchExternalPapers();setIsExternalExamOpen(true);}} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#111A43]/20 bg-white px-2 py-2 text-[11px] font-bold text-[#111A43] sm:px-3.5 sm:text-xs"><FileQuestion size={14}/><span>External Paper Exam</span></button>
           <button
             onClick={() => {
               setExamForm({
@@ -1787,6 +1898,7 @@ export default function AdminCbtPage() {
                       <button onClick={() => handleOpenEligibility(exam)} className="min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700">Eligibility</button>
                       <button disabled={savingAction} onClick={() => handleChangeExamStatus(exam, 'published')} className="min-h-10 rounded-lg bg-emerald-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">Publish</button>
                     </>}
+                    {exam.status === 'closed' && <button disabled={savingAction} onClick={()=>void handlePublishResults(exam,!exam.results_published_at)} className={'col-span-2 min-h-10 rounded-lg px-2 py-2 text-xs font-bold text-white disabled:opacity-50 '+(exam.results_published_at?'bg-slate-600':'bg-[#111A43]')}>{exam.results_published_at?'Hide published results':'Publish results to candidates'}</button>}
                     {exam.status === 'closed' && exam.correction_release_mode === 'manual' && !exam.corrections_released_at && <button disabled={savingAction} onClick={() => handleReleaseCorrections(exam)} className="col-span-2 min-h-10 rounded-lg bg-[#C62839] px-2 py-2 text-xs font-bold text-white disabled:opacity-50">Release corrections</button>}
                     {exam.status === 'published' && <>
                       <button onClick={() => setIsNotifyingGuardians(exam)} className="min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-blue-700"><Send size={12} className="mr-1 inline"/>Notify guardians</button>
@@ -1895,6 +2007,7 @@ export default function AdminCbtPage() {
                                 </>
                               )}
 
+                              {exam.status === 'closed' && <button disabled={savingAction} onClick={()=>void handlePublishResults(exam,!exam.results_published_at)} className={'rounded px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50 '+(exam.results_published_at?'bg-slate-600':'bg-[#111A43]')}>{exam.results_published_at?'Hide results':'Publish results'}</button>}
                               {exam.status === 'closed' && exam.correction_release_mode === 'manual' && !exam.corrections_released_at && (
                                 <button disabled={savingAction} onClick={() => handleReleaseCorrections(exam)} className="rounded bg-[#C62839] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#a82230] disabled:opacity-50">Release corrections</button>
                               )}
@@ -2449,6 +2562,34 @@ export default function AdminCbtPage() {
               </div>
             </div>
 
+            {selectedMonitoringAttemptId && (
+              <section className="shrink-0 border-b border-slate-200 bg-white p-3 sm:p-4" aria-live="polite">
+                <div className="flex items-center justify-between gap-3">
+                  <div><h3 className="text-sm font-bold text-[#111A43]">Candidate activity history</h3><p className="text-xs text-slate-500">Recent saved events for the selected attempt.</p></div>
+                  <button type="button" onClick={()=>{setSelectedMonitoringAttemptId('');setMonitoringEvents([]);}} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Close</button>
+                </div>
+                {monitoringEventsLoading ? <p className="py-4 text-xs text-slate-500">Loading activity…</p> : !monitoringEvents.length ? <p className="py-4 text-xs text-slate-500">No activity events have been recorded for this attempt.</p> : (
+                  <ol className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+                    {monitoringEvents.map(event=><li key={event.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                      <div><p className="text-xs font-semibold text-slate-800">{event.event_type.replaceAll('_',' ')}</p>
+                        {event.event_data && Object.keys(event.event_data).length>0 && <p className="mt-0.5 text-[11px] text-slate-500">{Object.entries(event.event_data).map(([key,value])=>key+': '+String(value)).join(' · ')}</p>}
+                      </div><time className="text-[11px] text-slate-500">{new Date(event.occurred_at).toLocaleString()}</time>
+                    </li>)}
+                  </ol>
+                )}
+              </section>
+            )}
+
+            {liveMediaAttemptId && (
+              <section className="shrink-0 border-b border-slate-200 bg-white p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><h3 className="text-sm font-bold text-[#111A43]">Live candidate media</h3><p className="text-xs text-slate-500">Candidate-approved camera and screen stream · {liveMediaState}</p></div>
+                  <button type="button" onClick={()=>void stopLiveMedia(true)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">End viewing</button>
+                </div>
+                <video ref={liveMediaVideoRef} autoPlay playsInline className="mt-3 aspect-video max-h-[360px] w-full rounded-xl bg-slate-950 object-contain"/>
+                <p className="mt-2 text-[11px] text-slate-500">The candidate can stop sharing at any time. Streams are not recorded.</p>
+              </section>
+            )}
             {/* Attempts Live Table */}
             <div className="min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto">
               {attemptsState.loading ? (
@@ -2484,9 +2625,16 @@ export default function AdminCbtPage() {
                         <div className="rounded-lg bg-slate-50 p-2"><p className="text-[10px] text-slate-500">Timer expiry</p><p className="text-xs font-semibold text-slate-700">{attempt.expires_at ? new Date(attempt.expires_at).toLocaleTimeString() : '—'}</p></div>
                       </div>
                       <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-xs">
+                        <div><p className="text-slate-500">Connection</p><strong className={attempt.connection_state==='Connected'?'text-emerald-700':attempt.connection_state==='No recent signal'?'text-amber-700':'text-slate-700'}>{attempt.connection_state||'Not recorded'}</strong></div>
+                        <div><p className="text-slate-500">Last answer save</p><strong className="text-slate-700">{attempt.last_saved_at?new Date(attempt.last_saved_at).toLocaleTimeString():'Not recorded'}</strong></div>
+                        <div><p className="text-slate-500">Time remaining</p><strong className="text-slate-700">{attempt.status==='in-progress'?Math.floor((attempt.remaining_seconds||0)/60)+'m '+((attempt.remaining_seconds||0)%60)+'s':'—'}</strong></div>
                         <div><p className="text-slate-500">Last heartbeat</p><strong className="text-slate-700">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</strong></div>
                         <div><p className="text-slate-500">Focus losses</p><strong className="text-slate-700">{attempt.tab_focus_lost_count??'Not recorded'}</strong></div>
+                        <div><p className="text-slate-500">Camera</p><strong>{attempt.camera_status||'Not requested'}</strong></div>
+                        <div><p className="text-slate-500">Screen sharing</p><strong>{attempt.screen_share_status||'Not requested'}</strong></div>
                         <div className="col-span-2"><p className="text-slate-500">Last question viewed</p><strong className="text-slate-700">{attempt.current_question_index===null||attempt.current_question_index===undefined?'Not recorded':'Question '+(attempt.current_question_index+1)}</strong></div>
+                        <button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-[#111A43] hover:bg-slate-50">View candidate activity</button>
+                        {attempt.status==='in-progress'&&<button type="button" onClick={()=>void startLiveMedia(attempt)} className="col-span-2 rounded-lg bg-[#111A43] px-3 py-2 text-left text-xs font-semibold text-white">View consented live camera / screen</button>}
                         <div className="col-span-2"><p className="text-slate-500">Recorded score</p><strong className="text-[#111A43]">{submitted && attempt.score !== null && attempt.total_questions !== null ? String(attempt.score) + ' / ' + String(attempt.total_questions) : '—'}</strong></div>
                       </div>
                     </article>;
@@ -2500,10 +2648,16 @@ export default function AdminCbtPage() {
                       <th className="py-2.5 px-3">Session Start</th>
                       <th className="py-2.5 px-3">Timer Expiry</th>
                       <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3">Connection</th>
+                      <th className="py-2.5 px-3">Last answer save</th>
+                      <th className="py-2.5 px-3">Time left</th>
                       <th className="py-2.5 px-3">Last heartbeat</th>
                       <th className="py-2.5 px-3 text-right">Focus losses</th>
+                      <th className="py-2.5 px-3">Camera</th>
+                      <th className="py-2.5 px-3">Screen share</th>
                       <th className="py-2.5 px-3">Question viewed</th>
                       <th className="py-2.5 px-3 text-right">Score</th>
+                      <th className="py-2.5 px-3">Activity</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2546,9 +2700,15 @@ export default function AdminCbtPage() {
                               </span>
                             )}
                           </td>
+                          <td className="py-2.5 px-3"><span className={attempt.connection_state==='Connected'?'font-semibold text-emerald-700':attempt.connection_state==='No recent signal'?'font-semibold text-amber-700':'text-slate-600'}>{attempt.connection_state||'—'}</span></td>
+                          <td className="py-2.5 px-3 text-slate-600">{attempt.last_saved_at?new Date(attempt.last_saved_at).toLocaleTimeString():'—'}</td>
+                          <td className="py-2.5 px-3 tabular-nums text-slate-600">{attempt.status==='in-progress'?Math.floor((attempt.remaining_seconds||0)/60)+'m '+((attempt.remaining_seconds||0)%60)+'s':'—'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</td>
                           <td className="py-2.5 px-3 text-right text-slate-600">{attempt.tab_focus_lost_count??'—'}</td>
+                          <td className="py-2.5 px-3 text-slate-600">{attempt.camera_status||'Not requested'}</td>
+                          <td className="py-2.5 px-3 text-slate-600">{attempt.screen_share_status||'Not requested'}</td>
                           <td className="py-2.5 px-3 text-slate-600">{attempt.current_question_index===null||attempt.current_question_index===undefined?'—':attempt.current_question_index+1}</td>
+                          <td className="py-2.5 px-3"><div className="flex flex-col items-start gap-1"><button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="font-semibold text-[#111A43] underline underline-offset-2">View activity</button>{attempt.status==='in-progress'&&<button type="button" onClick={()=>void startLiveMedia(attempt)} className="font-semibold text-[#111A43] underline underline-offset-2">View live media</button>}</div></td>
                           <td className="py-2.5 px-3 text-right font-bold text-[#111A43]">
                             {isSubmitted && attempt.score !== null && attempt.total_questions !== null
                               ? `${attempt.score} / ${attempt.total_questions}`
@@ -2929,6 +3089,31 @@ export default function AdminCbtPage() {
         </div>
       )}
 
+      {isExternalExamOpen&&<div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-3">
+       <form onSubmit={createExternalExam} className="max-h-[94dvh] w-full max-w-2xl space-y-4 overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:p-6">
+        <header className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-[#111A43]">Prepare external-provider examination</h2><p className="mt-1 text-xs text-slate-500">Questions are fetched and frozen into a versioned paper before publication.</p></div><button type="button" onClick={()=>setIsExternalExamOpen(false)} className="flex size-10 items-center justify-center rounded-lg hover:bg-slate-100"><X size={18}/></button></header>
+        <label className="block text-xs font-semibold text-slate-700">Examination title<input required minLength={5} maxLength={160} value={externalExamForm.title} onChange={e=>setExternalExamForm(v=>({...v,title:e.target.value}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+         <label className="block text-xs font-semibold text-slate-700">Examination type<select value={externalExamForm.examType} onChange={e=>setExternalExamForm(v=>({...v,examType:e.target.value}))} className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"><option value="utme">JAMB UTME</option><option value="waec">WAEC</option><option value="neco">NECO</option><option value="post-utme">Post-UTME</option></select></label>
+         <label className="block text-xs font-semibold text-slate-700">Total duration (minutes)<input type="number" min={5} max={480} value={externalExamForm.durationMinutes} onChange={e=>setExternalExamForm(v=>({...v,durationMinutes:Number(e.target.value)}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-semibold text-slate-700">Opens at (optional)<input type="datetime-local" value={externalExamForm.opensAt} onChange={e=>setExternalExamForm(v=>({...v,opensAt:e.target.value}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label><label className="block text-xs font-semibold text-slate-700">Closes at (optional)<input type="datetime-local" min={externalExamForm.opensAt||undefined} value={externalExamForm.closesAt} onChange={e=>setExternalExamForm(v=>({...v,closesAt:e.target.value}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/></label></div>
+        <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#111A43]">Subjects and question sources</h3><button type="button" disabled={externalExamForm.subjects.length>=10} onClick={()=>setExternalExamForm(v=>({...v,subjects:[...v.subjects,{subjectId:'',subject:'mathematics',year:2025,questionCount:40}]}))} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold disabled:opacity-40">Add subject</button></div>
+         {externalExamForm.subjects.map((subject,index)=><div key={index} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-slate-700">Academic subject<select required value={subject.subjectId} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,subjectId:e.target.value}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5"><option value="">Select subject</option>{subjectsState.data.filter(s=>s.id).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-700">Provider subject<select value={subject.subject} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,subject:e.target.value}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5">{['english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science'].map(s=><option key={s} value={s}>{s.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase())}</option>)}</select></label>
+          <label className="text-xs font-semibold text-slate-700">Question year<input type="number" min={1990} max={2030} value={subject.year} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,year:Number(e.target.value)}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5"/></label>
+          <label className="text-xs font-semibold text-slate-700">Question count<input type="number" min={1} max={100} value={subject.questionCount} onChange={e=>setExternalExamForm(v=>({...v,subjects:v.subjects.map((s,i)=>i===index?{...s,questionCount:Number(e.target.value)}:s)}))} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5"/></label>
+          {externalExamForm.subjects.length>1&&<button type="button" onClick={()=>setExternalExamForm(v=>({...v,subjects:v.subjects.filter((_,i)=>i!==index)}))} className="justify-self-start text-xs font-semibold text-red-700">Remove subject</button>}
+         </div>)}
+        </div>
+        <label className="block text-xs font-semibold text-slate-700">Interruption grace (seconds)<input type="number" min={0} max={1800} value={externalExamForm.interruptionGraceSeconds} onChange={e=>setExternalExamForm(v=>({...v,interruptionGraceSeconds:Number(e.target.value)}))} className="mt-1 w-full rounded-xl border border-slate-300 p-3 text-sm"/><span className="mt-1 block font-normal text-slate-500">A confirmed network reconnection can restore missed time, capped by this allowance. Changing tabs alone does not earn extra time.</span></label>
+        <div className="grid gap-2 sm:grid-cols-2"><label className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs"><input type="checkbox" checked={externalExamForm.shuffleQuestions} onChange={e=>setExternalExamForm(v=>({...v,shuffleQuestions:e.target.checked}))}/>Shuffle questions per candidate</label><label className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-xs"><input type="checkbox" checked={externalExamForm.shuffleOptions} onChange={e=>setExternalExamForm(v=>({...v,shuffleOptions:e.target.checked}))}/>Shuffle answer options</label></div>
+        <p className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Before publication, the institution must verify the providers' permissions for caching, displaying and using their content in formal examinations.</p>
+        <button type="submit" disabled={savingAction||!subjectsState.data.length} className="w-full rounded-xl bg-[#C62839] p-3 text-sm font-bold text-white disabled:opacity-50">{savingAction?'Fetching and preparing paper…':'Fetch questions and save examination draft'}</button>
+       </form>
+      </div>}
+      {activeSection==='Examinations'&&<section className="mx-3 mb-3 rounded-xl border border-slate-200 bg-white p-3 sm:mx-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#111A43]">External question paper versions</h3><p className="mt-1 text-xs text-slate-500">Review, validate and publish provider-fetched examination papers.</p></div><button onClick={()=>void fetchExternalPapers()} className="text-xs font-semibold text-[#111A43]">Refresh</button></div><div className="mt-3 space-y-2">{externalPapersLoading?<p className="text-xs text-slate-500">Loading paper versions…</p>:externalPapers.length===0?<p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No external question papers have been prepared yet.</p>:externalPapers.map(p=><div key={p.id} className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-[#111A43]">Version {p.version} · {p.exam_type.toUpperCase()} · {p.question_count} questions</p><p className="text-xs text-slate-500">{p.status} · {new Date(p.created_at).toLocaleString()}</p></div><div className="flex flex-wrap gap-2">{p.status==='draft'&&<button disabled={savingAction} onClick={()=>void validateExternalPaper(p.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Validate paper</button>}{p.status==='validated'&&<button disabled={savingAction} onClick={()=>void publishExternalPaper(p.assessment_id)} className="rounded-lg bg-[#111A43] px-3 py-2 text-xs font-semibold text-white">Publish examination</button>}</div></div>)}</div></section>}
       {/* MODAL 2: CREATE EXAMINATION */}
       {isCreatingExam && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-3">

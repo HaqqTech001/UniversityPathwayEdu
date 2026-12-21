@@ -4,7 +4,7 @@ const baseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 type AuthUser = { id: string; studentId?: string | null; email: string; fullName: string; phone: string; isEmailVerified: boolean };
 type LoginResult = { token: string; user: AuthUser };
 
-export class UpecApiError extends Error {constructor(message:string,public status:number){super(message);this.name='UpecApiError';}}
+export class UpecApiError extends Error {constructor(message:string,public status:number,public code?:string,public email?:string,public retryAfterSeconds?:number){super(message);this.name='UpecApiError';}}
 function friendlyError(message: unknown, status: number): string {
  const raw = typeof message === 'string' ? message.trim() : '';
  if (!raw) {
@@ -20,7 +20,7 @@ function friendlyError(message: unknown, status: number): string {
  }
  return raw.length > 150 ? 'We could not complete that request. Please check your details and try again.' : raw;
 }
-function statusError(status:number,message?:string){return new UpecApiError(friendlyError(message,status),status);}
+function statusError(status:number,message?:string,details?:Record<string,unknown>){return new UpecApiError(friendlyError(message,status),status,typeof details?.code==='string'?details.code:undefined,typeof details?.email==='string'?details.email:undefined,typeof details?.retryAfterSeconds==='number'?details.retryAfterSeconds:undefined);}
 function requestFailure(error:unknown):Error {
  if(error instanceof DOMException&&(error.name==='TimeoutError'||error.name==='AbortError'))return new Error('This is taking too long. Check your connection and try again.');
  if(error instanceof TypeError)return new Error('Unable to connect. Check your internet connection and try again.');
@@ -36,7 +36,7 @@ async function post<T>(path: string, payload: Record<string, unknown>): Promise<
     signal: AbortSignal.timeout(path==='/register'?25000:18000),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw statusError(response.status,result.error);
+  if (!response.ok) throw statusError(response.status,result.error,result);
   return result as T;
   } catch(error) { throw requestFailure(error); }
 }
@@ -62,13 +62,15 @@ export const upecAuthApi = {
   saveBiodata: (token: string, details: Record<string,unknown>) => authorized<{biodata:any}>('/api/student/biodata',token,'PUT',{details}),
   submitApplication: (token: string, formData: Record<string,unknown>) => authorized<{application:{reference_number:string}}>('/api/student/applications',token,'POST',{formData}),
   register: (fullName: string, email: string, phone: string, password: string) =>
-    post<{message:string; studentId?: string; emailPending?: boolean}>('/register', { fullName, email, phone, password }),
+    post<{message:string; studentId?: string; emailPending?: boolean; resendAfterSeconds?: number}>('/register', { fullName, email, phone, password }),
   verify: (email: string, code: string) =>
     post<{message:string; studentId?: string}>('/verify', { email, code, purpose: 'signup' }),
   resend: (email: string, purpose: 'signup' | 'recovery') =>
     post<{message:string}>('/resend', { email, identifier: email, purpose }),
   login: (identifier: string, password: string) =>
     post<LoginResult>('/login', { identifier, email: identifier, password }),
+  googleLogin: (credential: string) =>
+    post<LoginResult>('/google', { credential }),
   resolveIdentifier: (identifier: string, password?: string) =>
     post<{resolved?: boolean; email?: string; validFormat?: boolean; type?: string}>('/resolve-identifier', { identifier, password }),
   recover: (email: string) =>

@@ -50,7 +50,8 @@ export default function StudentBiodataForm({
     lga: currentUser?.biodata.lga || '',
     nationality: 'Nigerian',
     email: currentUser?.email || '',
-    phone: currentUser?.phone || '',
+    phone: currentUser?.biodata.phone || currentUser?.phone || '',
+    whatsappPhone: currentUser?.biodata.whatsappPhone || '',
     alternatePhone: '',
     currentAddress: currentUser?.biodata.address || '',
     permanentAddress: currentUser?.biodata.address || '',
@@ -182,7 +183,8 @@ export default function StudentBiodataForm({
       otherNames: normalized('middleName'),
       gender: formData.gender as 'Male' | 'Female',
       dateOfBirth: formData.dateOfBirth,
-      phone: formData.phone,
+      phone: formData.phone.trim(),
+      whatsappPhone: formData.whatsappPhone.trim(),
       email: formData.email,
       address: normalized('currentAddress'),
       stateOfOrigin: normalized('stateOfOrigin'),
@@ -465,6 +467,17 @@ export default function StudentBiodataForm({
                   }`}
                 />
                 {errors.phone && <p className="text-[10px] text-red-600 mt-1">{errors.phone}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#0b1a42] mb-1">WhatsApp Contact</label>
+                <input
+                  type="tel"
+                  value={formData.whatsappPhone}
+                  onChange={(e) => handleChange('whatsappPhone', e.target.value)}
+                  placeholder="Enter WhatsApp number (if different)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#0b1a42] outline-none"
+                />
               </div>
 
               <div>

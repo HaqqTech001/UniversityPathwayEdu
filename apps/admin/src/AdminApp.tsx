@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import AdminPortalApp from './admin/AdminPortalApp';
 import { notifyPortal } from './components/PortalToasts';
+import AdminPushNotifications, { unlinkAdminBrowserPushIdentity } from './components/AdminPushNotifications';
 
 // Admin-owned sign-in and staff API client; no source imports from apps/ops.
 // @ts-ignore -- login remains a small JSX component.
@@ -10,6 +11,7 @@ import { clearStaffToken, getStaffToken, staffRequest } from './auth/api.js';
 import './admin-login.css';
 
 type StaffProfile = {
+  id: string;
   role: string;
   permissions: string[];
   [key: string]: unknown;
@@ -74,6 +76,7 @@ export default function AdminApp() {
       return response;
     };
     const handleSessionExpired = () => {
+      void unlinkAdminBrowserPushIdentity().catch(() => {});
       notifyPortal('warning', 'Your session has expired. Please sign in again.');
       clearAdminSession();
       setProfile(null);
@@ -97,6 +100,7 @@ export default function AdminApp() {
   }, [verifyStaffSession]);
 
   const handleLogout = () => {
+    void unlinkAdminBrowserPushIdentity().catch(() => {});
     clearAdminSession();
     setProfile(null);
     setChecking(false);
@@ -115,6 +119,8 @@ export default function AdminApp() {
   }
 
   return (
+    <>
+    <AdminPushNotifications accountId={profile.id} />
     <AdminPortalApp
       onNavigate={(path) => {
         if (typeof window === 'undefined') return;
@@ -128,5 +134,6 @@ export default function AdminApp() {
       permissions={profile.permissions}
       role={profile.role}
     />
+    </>
   );
 }

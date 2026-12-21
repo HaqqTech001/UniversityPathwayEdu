@@ -1,6 +1,6 @@
 import {staffBachsPayments} from './bachs-payments.js';
 import {studentLessonFeeChangeEmail,lessonFeeChangeEmail} from './fee-email-templates.js';
-import {queueEmail,queuePush} from './notification-worker.js';
+import {queueEmail,queuePush,processEmailOutbox,processPushOutbox} from './notification-worker.js';
 import academicRoutes from './academic-routes.js';
 import {siteContentStaff} from './site-content.js';
 import guardianCbtRoutes from './guardian-cbt-routes.js';
@@ -50,7 +50,7 @@ router.use('/finance/bachs-payments',staffBachsPayments);
 router.use('/academic',academicRoutes);
 router.use('/website-content',siteContentStaff);
 router.use('/assessments',guardianCbtRoutes);
-router.get('/me',(req,res)=>res.json({role:req.staff.role,permissions:req.staff.permissions}));
+router.get('/me',(req,res)=>res.json({id:req.actor.sub,role:req.staff.role,permissions:req.staff.permissions}));
 const permit=permission=>(req,res,next)=>req.staff.permissions.includes(permission)?next():res.status(403).json({error:'Insufficient staff permissions.'});
 const staffRoles=['super_admin','admin','admissions_officer','teacher','cbt_manager','content_editor'];
 const staffPermissionKeys=['applications.read','applications.review','staff.manage','content.manage','cbt.manage','finance.manage','students.manage'];
@@ -280,6 +280,17 @@ router.get('/students/:id',permit('applications.read'),wrap(async(req,res)=>{
  if(reviews.error)throw reviews.error;
  res.json({student:account.data,biodata:biodata.data,applications:applications.data||[],reviews:reviews.data||[]});
 }));
+router.get('/notifications/overview',permit('applications.read'),wrap(async(req,res)=>{
+ const countStatus=async status=>db.from('local_student_applications').select('id',{count:'exact',head:true}).eq('status',status);
+ const [total,submitted,underReview,approved,actionRequired,rejected,unread]=await Promise.all([
+  db.from('local_student_applications').select('id',{count:'exact',head:true}),
+  countStatus('submitted'),countStatus('under_review'),countStatus('approved'),
+  countStatus('action_required'),countStatus('rejected'),
+  db.from('upec_staff_notifications').select('id',{count:'exact',head:true}).eq('staff_account_id',req.actor.sub).is('read_at',null)
+ ]);
+ for(const result of [total,submitted,underReview,approved,actionRequired,rejected,unread])if(result.error)throw result.error;
+ res.json({metrics:{total:total.count||0,submitted:submitted.count||0,underReview:underReview.count||0,approved:approved.count||0,actionRequired:actionRequired.count||0,rejected:rejected.count||0,unread:unread.count||0}});
+}));
 router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,res)=>{
  const countRows=async(table,status)=>db.from(table).select('id',{count:'exact',head:true}).eq('status',status);
  const [emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed]=await Promise.all([
@@ -329,11 +340,19 @@ router.get('/applications',permit('applications.read'),wrap(async(req,res)=>{
  if(error)throw error;
  res.json({applications:data||[]});
 }));
+router.get('/applications/resolve',permit('applications.read'),wrap(async(req,res)=>{
+ const reference=String(req.query.reference||'').trim();
+ if(!/^[A-Za-z0-9-]{4,80}$/.test(reference))return res.status(400).json({error:'Invalid application reference.'});
+ const {data,error}=await db.from('local_student_applications').select('id,account_id,reference_number,programme,academic_session,status,submitted_at,student_registration_number,form_data,subjects').eq('reference_number',reference).maybeSingle();
+ if(error)throw error;
+ if(!data)return res.status(404).json({error:'Application record not found.'});
+ res.json({application:data});
+}));
 router.get('/applications/:id',permit('applications.read'),wrap(async(req,res)=>{
  const id=req.params.id;
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid application ID.'});
  const [application,reviews,resubmissions]=await Promise.all([
-  db.from('local_student_applications').select('id,reference_number,programme,academic_session,status,submitted_at,student_registration_number,form_data,subjects').eq('id',id).maybeSingle(),
+  db.from('local_student_applications').select('id,account_id,reference_number,programme,academic_session,status,submitted_at,student_registration_number,form_data,subjects').eq('id',id).maybeSingle(),
   db.from('local_application_reviews').select('id,previous_status,new_status,note,created_at').eq('application_id',id).order('created_at',{ascending:false}).limit(100),
   db.from('local_application_resubmissions').select('id,submitted_at').eq('application_id',id).order('submitted_at',{ascending:false}).limit(100)
  ]);
@@ -352,30 +371,61 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
  if(error){
   if(error.code==='42501')return res.status(403).json({error:'Review permission denied.'});
   if(/not found/i.test(error.message))return res.status(404).json({error:'Application not found.'});
-  if(/invalid status|reason required|payment must be verified/i.test(error.message))return res.status(409).json({error:error.message});
+  if(error.code==='23514'||error.code==='55000'||/invalid status|reason required|payment.*(verified|approved)|receipt must be approved/i.test(error.message))return res.status(409).json({error:error.message});
   throw error;
  }
  if(!data?.length)return res.status(409).json({error:'Review could not be completed.'});
- // Email is best-effort; a mail transport failure must not undo a committed review.
+ // The review audit row is the durable in-app notification source. Queue email
+ // and browser push independently so one provider failure cannot suppress the other.
+ const delivery={email:{queued:false,sent:false,error:null},push:{queued:false,sent:false,configured:Boolean(process.env.ONESIGNAL_APP_ID?.trim()&&process.env.ONESIGNAL_REST_API_KEY?.trim()),sent:false,error:null}};
+ let notificationKey=null;
  try{
   const application=await db.from('local_student_applications').select('account_id,reference_number').eq('id',req.params.id).maybeSingle();
   if(application.error)throw application.error;
   if(application.data){
    const account=await db.from('local_accounts').select('email').eq('id',application.data.account_id).maybeSingle();
    if(account.error)throw account.error;
+   const reviewEvent=await db.from('local_application_reviews').select('id').eq('application_id',req.params.id).eq('new_status',status).eq('reviewer_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(1).maybeSingle();
+   if(reviewEvent.error)throw reviewEvent.error;
+   if(!reviewEvent.data?.id)throw Error('Could not resolve review event for notification');
+   notificationKey=reviewEvent.data.id;
+   const plainStatus=status.replaceAll('_',' ');
    if(account.data?.email){
-    const plainStatus=status.replaceAll('_',' ');
-    const reviewEvent=await db.from('local_application_reviews').select('id').eq('application_id',req.params.id).eq('new_status',status).eq('reviewer_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(1).maybeSingle();
-    if(reviewEvent.error)throw reviewEvent.error;
-    if(!reviewEvent.data?.id)throw Error('Could not resolve review event for email notification');
-    await queueEmail({key:'review:'+reviewEvent.data.id,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
-    await queuePush({key:'application-review:'+reviewEvent.data.id,to:application.data.account_id,title:'Application '+plainStatus,body:'Your application ('+application.data.reference_number+') has been updated. Sign in to review the latest status and next steps.',url:'/student/portal#applications',data:{type:'application',reference:application.data.reference_number}});
-   }
+    try{
+     delivery.email.queued=await queueEmail({key:'review:'+notificationKey,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
+    }catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Application review email queue failed:',error);}
+   }else delivery.email.error='Student account has no email address.';
+   try{
+    delivery.push.queued=await queuePush({key:'application-review:'+notificationKey,to:application.data.account_id,title:'Application '+plainStatus,body:'Your application ('+application.data.reference_number+') has been updated. Sign in to review the latest status and next steps.',url:'/student/portal#applications',data:{type:'application',reference:application.data.reference_number}});
+   }catch(error){delivery.push.error=String(error?.message||error).slice(0,300);console.error('Application review push queue failed:',error);}
   }
- }catch(mailError){console.error('Application status notification email failed:',mailError);}
+ }catch(error){
+  delivery.email.error=delivery.email.error||String(error?.message||error).slice(0,300);
+  delivery.push.error=delivery.push.error||String(error?.message||error).slice(0,300);
+  console.error('Application review notification preparation failed:',error);
+ }
+ // Try immediate delivery; the scheduled worker remains the retry/recovery path.
+ if(delivery.email.queued){
+  try{const result=await processEmailOutbox();delivery.email.sent=result.sent>0;}
+  catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Immediate application email delivery failed:',error);}
+ }
+ if(delivery.push.queued&&delivery.push.configured){
+  try{const result=await processPushOutbox();delivery.push.sent=result.sent>0;}
+  catch(error){delivery.push.error=String(error?.message||error).slice(0,300);console.error('Immediate application push delivery failed:',error);}
+ }
+ if(notificationKey){
+  const [emailState,pushState]=await Promise.all([
+   db.from('upec_email_outbox').select('status,last_error,sent_at').eq('dedupe_key','review:'+notificationKey).maybeSingle(),
+   db.from('upec_push_outbox').select('status,last_error,sent_at').eq('dedupe_key','application-review:'+notificationKey).maybeSingle()
+  ]);
+  if(emailState.error)delivery.email.error=delivery.email.error||String(emailState.error.message||'Unable to read email delivery status');
+  else if(emailState.data){delivery.email.status=emailState.data.status;delivery.email.error=delivery.email.error||emailState.data.last_error||null;delivery.email.sent=emailState.data.status==='sent';}
+  if(pushState.error)delivery.push.error=delivery.push.error||String(pushState.error.message||'Unable to read push delivery status');
+  else if(pushState.data){delivery.push.status=pushState.data.status;delivery.push.error=delivery.push.error||pushState.data.last_error||null;delivery.push.sent=pushState.data.status==='sent';}
+ }
  const refreshed=await db.from('local_student_applications').select('id,reference_number,status,student_registration_number').eq('id',req.params.id).maybeSingle();
  if(refreshed.error)throw refreshed.error;
- res.json({application:refreshed.data||data[0]});
+ res.json({application:refreshed.data||data[0],notification:{inApp:!!notificationKey,email:delivery.email,push:delivery.push}});
 }));
 router.get('/students/:id/edit-permissions',permit('students.manage'),wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_student_edit_grants').select('biodata_edit_allowed,programme_change_allowed,updated_at').eq('student_account_id',req.params.id).maybeSingle();
@@ -389,15 +439,15 @@ router.put('/students/:id/edit-permissions',permit('students.manage'),wrap(async
  if(error)throw error;res.json({permissions:data});
 }));
 router.get('/finance/programme-rates',permit('finance.manage'),wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_programme_fee_rates').select('id,programme_code,monthly_amount_ngn,effective_month,created_at').order('effective_month',{ascending:false}).limit(200);
+ const {data,error}=await db.from('upec_programme_fee_rates').select('id,programme_code,delivery_mode,study_track,monthly_amount_ngn,effective_month,created_at').order('effective_month',{ascending:false}).limit(300);
  if(error)throw error;res.json({rates:data||[]});
 }));
 router.post('/finance/programme-rates',permit('finance.manage'),wrap(async(req,res)=>{
- const {programmeCode,monthlyAmountNgn,effectiveMonth}=req.body||{};
+ const {programmeCode,monthlyAmountNgn,effectiveMonth,deliveryMode='all',studyTrack='all'}=req.body||{};
  if(typeof programmeCode!=='string'||programmeCode.trim().length<2||programmeCode.length>100||
  typeof monthlyAmountNgn!=='number'||!Number.isFinite(monthlyAmountNgn)||monthlyAmountNgn<0||
- !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(effectiveMonth||''))return res.status(400).json({error:'Enter a programme, valid monthly fee and effective month.'});
- const {data,error}=await db.from('upec_programme_fee_rates').insert({programme_code:programmeCode.trim(),monthly_amount_ngn:monthlyAmountNgn,effective_month:effectiveMonth,created_by:req.actor.sub}).select('id,programme_code,monthly_amount_ngn,effective_month').single();
+ !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(effectiveMonth||'')||!['all','full_time','after_school'].includes(deliveryMode)||!['all','science','arts','social_science'].includes(studyTrack))return res.status(400).json({error:'Enter a programme, valid fee, delivery mode, study track and effective month.'});
+ const {data,error}=await db.from('upec_programme_fee_rates').insert({programme_code:programmeCode.trim(),delivery_mode:deliveryMode,study_track:studyTrack,monthly_amount_ngn:monthlyAmountNgn,effective_month:effectiveMonth,created_by:req.actor.sub}).select('id,programme_code,delivery_mode,study_track,monthly_amount_ngn,effective_month').single();
  if(error?.code==='23505')return res.status(409).json({error:'A fee rate for this programme and effective month already exists.'});
  if(error)throw error;
  // Notify verified student email accounts for approved programme enrolments.
@@ -411,7 +461,7 @@ router.post('/finance/programme-rates',permit('finance.manage'),wrap(async(req,r
    if(accounts.error)throw accounts.error;
    for(const account of accounts.data||[]){
     if(!account.email||!account.verified_at)continue;
-    const previousRates=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',data.programme_code).lt('effective_month',data.effective_month).order('effective_month',{ascending:false}).limit(1);
+    const previousRates=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',data.programme_code).eq('delivery_mode',data.delivery_mode).eq('study_track',data.study_track).lt('effective_month',data.effective_month).order('effective_month',{ascending:false}).limit(1);
     if(previousRates.error)throw previousRates.error;
     const letter=studentLessonFeeChangeEmail({name:account.full_name,studentName:account.full_name||'Student',programme:data.programme_code,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
     await queueEmail({key:'lesson-rate-student:'+data.id+':'+account.id,to:account.email,...letter});
@@ -442,16 +492,17 @@ router.post('/finance/registration-rates',permit('finance.manage'),wrap(async(re
  if(error)throw error;res.status(201).json({rate:data});
 }));
 router.post('/finance/invoices',permit('finance.manage'),wrap(async(req,res)=>{
- const {studentId,programmeCode,billingMonth,dueOn}=req.body||{};
- if(!/^[0-9a-f-]{36}$/i.test(studentId||'')||typeof programmeCode!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])-01$/.test(billingMonth||'')||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueOn||''))return res.status(400).json({error:'Valid student, programme, billing month and due date required.'});
- const enrolled=await db.from('local_student_applications').select('id').eq('account_id',studentId).eq('programme',programmeCode).eq('status','approved').limit(1);
+ const {studentId,programmeCode,billingMonth,dueOn,deliveryMode='all',studyTrack='all'}=req.body||{};
+ if(!/^[0-9a-f-]{36}$/i.test(studentId||'')||typeof programmeCode!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])-01$/.test(billingMonth||'')||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dueOn||'')||!['all','full_time','after_school'].includes(deliveryMode)||!['all','science','arts','social_science'].includes(studyTrack))return res.status(400).json({error:'Valid student, programme, billing month, schedule and study track required.'});
+ const applicationAliases=programmeCode==='OLEVEL'?['OLEVEL','WAEC','NECO','NABTEB']:[programmeCode];
+ const enrolled=await db.from('local_student_applications').select('id').eq('account_id',studentId).in('programme',applicationAliases).eq('status','approved').limit(1);
  if(enrolled.error)throw enrolled.error;
  if(!enrolled.data?.length)return res.status(409).json({error:'Student is not approved for this programme.'});
- const rate=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',programmeCode).lte('effective_month',billingMonth).order('effective_month',{ascending:false}).limit(1);
+ const rate=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',programmeCode).eq('delivery_mode',deliveryMode).eq('study_track',studyTrack).lte('effective_month',billingMonth).order('effective_month',{ascending:false}).limit(1);
  if(rate.error)throw rate.error;
- if(!rate.data?.length)return res.status(409).json({error:'No approved monthly fee rate for this programme and month.'});
- const result=await db.from('upec_student_monthly_fees').insert({student_account_id:studentId,programme_code:programmeCode,billing_month:billingMonth,due_on:dueOn,amount_due_ngn:rate.data[0].monthly_amount_ngn}).select('id,programme_code,billing_month,due_on,amount_due_ngn,status').single();
- if(result.error?.code==='23505')return res.status(409).json({error:'Monthly invoice already exists for this student and programme.'});
+ if(!rate.data?.length)return res.status(409).json({error:'No approved monthly fee rate exists for this programme, schedule, track and month. A-Level tuition has not been published.'});
+ const result=await db.from('upec_student_monthly_fees').insert({student_account_id:studentId,programme_code:programmeCode,delivery_mode:deliveryMode,study_track:studyTrack,billing_month:billingMonth,due_on:dueOn,amount_due_ngn:rate.data[0].monthly_amount_ngn}).select('id,programme_code,delivery_mode,study_track,billing_month,due_on,amount_due_ngn,status').single();
+ if(result.error?.code==='23505')return res.status(409).json({error:'Monthly invoice already exists for this student, programme, schedule and track.'});
  if(result.error)throw result.error;
  res.status(201).json({invoice:result.data});
 }));
@@ -531,7 +582,9 @@ router.post('/finance/registration-invoices',permit('finance.manage'),wrap(async
  if(applicationError)throw applicationError;if(!application)return res.status(404).json({error:'Application not found.'});
  if(!application.submitted_at)return res.status(409).json({error:'Application must be submitted before registration billing.'});
  const date=(application.submitted_at||new Date().toISOString()).slice(0,10);
- const {data:rates,error:ratesError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code',application.programme).lte('effective_month',date.slice(0,7)+'-01').order('effective_month',{ascending:false}).limit(1);
+ const registrationProgrammeCode=['IJMB','JUPEB','ALEVEL'].includes(String(application.programme).toUpperCase())?'ALEVEL':['JAMB'].includes(String(application.programme).toUpperCase())?'JAMB':['OLEVEL','WAEC','NECO','NABTEB'].includes(String(application.programme).toUpperCase())?'OLEVEL':null;
+ if(!registrationProgrammeCode)return res.status(409).json({error:'No registration fee category is configured for this programme.'});
+ const {data:rates,error:ratesError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code',registrationProgrammeCode).lte('effective_month',date.slice(0,7)+'-01').order('effective_month',{ascending:false}).limit(1);
  if(ratesError)throw ratesError;if(!rates?.length)return res.status(409).json({error:'No programme registration fee rate was effective at application submission.'});
  const {data,error}=await db.from('upec_registration_invoices').insert({student_account_id:application.account_id,programme_code:application.programme,academic_session:application.academic_session,fee_amount_ngn:rates[0].amount_ngn,issued_by:req.actor.sub}).select('id,status,fee_amount_ngn').single();
  if(error?.code==='23505')return res.status(409).json({error:'Registration invoice already exists for this student, programme and session.'});
@@ -858,7 +911,16 @@ router.get('/finance/application-receipts',permit('finance.manage'),wrap(async(r
  if(status!=='all')query=query.eq('review_status',status==='approved'?'verified':status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- const receipts=(data||[]).map(row=>({...row,review_status:row.review_status==='verified'?'approved':row.review_status}));
+ const studentIds=[...new Set((data||[]).map(row=>row.student_account_id).filter(Boolean))];
+ const applicationIds=[...new Set((data||[]).map(row=>row.application_id).filter(Boolean))];
+ const [students,applications]=await Promise.all([
+  studentIds.length?db.from('local_accounts').select('id,full_name,email,student_id').in('id',studentIds):Promise.resolve({data:[],error:null}),
+  applicationIds.length?db.from('local_student_applications').select('id,reference_number,programme,academic_session,status').in('id',applicationIds):Promise.resolve({data:[],error:null})
+ ]);
+ if(students.error)throw students.error;if(applications.error)throw applications.error;
+ const studentMap=new Map((students.data||[]).map(row=>[row.id,row]));
+ const applicationMap=new Map((applications.data||[]).map(row=>[row.id,row]));
+ const receipts=(data||[]).map(row=>({...row,student:studentMap.get(row.student_account_id)||null,application:applicationMap.get(row.application_id)||null,review_status:row.review_status==='verified'?'approved':row.review_status}));
  res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/application-receipts/:id/details',permit('finance.manage'),wrap(async(req,res)=>{

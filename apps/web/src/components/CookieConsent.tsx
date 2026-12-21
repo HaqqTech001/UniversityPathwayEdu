@@ -3,11 +3,16 @@ import { Cookie, Settings2, ShieldCheck, X } from 'lucide-react';
 
 type Consent = { necessary: true; functional: boolean; analytics: boolean; marketing: boolean; savedAt: string; version: 1 };
 const STORAGE_KEY = 'upec_cookie_consent_v1';
+const CONSENT_COOKIE = 'upec_cookie_consent_v1';
+function readStoredConsent(): string | null {
+  try { const value = localStorage.getItem(STORAGE_KEY); if (value) return value; } catch {}
+  try { const match = document.cookie.split('; ').find(item => item.startsWith(CONSENT_COOKIE + '=')); return match ? decodeURIComponent(match.slice(CONSENT_COOKIE.length + 1)) : null; } catch { return null; }
+}
 const defaults = (): Consent => ({ necessary: true, functional: false, analytics: false, marketing: false, savedAt: '', version: 1 });
 
 function readConsent(): Consent | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readStoredConsent();
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<Consent>;
     if (value.version !== 1 || typeof value.necessary !== 'boolean') return null;
@@ -18,7 +23,21 @@ function readConsent(): Consent | null {
 export default function CookieConsent() {
   const [consent, setConsent] = useState<Consent | null>(() => typeof window === 'undefined' ? null : readConsent());
   const [open, setOpen] = useState(false);
+  const [showBanner, setShowBanner] = useState(false);
+  const installPromptOpen = React.useRef(false);
   const [draft, setDraft] = useState<Consent>(defaults());
+
+  useEffect(() => {
+    if (consent) return;
+    let timer: number | undefined;
+    const reveal = () => { if (!installPromptOpen.current) setShowBanner(true); };
+    const onInstallOpen = () => { installPromptOpen.current = true; };
+    const onInstallClosed = () => { installPromptOpen.current = false; if (!readConsent()) reveal(); };
+    timer = window.setTimeout(reveal, 6500);
+    window.addEventListener('upec-install-prompt-open', onInstallOpen);
+    window.addEventListener('upec-install-prompt-closed', onInstallClosed);
+    return () => { if (timer !== undefined) window.clearTimeout(timer); window.removeEventListener('upec-install-prompt-open', onInstallOpen); window.removeEventListener('upec-install-prompt-closed', onInstallClosed); };
+  }, [consent]);
 
   useEffect(() => {
     const manage = () => { setDraft(readConsent() || defaults()); setOpen(true); };
@@ -37,7 +56,9 @@ export default function CookieConsent() {
 
   const save = (next: Consent) => {
     const value = { ...next, necessary: true as const, savedAt: new Date().toISOString(), version: 1 as const };
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch {}
+    const serialized = JSON.stringify(value);
+    try { localStorage.setItem(STORAGE_KEY, serialized); } catch {}
+    try { document.cookie = `${CONSENT_COOKIE}=${encodeURIComponent(serialized)}; Path=/; Max-Age=31536000; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`; } catch {}
     setConsent(value);
     setDraft(value);
     setOpen(false);
@@ -47,7 +68,7 @@ export default function CookieConsent() {
   const openSettings = () => { setDraft(consent || defaults()); setOpen(true); };
 
   return <>
-    {!consent && !open && <div role="region" aria-label="Cookie consent" className="fixed inset-x-3 bottom-3 z-[90] mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_18px_60px_rgba(8,22,59,.22)] sm:inset-x-6 sm:bottom-6 sm:p-5">
+    {showBanner && !consent && !open && <div role="region" aria-label="Cookie consent" className="fixed inset-x-3 bottom-3 z-[90] mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_18px_60px_rgba(8,22,59,.22)] sm:inset-x-6 sm:bottom-6 sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f8edf0] text-[#c62839]"><Cookie size={20}/></span><div className="min-w-0"><h2 className="text-sm font-extrabold text-[#111A43]">Your privacy matters</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-600">We use essential storage to keep this website secure and working. With your permission, optional cookies can help improve features, understand site usage and support relevant communications. You can customise your choices at any time.</p></div></div>
         <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end"><button type="button" onClick={rejectOptional} className="min-h-10 rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50">Reject optional</button><button type="button" onClick={openSettings} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#111A43] px-3.5 text-xs font-bold text-[#111A43] transition hover:bg-slate-50"><Settings2 size={14}/> Manage</button><button type="button" onClick={acceptAll} className="min-h-10 rounded-xl bg-[#c62839] px-4 text-xs font-extrabold text-white transition hover:bg-[#a91f30]">Accept all</button></div>

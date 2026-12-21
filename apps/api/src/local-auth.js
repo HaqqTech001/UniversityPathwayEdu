@@ -20,7 +20,7 @@ function throttle(req,res,next) {
   if (buckets.size > 10000) for (const [ip,b] of buckets) if (b.until <= now) buckets.delete(ip);
   const bucket = buckets.get(key);
   if (!bucket || bucket.until <= now) { buckets.set(key,{count:1,until:now+60000}); return next(); }
-  if (++bucket.count > 20) {res.set('Retry-After',String(Math.ceil((bucket.until-now)/1000)));return respond(res,429,'Too many requests. Try again shortly.');}
+  if (++bucket.count > 20) {const retryAfterSeconds=Math.max(1,Math.ceil((bucket.until-now)/1000));res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:'Too many requests. Try again shortly.',retryAfterSeconds});}
   next();
 }
 router.use(throttle);
@@ -45,9 +45,12 @@ async function assignStudentId(accountId, regDate = new Date()) {
 async function issueCode(account, purpose) {
   const { data: last, error: readError } = await db.from('local_auth_challenges').select('created_at').eq('account_id', account.id).eq('purpose', purpose).order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (readError) throw readError;
-  if (last && Date.now() - new Date(last.created_at).getTime() < 60000) throw Object.assign(Error('Wait before requesting another code'), { status: 429 });
+  if (last && Date.now() - new Date(last.created_at).getTime() < 60000) throw Object.assign(Error('Wait before requesting another code'), { status: 429, retryAfterSeconds: Math.max(1, Math.ceil((60000 - (Date.now() - new Date(last.created_at).getTime())) / 1000)) });
   const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
-  const { error } = await db.from('local_auth_challenges').insert({ account_id: account.id, purpose, token_hash: hashCode(account.id, purpose, code), expires_at: new Date(Date.now() + 10 * 60000).toISOString() });
+  const { data: challenge, error } = await db.from('local_auth_challenges')
+    .insert({ account_id: account.id, purpose, token_hash: hashCode(account.id, purpose, code), expires_at: new Date(Date.now() + 10 * 60000).toISOString() })
+    .select('id')
+    .single();
   if (error) throw error;
 
   const studentId = account.student_id || account.studentId || '';
@@ -60,11 +63,36 @@ async function issueCode(account, purpose) {
 
   const studentIdText = (purpose === 'signup' && studentId) ? `\n\nYour official Student ID is: ${studentId}\nYou can use this Student ID or your email address to sign in to your student portal.\n` : '';
 
-  await sendEmail({
+  try {
+    await sendEmail({
+    sender: 'noreply',
     to: account.email,
     subject: purpose === 'signup' ? `Your verification code & Student ID (${studentId || 'UPEC'}) — University Pathway` : 'Password recovery — University Pathway Educational Consult',
-    text: `Your security code is ${code}. It expires in 10 minutes. Never share it.${studentIdText}`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px">${purpose === 'signup' ? 'Welcome & Verify Your Email' : 'Reset Your Password'}</h1>${studentIdHtml}<p>Enter this verification code in your student portal to activate your account:</p><div style="font-size:36px;font-weight:bold;letter-spacing:9px;padding:18px;background:#f4f6fa;text-align:center;color:#111A43;border-radius:8px">${code}</div><p style="margin-top:16px">This code expires in 10 minutes. Never share it with anyone.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult · Automated security email</p></div>`,
+    text: `${purpose === 'signup' ? 'Verify your email address' : 'Reset your University Pathway account password'} using this security code: ${code}. It expires in 10 minutes. Never share it.${studentIdText}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px">${purpose === 'signup' ? 'Welcome & Verify Your Email' : 'Reset Your Password'}</h1>${studentIdHtml}<p>${purpose === 'signup' ? 'Enter this verification code in your student portal to confirm your email address and activate your account:' : 'Enter this recovery code in your student portal to choose a new password:'}</p><div style="font-size:36px;font-weight:bold;letter-spacing:9px;padding:18px;background:#f4f6fa;text-align:center;color:#111A43;border-radius:8px">${code}</div><p style="margin-top:16px">This code expires in 10 minutes. Never share it with anyone.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult · Automated security email</p></div>`,
+  });
+  } catch (deliveryError) {
+    // Do not leave an unusable OTP active when the provider rejects delivery.
+    const { error: invalidateError } = await db.from('local_auth_challenges')
+      .update({ consumed_at: new Date().toISOString() })
+      .eq('id', challenge.id)
+      .is('consumed_at', null);
+    if (invalidateError) console.error('Could not invalidate undelivered email challenge:', invalidateError.code || 'database_error');
+    throw deliveryError;
+  }
+}
+async function sendWelcomeEmail(account) {
+  const { data: profile, error } = await db.from('local_accounts')
+    .select('full_name').eq('id', account.id).maybeSingle();
+  if (error) throw error;
+  const firstName = String(profile?.full_name || 'there').trim().split(/\s+/)[0] || 'there';
+  const safeName = firstName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  await sendEmail({
+    sender: 'noreply',
+    to: account.email,
+    subject: 'Welcome to University Pathway Educational Consult',
+    text: `Hello ${firstName},\n\nYour email address has been verified and your University Pathway student account is now active.\n\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\n\nWelcome aboard,\nUniversity Pathway Educational Consult`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px;color:#111A43">Welcome, ${safeName}!</h1><p>Your email address has been verified and your student account is now active.</p><p>Your next step is to sign in and complete your student profile. You can then proceed with your programme registration.</p><p style="margin-top:28px">We look forward to supporting your academic journey.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult</p></div>`
   });
 }
 async function verifyCode(account,purpose,code) {
@@ -75,11 +103,21 @@ async function verifyCode(account,purpose,code) {
   if(updateError)throw updateError;
   if(!updated)return false;
   if(!equalHash(challenge.token_hash,hashCode(account.id,purpose,code)))return false;
-  const {error:consumeError}=await db.from('local_auth_challenges').update({consumed_at:new Date().toISOString()}).eq('id',challenge.id).is('consumed_at',null);
+  // Consume with a compare-and-set and require the row to be returned.
+  // A second concurrent request with the same valid OTP must not also succeed.
+  const {data:consumed,error:consumeError}=await db.from('local_auth_challenges')
+    .update({consumed_at:new Date().toISOString()})
+    .eq('id',challenge.id)
+    .is('consumed_at',null)
+    .select('id')
+    .maybeSingle();
   if(consumeError)throw consumeError;
-  return true;
+  return !!consumed;
 }
-const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
+const wrap = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(err=>{
+  if(err?.status===429){const retryAfterSeconds=Math.max(1,Number(err.retryAfterSeconds)||60);res.set('Retry-After',String(retryAfterSeconds));return res.status(429).json({error:err.message||'Please wait before requesting another code.',retryAfterSeconds});}
+  next(err);
+});
 router.post('/register',wrap(async(req,res)=>{
   const {fullName,phone,password}=req.body||{},email=normalize(req.body?.email);
   if(!emailPattern.test(email))return respond(res,400,'Enter a valid email address.');
@@ -117,19 +155,11 @@ router.post('/register',wrap(async(req,res)=>{
 
     if (existing) {
       if (existing.verified_at) return respond(res, 409, 'Email already registered');
-      // Resume partially created unverified account safely
+      // Never let an unauthenticated registration retry replace the password or
+      // personal details of an existing pending account. The mailbox owner must
+      // complete OTP verification first; password recovery remains available later.
       accountId = existing.id;
-      const { error: updateErr } = await db.from('local_accounts').update({
-        full_name: fullName.trim(),
-        phone: phone.trim(),
-        password_hash,
-        updated_at: new Date().toISOString(),
-      }).eq('id', existing.id);
-      if (updateErr) throw updateErr;
-
-      if (existing.student_id) {
-        studentId = existing.student_id;
-      }
+      if (existing.student_id) studentId = existing.student_id;
     } else {
       const { data: created, error: insertError } = await db.from('local_accounts').insert({
         email,
@@ -161,15 +191,23 @@ router.post('/register',wrap(async(req,res)=>{
   try {
     await issueCode({ id: accountId, email, student_id: studentId }, 'signup');
   } catch (err) {
-    console.error('Registration email delivery failed', err);
+    if (err?.status === 429) {
+      return res.status(200).json({
+        message: 'A verification code was recently requested. Check your inbox before requesting another.',
+        studentId,
+        resendAfterSeconds: Math.max(1, Number(err.retryAfterSeconds) || 60),
+      });
+    }
+    console.error('Registration email delivery failed', err?.code || err?.message || 'delivery_error');
     return res.status(202).json({
       message: 'Account created. Verification email could not be delivered yet; please request another code from the verification screen.',
       studentId,
       emailPending: true,
+      resendAfterSeconds: 60,
     });
   }
 
-  res.status(201).json({ message: 'Verification code sent', studentId });
+  res.status(201).json({ message: 'Verification code sent', studentId, resendAfterSeconds: 60 });
 }));
 router.post('/resend',wrap(async(req,res)=>{
   const rawIdentifier=String(req.body?.email||req.body?.identifier||'').trim();
@@ -203,6 +241,13 @@ router.post('/verify',wrap(async(req,res)=>{
   
   const {error:saveError}=await db.from('local_accounts').update({verified_at:new Date().toISOString()}).eq('id',account.id);
   if(saveError)throw saveError;
+
+  // Verification is already committed; welcome delivery is best-effort and must not
+  // turn a successful verification into a failed response or send on every login.
+  try { await sendWelcomeEmail(account); }
+  catch(welcomeError) {
+    console.error('Welcome email delivery failed after successful verification:',welcomeError?.code||'delivery_error');
+  }
   res.json({message:'Email verified', studentId: studentId || null});
 }));
 router.post('/login',wrap(async(req,res)=>{
@@ -244,7 +289,22 @@ router.post('/login',wrap(async(req,res)=>{
     await delay();
     return respond(res,401,'Incorrect email/Student ID or password.');
   }
-  if(!account.verified_at)return respond(res,403,'Verify your email before signing in');
+  if(!account.verified_at){
+    const {data:lastChallenge,error:lastChallengeError}=await db.from('local_auth_challenges')
+      .select('created_at').eq('account_id',account.id).eq('purpose','signup')
+      .order('created_at',{ascending:false}).limit(1).maybeSingle();
+    if(lastChallengeError)throw lastChallengeError;
+    const createdAt=lastChallenge?.created_at?new Date(lastChallenge.created_at).getTime():0;
+    const retryAfterSeconds=createdAt
+      ? Math.max(0,Math.ceil((60000-(Date.now()-createdAt))/1000))
+      : 0;
+    return res.status(403).json({
+      error:'Your email address has not been verified yet.',
+      code:'EMAIL_NOT_VERIFIED',
+      email:account.email,
+      retryAfterSeconds
+    });
+  }
 
   let studentId = account.student_id;
   if (!studentId) {
@@ -338,6 +398,100 @@ router.post('/reset',wrap(async(req,res)=>{
   if(saveError)throw saveError;
   res.json({message:'Password updated'});
 }));
+
+router.post('/google',wrap(async(req,res)=>{
+  const credential=String(req.body?.credential||'').trim();
+  const clientId=process.env.GOOGLE_CLIENT_ID;
+  if(!clientId)return respond(res,503,'Google sign-in is not configured yet.');
+  if(!credential||credential.length>10000)return respond(res,400,'Google sign-in could not be verified.');
+
+  let verification;
+  try {
+    verification=await fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(credential),{
+      headers:{Accept:'application/json'},
+      signal:AbortSignal.timeout(10000)
+    });
+  } catch (error) {
+    if(error?.name==='TimeoutError'||error?.name==='AbortError')return respond(res,503,'Google sign-in is taking too long. Please try again.');
+    return respond(res,503,'Google sign-in is temporarily unavailable. Please try again.');
+  }
+  if(!verification.ok)return respond(res,401,'Google sign-in could not be verified. Please try again.');
+  let identity;
+  try { identity=await verification.json(); }
+  catch { return respond(res,401,'Google sign-in could not be verified. Please try again.'); }
+  const issuerOk=['accounts.google.com','https://accounts.google.com'].includes(identity.iss);
+  const expiry=Number(identity.exp||0);
+  const email=normalize(identity.email);
+  const verified=identity.email_verified===true||identity.email_verified==='true';
+  if(identity.aud!==clientId||!issuerOk||!identity.sub||!emailPattern.test(email)||!verified||expiry*1000<=Date.now()){
+    return respond(res,401,'Google could not verify this account. Please use a verified Google email address.');
+  }
+
+  let shouldSendWelcome = false;
+  let {data:account,error:lookupError}=await db.from('local_accounts')
+    .select('id,email,full_name,phone,verified_at,student_id,google_sub')
+    .eq('google_sub',identity.sub).maybeSingle();
+  if(lookupError)throw lookupError;
+
+  if(!account){
+    const {data:emailAccount,error:emailError}=await db.from('local_accounts')
+      .select('id,email,full_name,phone,verified_at,student_id,google_sub')
+      .eq('email',email).maybeSingle();
+    if(emailError)throw emailError;
+    if(emailAccount){
+      if(emailAccount.google_sub&&emailAccount.google_sub!==identity.sub){
+        return respond(res,409,'This email is already linked to another Google account. Sign in using your existing method.');
+      }
+      shouldSendWelcome = !emailAccount.verified_at;
+      const {data:linked,error:linkError}=await db.from('local_accounts').update({
+        google_sub:identity.sub,
+        verified_at:emailAccount.verified_at||new Date().toISOString(),
+        full_name:emailAccount.full_name||String(identity.name||email.split('@')[0]).trim(),
+        updated_at:new Date().toISOString()
+      }).eq('id',emailAccount.id)
+        .select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
+      if(linkError)throw linkError;
+      account=linked;
+    }else{
+      shouldSendWelcome = true;
+      const randomPassword=crypto.randomBytes(48).toString('hex');
+      const {data:created,error:createError}=await db.from('local_accounts').insert({
+        email,
+        full_name:String(identity.name||email.split('@')[0]).trim().slice(0,160),
+        phone:'',
+        password_hash:await hashPassword(randomPassword),
+        verified_at:new Date().toISOString(),
+        google_sub:identity.sub
+      }).select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
+      if(createError){
+        if(createError.code==='23505')return respond(res,409,'This Google account is already registered. Please try signing in again.');
+        throw createError;
+      }
+      account=created;
+    }
+  }
+
+  if(!account.verified_at){
+    shouldSendWelcome = true;
+    const {data:verifiedAccount,error:verifyError}=await db.from('local_accounts').update({verified_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+      .eq('id',account.id).select('id,email,full_name,phone,verified_at,student_id,google_sub').single();
+    if(verifyError)throw verifyError;
+    account=verifiedAccount;
+  }
+  let studentId=account.student_id;
+  if(!studentId)studentId=await assignStudentId(account.id,new Date());
+  if(shouldSendWelcome){
+    try { await sendWelcomeEmail(account); }
+    catch(welcomeError) {
+      console.error('Google account welcome email delivery failed:',welcomeError?.code||'delivery_error');
+    }
+  }
+  res.json({
+    token:signToken({sub:account.id,role:'student'},7*24*60*60),
+    user:{id:account.id,studentId:studentId||null,email:account.email,fullName:account.full_name,phone:account.phone||'',isEmailVerified:true}
+  });
+}));
+
 router.get('/me',requireRole('student'),wrap(async(req,res)=>{
   let {data,error}=await db.from('local_accounts').select('id,email,full_name,phone,verified_at,student_id').eq('id',req.actor.sub).single();
   if(error && error.code==='42703'){

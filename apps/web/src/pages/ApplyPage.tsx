@@ -37,19 +37,19 @@ export default function ApplyPage({ onNavigate }: ApplyPageProps) {
 
   const programmes = [
     {
-      title: 'IJMB Programme',
-      badge: 'Advanced Level Preparation',
+      title: 'A-Level Programmes',
+      badge: 'IJMB & JUPEB',
       icon: Landmark,
-      description: 'Structured preparation for the Interim Joint Matriculation Board examination, with subject guidance and academic support.',
-      features: ['IJMB subject-combination guidance', 'Structured lessons and guided study', 'Past-question practice and mock assessments'],
+      description: 'Advanced-level preparation through the Interim Joint Matriculation Board (IJMB) and Joint Universities Preliminary Examinations Board (JUPEB).',
+      features: ['IJMB and JUPEB are offered under A-Level', 'Subject-combination guidance and structured lessons', 'Past-question practice and Direct Entry guidance'],
       tagColor: 'bg-amber-50 text-[#966b1a] border-amber-200',
     },
     {
-      title: "O'Level Preparation",
+      title: 'SSCE Coaching (WAEC, NECO & NABTEB)',
       badge: 'Secondary Examination Preparation',
       icon: BookOpen,
-      description: 'Subject-focused preparation for O’Level examinations, including WAEC, NECO and other examinations configured by UPEC.',
-      features: ['Subject-focused lessons and revision', 'Past-question practice and mock examinations', 'Academic progress support'],
+      description: 'Coaching for Science, Arts and Social Science candidates, with Full-Time and After-School schedules.',
+      features: ['Full-Time (8:00 a.m. – 6:00 p.m.): ₦55,000/month', 'After-School (4:00 p.m. – 6:00 p.m.): ₦35,000/month', 'Science practical included in Full-Time Science coaching'],
       tagColor: 'bg-blue-50 text-[#0b1a42] border-blue-200',
     },
     {
@@ -57,15 +57,15 @@ export default function ApplyPage({ onNavigate }: ApplyPageProps) {
       badge: 'University Entrance Preparation',
       icon: GraduationCap,
       description: 'Prepare for UTME through syllabus coverage, subject guidance, past-question analysis and CBT practice.',
-      features: ['UTME subject-combination guidance', 'Syllabus coverage and revision', 'Mock CBT and examination strategies'],
+      features: ['Full-Time (8:00 a.m. – 6:00 p.m.): ₦55,000/month', 'After-School (4:00 p.m. – 6:00 p.m.): ₦35,000/month', 'UTME subject-combination guidance and mock CBT'],
       tagColor: 'bg-red-50 text-[#c62839] border-red-200',
     },
     {
-      title: 'Extramural Lessons',
+      title: 'Private Tutoring',
       badge: 'Flexible Academic Support',
       icon: Users,
-      description: 'Request additional lessons or academic consultation with flexible delivery arrangements, subject to tutor and centre availability.',
-      features: ['Online or physical lesson requests', 'Choose from available lesson offerings', 'Request preferred sessions and schedules'],
+      description: 'Personalised academic support through home lessons or private lessons at the Pathway centre.',
+      features: ['Home Lesson: ₦100,000', 'Private Lesson at Pathway: ₦85,000', 'Schedule arranged with admissions'],
       tagColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     },
   ];
@@ -309,7 +309,7 @@ export default function ApplyPage({ onNavigate }: ApplyPageProps) {
           <div className="mt-8 p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-3">
             <Info size={18} className="text-amber-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Notice for prospective applicants:</strong> Official tuition fees and payment verification policies are settled directly through verified institutional channels upon admission counselling. Do not send payments to personal or unverified third-party accounts.
+              <strong>Fee information:</strong> Application fee: ₦10,000. Monthly tuition and private tutoring fees are shown with their respective programmes. A-Level fees for IJMB and JUPEB have not yet been published; contact admissions for confirmation. Always obtain an official payment instruction and keep your payment evidence.
             </p>
           </div>
         </div>

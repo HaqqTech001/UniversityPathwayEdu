@@ -59,6 +59,20 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
     return () => window.removeEventListener('upec-app-pull-refresh', refreshActiveModule);
   }, []);
 
+  useEffect(() => {
+    const openNotificationTarget = (event: Event) => {
+      const detail=(event as CustomEvent<{actionUrl?:string;category?:string;title?:string;body?:string}>).detail;
+      if(!detail)return;
+      try{sessionStorage.setItem('upec_admin_pending_notification_target',JSON.stringify(detail));}catch{}
+      const url=String(detail.actionUrl||'');
+      const tab=url.match(/#([^?&/]+)/)?.[1]?.toLowerCase();
+      const target:AdminTabId=tab==='applications'?'students':(['students','finance','cbt','academic','messages','notifications','resources','notices'].includes(tab||'')?tab as AdminTabId:'students');
+      handleTabChange(target);
+    };
+    window.addEventListener('upec-admin-open-notification',openNotificationTarget);
+    return()=>window.removeEventListener('upec-admin-open-notification',openNotificationTarget);
+  }, [canManageFinance,canManageContent]);
+
   // Handle hash changes
   useEffect(() => {
     const handleHashChange = () => {
