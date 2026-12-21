@@ -868,6 +868,36 @@ router.get('/assessments/:id/attempts',grant(...questionRoles),wrap(async(req,re
  });
  res.json({assessment:exam,attempts:formatted});
 }));
+router.get('/assessments/:id/attempts/:attemptId/media-signals',grant(...questionRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam)return res.status(404).json({error:'Assessment not found.'});
+ if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,student_account_id,submitted_at').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ const after=typeof req.query.after==='string'&&Number.isFinite(Date.parse(req.query.after))?req.query.after:'1970-01-01T00:00:00.000Z';
+ const {data,error}=await db.from('upec_cbt_media_signals').select('id,sender_role,message_type,payload,created_at').eq('attempt_id',attempt.id).eq('recipient_account_id',req.actor.sub).gt('created_at',after).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:true}).limit(50);
+ if(error)throw error;
+ res.json({signals:data||[],studentAccountId:attempt.student_account_id,ended:Boolean(attempt.submitted_at)});
+}));
+router.post('/assessments/:id/attempts/:attemptId/media-signals',grant(...questionRoles),wrap(async(req,res)=>{
+ if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
+ const {messageType,payload}=req.body||{};
+ if(!['offer','answer','ice-candidate','hangup'].includes(messageType)||!payload||typeof payload!=='object'||Array.isArray(payload)||Buffer.byteLength(JSON.stringify(payload))>60000)return res.status(400).json({error:'Invalid media signal.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam)return res.status(404).json({error:'Assessment not found.'});
+ if(req.staff.role==='teacher'&&exam.created_by!==req.actor.sub)return res.status(403).json({error:'Monitoring is restricted to the assessment author.'});
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,student_account_id,submitted_at').eq('id',req.params.attemptId).eq('assessment_id',exam.id).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ if(attempt.submitted_at)return res.status(409).json({error:'This examination has ended.'});
+ const {data,error}=await db.from('upec_cbt_media_signals').insert({attempt_id:attempt.id,sender_account_id:req.actor.sub,sender_role:'staff',recipient_account_id:attempt.student_account_id,message_type:messageType,payload,expires_at:new Date(Date.now()+600000).toISOString()}).select('id,created_at').single();
+ if(error)throw error;
+ res.status(201).json({signal:data});
+}));
 router.get('/assessments/:id/attempts/:attemptId/events',grant(...questionRoles),wrap(async(req,res)=>{
  if(!uuid(req.params.id)||!uuid(req.params.attemptId))return res.status(400).json({error:'Invalid examination or attempt ID.'});
  const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',req.params.id).maybeSingle();
