@@ -272,6 +272,7 @@ router.put('/assessments/attempts/:id/telemetry',wrap(async(req,res)=>{
 router.get('/assessments/attempts/:id/media-signals',wrap(async(req,res)=>{
  const id=req.params.id;
  if(!validUuid(id))return res.status(400).json({error:'Invalid attempt ID.'});
+ await db.from('upec_cbt_media_signals').delete().lt('expires_at',new Date().toISOString());
  const attempt=await db.from('upec_assessment_attempts').select('id').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(attempt.error)throw attempt.error;
  if(!attempt.data)return res.status(404).json({error:'Attempt not found.'});
