@@ -116,6 +116,11 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
       window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+60000));
       setAuthSuccess(kind === 'signup' ? 'If your account is eligible, a new verification code will arrive shortly. Check your inbox and spam folder.' : 'If this address is registered, new recovery instructions will arrive shortly.');
     } catch (error) {
+      const retryAfterSeconds = Math.max(0, Number((error as {retryAfterSeconds?:number})?.retryAfterSeconds) || 0);
+      if (retryAfterSeconds > 0) {
+        setResendSeconds(retryAfterSeconds);
+        window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+retryAfterSeconds*1000));
+      }
       setAuthError(error instanceof Error ? error.message : 'Unable to resend. Please try again.');
     } finally { setAuthLoading(false); }
   };
@@ -194,7 +199,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
 
     const processing = startUpecProcessing('Creating your student account and preparing email verification…');
     setAuthLoading(true);
-    let res: {success:boolean;studentId?:string;emailPending?:boolean;error?:string};
+    let res: {success:boolean;studentId?:string;emailPending?:boolean;resendAfterSeconds?:number;error?:string};
     try { res = await registerAccount(regFullName, regEmail, regPhone, regPassword); }
     catch { res = {success:false,error:'Unable to create your account. Please try again.'}; }
     finally { setAuthLoading(false); processing.end(); }
@@ -206,9 +211,11 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
         setLoginIdentifier(res.studentId);
       }
       setAuthMode('email-verify');
-      setResendSeconds(60);
+      const resendDelay=Math.max(0,Number(res.resendAfterSeconds??60));
+      setResendSeconds(resendDelay);
       window.sessionStorage.setItem('upec_pending_verification_email',regEmail.trim());
-      window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+60000));
+      if(resendDelay>0)window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+resendDelay*1000));
+      else window.sessionStorage.removeItem('upec_resend_available_at');
       setAuthSuccess(
         res.emailPending
           ? 'Your account has been created, but the verification email could not be delivered. You can request another code when the countdown ends.'
@@ -231,7 +238,7 @@ export default function AuthPage({ initialMode = 'signin', onNavigate }: AuthPag
     e.preventDefault(); setAuthError(null); const processing=startUpecProcessing('Requesting your secure password recovery code…'); setAuthLoading(true);
     let result; try { result = await resetPassword(recoveryIdentifier.trim()); } finally { setAuthLoading(false); processing.end(); }
     if (!result.success) setAuthError(result.error || 'Could not send recovery email.');
-    else { setRecoveryRequested(true); setResendSeconds(60); setAuthSuccess('If this email is registered, a recovery code will arrive shortly.'); }
+    else { setRecoveryRequested(true); setResendSeconds(60); window.sessionStorage.setItem('upec_resend_available_at',String(Date.now()+60000)); setAuthSuccess('If this email is registered, a recovery code will arrive shortly.'); }
   };
   const handleRecoveryVerify = async (e: React.FormEvent) => {
     e.preventDefault(); setAuthError(null); setAuthLoading(true);
