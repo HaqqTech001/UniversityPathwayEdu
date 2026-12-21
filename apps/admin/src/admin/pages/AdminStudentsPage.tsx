@@ -306,6 +306,54 @@ export default function AdminStudentsPage() {
   const [pageSize, setPageSize] = useState(10);
   const [activeProfileTab, setActiveProfileTab] = useState<'Profile' | 'Documents' | 'Applications'>('Profile');
   const openStudent=(student:Student)=>{setSelectedStudent(student);setActiveProfileTab('Profile');setApplicationDetail(null);setDetailError('');setDocuments([]);setDocumentError('');};
+  useEffect(()=>{
+    const openPendingTarget=async()=>{
+      let target:{actionUrl?:string;category?:string;title?:string;body?:string}|null=null;
+      try{const raw=sessionStorage.getItem('upec_admin_pending_notification_target');if(raw){target=JSON.parse(raw);sessionStorage.removeItem('upec_admin_pending_notification_target');}}catch{}
+      if(!target)return;
+      const match=String(target.actionUrl||'').match(/[?&]reference=([^&#]+)/i)||String(target.body||'').match(/Reference:\s*([A-Z0-9-]+)/i);
+      if(!match?.[1]){
+        notifyPortal('warning','The notification does not contain an application reference. Open the Applications list to locate the record.');
+        return;
+      }
+      const reference=decodeURIComponent(match[1]);
+      try{
+        const token=sessionStorage.getItem('upec_admin_session')||localStorage.getItem('upec_admin_session');
+        if(!token)throw new Error('Your Admin session has expired. Please sign in again.');
+        const base=(import.meta.env.VITE_API_URL||'').replace(/\\/$/,'');
+        const response=await fetch(base+'/api/staff/applications/resolve?reference='+encodeURIComponent(reference),{headers:{Authorization:'Bearer '+token}});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(data.error||'Unable to find the application from this notification.');
+        const application=data.application as Record<string,any>;
+        const studentResponse=await fetch(base+'/api/staff/students?limit=500&offset=0',{headers:{Authorization:'Bearer '+token}});
+        const studentData=await studentResponse.json().catch(()=>({}));
+        if(!studentResponse.ok)throw new Error(studentData.error||'Unable to load the student record.');
+        const rawStudents=Array.isArray(studentData.students)?studentData.students:[];
+        const studentRecord=rawStudents.find((item:Record<string,any>)=>String(item.id)===String(application.account_id));
+        if(!studentRecord)throw new Error('The student record linked to this application could not be found.');
+        const biodata=flattenProfile(asRecord(studentRecord.biodata?.details));
+        const form=flattenProfile(asRecord(application.form_data));
+        const profile={...form,...biodata};
+        const name=String(studentRecord.full_name||[profile.firstName||profile.first_name,profile.otherNames||profile.other_names,profile.surname||profile.lastName||profile.last_name].filter(Boolean).join(' ')||'Name unavailable');
+        const student:Student={
+          id:0,name,appId:String(application.reference_number||reference),
+          programme:String(application.programme||'') as Student['programme'],
+          status:application.status==='approved'?'Admitted':application.status==='action_required'?'Awaiting Docs':application.status==='rejected'?'Rejected':'Pending',
+          year:String(application.academic_session||''),phone:String(studentRecord.phone||profile.phone||''),email:String(studentRecord.email||''),
+          dob:String(profile.dateOfBirth||profile.date_of_birth||profile.dob||''),gender:String(profile.gender||''),address:String(profile.address||profile.residentialAddress||profile.residential_address||''),
+          nationality:String(profile.nationality||profile.stateOfOrigin||profile.state_of_origin||''),guardian:String(profile.guardianName||profile.guardian_name||''),
+          guardianPhone:String(profile.guardianPhone||profile.guardian_phone||''),class:String(profile.class||profile.className||profile.class_name||''),mode:String(profile.coachingMode||profile.coaching_mode||''),
+          admissionDate:String(application.submitted_at||''),studentId:String(studentRecord.student_id||''),accountId:String(studentRecord.id||''),applicationId:String(application.id||''),
+          expectedCompletion:'',avatar:String(profile.avatar_url||'')
+        };
+        setStudents(current=>current.some(item=>item.accountId===student.accountId)?current.map(item=>item.accountId===student.accountId?student:item):[student,...current]);
+        setSelectedStudent(student);setActiveProfileTab('Applications');setApplicationDetail(null);setDetailError('');setDocuments([]);setDocumentError('');
+        notifyPortal('success','Opened application '+reference+'.');
+      }catch(error){notifyPortal('error',error instanceof Error?error.message:'Unable to open the affected application.',7000);}
+    };
+    void openPendingTarget();
+  },[]);
+
   const closeStudent=()=>{setSelectedStudent(null);setApplicationDetail(null);setDocuments([]);setDocumentError('');};
   const toggleStudentPermission=async(key:'biodata_edit_allowed'|'programme_change_allowed')=>{
     if(!selectedStudent||permissionsSaving)return;
