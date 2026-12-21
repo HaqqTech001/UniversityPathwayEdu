@@ -269,6 +269,7 @@ router.put('/assessments/attempts/:id/telemetry',wrap(async(req,res)=>{
  }
  res.json({recorded:true,recordedAt:data.recordedAt,graceAppliedSeconds:data.graceAppliedSeconds||0,expiresAt:data.expiresAt});
 }));
+router.post('/assessments/attempts/:id/media-signals',wrap(async(req,res)=>{ const id=req.params.id; const kind=req.body.messageType; const payload=req.body.payload; if(!validUuid(id)||!['offer','answer','ice-candidate','hangup'].includes(kind)||!payload||typeof payload!=='object'||Buffer.byteLength(JSON.stringify(payload))>60000)return res.status(400).json({error:'Invalid media signal.'}); const attempt=await db.from('upec_assessment_attempts').select('id,submitted_at').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle(); if(attempt.error)throw attempt.error; if(!attempt.data)return res.status(404).json({error:'Attempt not found.'}); if(attempt.data.submitted_at)return res.status(409).json({error:'Examination ended.'}); const saved=await db.from('upec_cbt_media_signals').insert({attempt_id:id,sender_account_id:req.actor.sub,sender_role:'student',recipient_account_id:null,message_type:kind,payload,expires_at:new Date(Date.now()+600000).toISOString()}).select('id,created_at').single(); if(saved.error)throw saved.error; res.status(201).json({signal:saved.data}); }));
 router.put('/assessments/attempts/:id/media-status',wrap(async(req,res)=>{
  const id=req.params.id;
  if(!validUuid(id))return res.status(400).json({error:'Invalid attempt ID.'});
