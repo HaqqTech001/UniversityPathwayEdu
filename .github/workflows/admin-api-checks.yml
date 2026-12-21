@@ -29,13 +29,13 @@ jobs:
           node-version: '22'
       - name: Install admin dependencies
         working-directory: apps/admin
-        run: npm install --no-audit --no-fund 
+        run: set -o pipefail; npm install --no-audit --no-fund 2>&1 | tee /tmp/admin-install.log
       - name: Type check
         working-directory: apps/admin
-        run: npm run lint 
+        run: set -o pipefail; npm run lint 2>&1 | tee /tmp/admin-lint.log
       - name: Production build
         working-directory: apps/admin
-        run: npm run build 
+        run: set -o pipefail; npm run build 2>&1 | tee /tmp/admin-build.log
       - name: Preserve admin diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,10 +55,10 @@ jobs:
           node-version: '22'
       - name: Install ops dependencies
         working-directory: apps/ops
-        run: npm install --no-audit --no-fund 
+        run: set -o pipefail; npm install --no-audit --no-fund 2>&1 | tee /tmp/admin-ops-install.log
       - name: Production build
         working-directory: apps/ops
-        run: npm run build 
+        run: set -o pipefail; npm run build 2>&1 | tee /tmp/admin-ops-build.log
       - name: Preserve operations diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -78,10 +78,10 @@ jobs:
           node-version: '22'
       - name: Install API dependencies
         working-directory: apps/api
-        run: npm install --no-audit --no-fund 
+        run: set -o pipefail; npm install --no-audit --no-fund 2>&1 | tee /tmp/admin-api-install.log
       - name: Run API tests
         working-directory: apps/api
-        run: npm test 
+        run: set -o pipefail; npm test 2>&1 | tee /tmp/admin-api-tests.log
       - name: Preserve API diagnostics
         if: always()
         uses: actions/upload-artifact@v4
