@@ -280,7 +280,23 @@ router.get('/assessments/attempts/:id/media-signals',wrap(async(req,res)=>{
  if(result.error)throw result.error;
  res.json({signals:result.data||[]});
 }));
-router.post('/assessments/attempts/:id/media-signals',wrap(async(req,res)=>{ const id=req.params.id; const kind=req.body.messageType; const payload=req.body.payload; if(!validUuid(id)||!['offer','answer','ice-candidate','hangup'].includes(kind)||!payload||typeof payload!=='object'||Buffer.byteLength(JSON.stringify(payload))>60000)return res.status(400).json({error:'Invalid media signal.'}); const attempt=await db.from('upec_assessment_attempts').select('id,submitted_at').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle(); if(attempt.error)throw attempt.error; if(!attempt.data)return res.status(404).json({error:'Attempt not found.'}); if(attempt.data.submitted_at)return res.status(409).json({error:'Examination ended.'}); const saved=await db.from('upec_cbt_media_signals').insert({attempt_id:id,sender_account_id:req.actor.sub,sender_role:'student',recipient_account_id:null,message_type:kind,payload,expires_at:new Date(Date.now()+600000).toISOString()}).select('id,created_at').single(); if(saved.error)throw saved.error; res.status(201).json({signal:saved.data}); }));
+router.post('/assessments/attempts/:id/media-signals',wrap(async(req,res)=>{
+ const id=req.params.id,messageType=req.body?.messageType,payload=req.body?.payload;
+ if(!validUuid(id)||!['offer','answer','ice-candidate','hangup'].includes(messageType)||!payload||typeof payload!=='object'||Array.isArray(payload)||Buffer.byteLength(JSON.stringify(payload))>60000)return res.status(400).json({error:'Invalid media signal.'});
+ const {data:attempt,error:attemptError}=await db.from('upec_assessment_attempts').select('id,assessment_id,submitted_at').eq('id',id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(attemptError)throw attemptError;
+ if(!attempt)return res.status(404).json({error:'Attempt not found.'});
+ if(attempt.submitted_at)return res.status(409).json({error:'Examination ended.'});
+ const {data:exam,error:examError}=await db.from('upec_assessments').select('id,created_by').eq('id',attempt.assessment_id).maybeSingle();
+ if(examError)throw examError;
+ if(!exam?.created_by)return res.status(409).json({error:'The examination supervisor is not available for live monitoring.'});
+ const {data:staff,error:staffError}=await db.from('local_staff_members').select('account_id,role,active').eq('account_id',exam.created_by).maybeSingle();
+ if(staffError)throw staffError;
+ if(!staff?.active||!['super_admin','admin','teacher','cbt_manager'].includes(staff.role))return res.status(409).json({error:'The examination supervisor is not available for live monitoring.'});
+ const saved=await db.from('upec_cbt_media_signals').insert({attempt_id:id,sender_account_id:req.actor.sub,sender_role:'student',recipient_account_id:staff.account_id,message_type,payload,expires_at:new Date(Date.now()+600000).toISOString()}).select('id,created_at').single();
+ if(saved.error)throw saved.error;
+ res.status(201).json({signal:saved.data});
+}));
 router.put('/assessments/attempts/:id/media-status',wrap(async(req,res)=>{
  const id=req.params.id;
  if(!validUuid(id))return res.status(400).json({error:'Invalid attempt ID.'});
