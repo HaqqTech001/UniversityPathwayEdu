@@ -2565,7 +2565,9 @@ export default function AdminCbtPage() {
                         <div><p className="text-slate-500">Time remaining</p><strong className="text-slate-700">{attempt.status==='in-progress'?Math.floor((attempt.remaining_seconds||0)/60)+'m '+((attempt.remaining_seconds||0)%60)+'s':'—'}</strong></div>
                         <div><p className="text-slate-500">Last heartbeat</p><strong className="text-slate-700">{attempt.last_heartbeat_at?new Date(attempt.last_heartbeat_at).toLocaleTimeString():'Not received'}</strong></div>
                         <div><p className="text-slate-500">Focus losses</p><strong className="text-slate-700">{attempt.tab_focus_lost_count??'Not recorded'}</strong></div>
-                        <div className="col-span-2"><p className="text-slate-500">Last question viewed</p><strong className="text-slate-700">{attempt.current_question_index===null||attempt.current_question_index===undefined?'Not recorded':'Question '+(attempt.current_question_index+1)}</strong></div>
+                        <div><p className="text-slate-500">Camera</p><strong>{attempt.camera_status||'Not requested'}</strong></div>
+                        <div><p className="text-slate-500">Screen sharing</p><strong>{attempt.screen_share_status||'Not requested'}</strong></div>
+                        <div className="col-span-2"><p className="text-slate-500">Camera and screen status</p><strong className="text-slate-700">{attempt.current_question_index===null||attempt.current_question_index===undefined?'Not recorded':'Question '+(attempt.current_question_index+1)}</strong></div>
                         <button type="button" onClick={()=>void loadMonitoringEvents(attempt.id)} className="col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-[#111A43] hover:bg-slate-50">View candidate activity</button>
                         <div className="col-span-2"><p className="text-slate-500">Recorded score</p><strong className="text-[#111A43]">{submitted && attempt.score !== null && attempt.total_questions !== null ? String(attempt.score) + ' / ' + String(attempt.total_questions) : '—'}</strong></div>
                       </div>
@@ -2585,6 +2587,8 @@ export default function AdminCbtPage() {
                       <th className="py-2.5 px-3">Time left</th>
                       <th className="py-2.5 px-3">Last heartbeat</th>
                       <th className="py-2.5 px-3 text-right">Focus losses</th>
+                      <th className="py-2.5 px-3">Camera</th>
+                      <th className="py-2.5 px-3">Screen share</th>
                       <th className="py-2.5 px-3">Question viewed</th>
                       <th className="py-2.5 px-3 text-right">Score</th>
                       <th className="py-2.5 px-3">Activity</th>
