@@ -145,19 +145,11 @@ router.post('/register',wrap(async(req,res)=>{
 
     if (existing) {
       if (existing.verified_at) return respond(res, 409, 'Email already registered');
-      // Resume partially created unverified account safely
+      // Never let an unauthenticated registration retry replace the password or
+      // personal details of an existing pending account. The mailbox owner must
+      // complete OTP verification first; password recovery remains available later.
       accountId = existing.id;
-      const { error: updateErr } = await db.from('local_accounts').update({
-        full_name: fullName.trim(),
-        phone: phone.trim(),
-        password_hash,
-        updated_at: new Date().toISOString(),
-      }).eq('id', existing.id);
-      if (updateErr) throw updateErr;
-
-      if (existing.student_id) {
-        studentId = existing.student_id;
-      }
+      if (existing.student_id) studentId = existing.student_id;
     } else {
       const { data: created, error: insertError } = await db.from('local_accounts').insert({
         email,
