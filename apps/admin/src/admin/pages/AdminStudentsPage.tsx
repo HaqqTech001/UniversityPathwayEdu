@@ -232,7 +232,7 @@ export default function AdminStudentsPage() {
     if(!selectedStudent||!selectedStudent.applicationId||reviewSaving)return;
     const note=reviewNote.trim();
     const processing=startUpecProcessing('Saving the admissions decision and updating the student record…');
-    setReviewSaving(true);setReviewFeedback('');
+    setReviewSaving(true);
     try{
       const token=sessionStorage.getItem('upec_admin_session');
       const response=await fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/staff/applications/'+encodeURIComponent(selectedStudent.applicationId)+'/status',{
