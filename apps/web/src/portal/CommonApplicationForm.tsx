@@ -56,13 +56,14 @@ export default function CommonApplicationForm({selectedProgrammeCode='',onPaymen
   const token=getStudentToken();
   if(!token){setProgrammes([]);setProgrammesError('Please sign in again to load the available programmes.');setProgrammesLoading(false);return;}
   const controller=new AbortController();
+  let active=true;
   const timeout=window.setTimeout(()=>controller.abort(),15000);
   setProgrammesLoading(true);setProgrammesError('');
   const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
   void fetch(base+'/api/student/admissions/programmes',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
    .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The available programmes could not be loaded.');return data;})
    .then(data=>{
-    if(controller.signal.aborted)return;
+    if(!active)return;
     const rows=Array.isArray(data.programmes)?data.programmes:[];
     const normalized=rows.filter((row:any)=>typeof row?.code==='string'&&typeof row?.name==='string').map((row:any)=>({code:row.code.trim(),name:row.name.trim()})).filter((row:any)=>row.code&&row.name);
     setProgrammes(normalized);
@@ -70,12 +71,13 @@ export default function CommonApplicationForm({selectedProgrammeCode='',onPaymen
     else if(selectedProgrammeCode&&!normalized.some((row:any)=>row.code===selectedProgrammeCode))setProgrammesError('The selected programme is no longer available. Please choose an available option.');
    })
    .catch(error=>{
+    if(!active)return;
     if(controller.signal.aborted){setProgrammesError('Programme loading timed out. Check your connection and retry.');return;}
     setProgrammes([]);
     setProgrammesError(error instanceof Error?error.message:'Unable to load programmes. Please try again.');
    })
-   .finally(()=>{window.clearTimeout(timeout);if(!controller.signal.aborted)setProgrammesLoading(false);});
-  return()=>{window.clearTimeout(timeout);controller.abort();};
+   .finally(()=>{window.clearTimeout(timeout);if(active)setProgrammesLoading(false);});
+  return()=>{active=false;window.clearTimeout(timeout);controller.abort();};
  },[currentUser?.id,programmeLoadAttempt,selectedProgrammeCode]);
  useEffect(()=>{
   if(!programme||!programmes.some(item=>item.code===programme)){
