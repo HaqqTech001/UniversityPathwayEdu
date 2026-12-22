@@ -791,7 +791,7 @@ router.get('/application-payment/fee',wrap(async(req,res)=>{
 // Payment evidence is uploaded before application submission; receipt does not imply approval.
 router.get('/application-payment/receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_application_payment_evidence')
-  .select('id,review_status,application_id,created_at')
+  .select('id,review_status,application_id,created_at,amount_paid_ngn,payment_receipt_number')
   .eq('student_account_id',req.actor.sub)
   .order('created_at',{ascending:false})
   .limit(30);
