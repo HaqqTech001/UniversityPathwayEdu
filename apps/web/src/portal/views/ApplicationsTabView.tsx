@@ -242,7 +242,7 @@ export default function ApplicationsTabView({
       </div>
 
       {showPaymentUnlock && showRegisterNew && applicationPaymentStatus === 'verified' && createPortal(
-        <div className="fixed inset-0 z-[2147483647] flex h-[100dvh] items-center justify-center overflow-hidden bg-[#081638] px-6 text-center text-white">
+        <div className="fixed inset-0 z-[2147483648] flex h-[100dvh] items-center justify-center overflow-hidden bg-[#081638] px-6 text-center text-white">
           <div className="relative mx-auto w-full max-w-md animate-[upec-unlock-in_.8s_cubic-bezier(.2,.8,.2,1)_both]">
             <div className="mx-auto grid size-28 place-items-center rounded-[34px] border border-[#d5a75b]/50 bg-gradient-to-br from-[#1b2a62] to-[#111A43] text-[#f2ca7b] shadow-[0_0_90px_rgba(213,167,91,.25)] [transform:perspective(700px)_rotateY(360deg)]"><ShieldCheck size={52}/></div>
             <p className="mt-8 text-[10px] font-extrabold uppercase tracking-[.28em] text-[#d5a75b]">Payment verified</p>
