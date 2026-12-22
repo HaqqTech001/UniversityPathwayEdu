@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FileCheck,
   CheckCircle2,
@@ -58,6 +59,51 @@ export default function ApplicationsTabView({
   const [showRegisterNew, setShowRegisterNew] = useState(false);
   const [conductAccepted, setConductAccepted] = useState(false);
   const [paymentVerifiedForModal, setPaymentVerifiedForModal] = useState(false);
+
+  // Freeze the dashboard while the application wizard is open.
+  useEffect(() => {
+    if (!showRegisterNew) return;
+    const scrollY = window.scrollY;
+    const body = document.body;
+    const html = document.documentElement;
+    const previousBody = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow,
+    };
+    const previousHtmlOverflow = html.style.overflow;
+
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    html.style.overflow = 'hidden';
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowRegisterNew(false);
+        setConductAccepted(false);
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      body.style.position = previousBody.position;
+      body.style.top = previousBody.top;
+      body.style.left = previousBody.left;
+      body.style.right = previousBody.right;
+      body.style.width = previousBody.width;
+      body.style.overflow = previousBody.overflow;
+      html.style.overflow = previousHtmlOverflow;
+      window.scrollTo(0, scrollY);
+    };
+  }, [showRegisterNew]);
   const [photoStatus, setPhotoStatus] = useState<'idle'|'checking'|'ready'|'missing'|'error'>('idle');
   const [photoCheckVersion, setPhotoCheckVersion] = useState(0);
   const application = currentUser.application;
@@ -150,9 +196,10 @@ export default function ApplicationsTabView({
         </div>
       </div>
 
-      {showRegisterNew && (
+      {showRegisterNew && createPortal(
+
         <div
-          className="fixed inset-0 z-[100] flex h-[100dvh] w-full items-stretch justify-center overflow-hidden bg-[#081638]/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-[2147483647] isolate flex h-[100dvh] min-h-[100svh] w-full items-center justify-center overflow-hidden bg-[#081638] p-0 sm:p-4"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -165,7 +212,7 @@ export default function ApplicationsTabView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-application-wizard-title"
-            className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-none border-0 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:rounded-[26px] sm:border sm:border-white/70"
+            className="relative flex h-[100dvh] max-h-[100dvh] min-h-0 w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-none border-0 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:rounded-[26px] sm:border sm:border-white/70"
           >
           <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-[#e3e8f1] bg-white/95 px-5 py-4 backdrop-blur sm:px-7">
             <div className="min-w-0">
@@ -231,7 +278,7 @@ export default function ApplicationsTabView({
           </div>
           </section>
         </div>
-      )}
+      , document.body)}
 
       <StudentApplicationRegister studentId={currentUser.id} onStartApplication={startNewApplication} />
 
