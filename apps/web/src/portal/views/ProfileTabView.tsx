@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   User,
   ShieldCheck,
@@ -35,6 +36,22 @@ export default function ProfileTabView({
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
   useEffect(() => setPhotoLoadFailed(false), [dashboardPhoto]);
+  useEffect(() => {
+    if (!photoModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPhotoModalOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [photoModalOpen]);
   const profileInitials = useMemo(() => {
     const name = (currentUser.fullName || [currentUser.biodata.firstName, currentUser.biodata.surname].filter(Boolean).join(' ')).trim();
     const parts = name.split(/\s+/).filter(Boolean);
@@ -415,32 +432,41 @@ export default function ProfileTabView({
         </div>
       </div>
 
-      {/* Photo Upload Modal */}
-      {photoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
-            <button
-              type="button"
-              onClick={() => setPhotoModalOpen(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-lg"
-            >
-              ✕
-            </button>
-            <StudentPhotoUpload
-              fullName={currentUser.fullName}
-              email={currentUser.email}
-            />
-            <div className="mt-4 pt-3 border-t text-right">
-              <button
-                type="button"
-                onClick={() => setPhotoModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200"
-              >
-                Done
-              </button>
+      {/* Viewport-contained profile photo upload dialog */}
+      {photoModalOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black/60 p-2 backdrop-blur-xs sm:p-4"
+          style={{
+            width: '100vw',
+            height: '100dvh',
+            paddingTop: 'max(8px, env(safe-area-inset-top))',
+            paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(8px, env(safe-area-inset-left))',
+            paddingRight: 'max(8px, env(safe-area-inset-right))',
+          }}
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setPhotoModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="student-photo-dialog-title"
+            className="relative w-full min-w-0 max-w-lg overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:p-5"
+            style={{ maxHeight: 'calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px)' }}
+            onMouseDown={event => event.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between gap-3 px-1">
+              <h2 id="student-photo-dialog-title" className="text-sm font-extrabold text-[#111A43]">Update profile photograph</h2>
+              <button type="button" aria-label="Close photo upload" onClick={() => setPhotoModalOpen(false)} className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800">✕</button>
+            </div>
+            <StudentPhotoUpload fullName={currentUser.fullName} email={currentUser.email} compact />
+            <div className="mt-3 border-t border-slate-100 pt-3 text-right">
+              <button type="button" onClick={() => setPhotoModalOpen(false)} className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200">Done</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

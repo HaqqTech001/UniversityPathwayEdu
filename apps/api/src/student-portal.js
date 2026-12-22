@@ -954,7 +954,7 @@ router.post('/applications',wrap(async(req,res)=>{
    }
    for(const account of staffAccounts.data||[]){
     if(!account.email)continue;
-    try{await queueEmail({key:'staff-email-'+key+':'+account.id,to:account.email,subject:'New programme application submitted | UPEC',text:fullName+' has submitted a '+programme+' programme application for '+academic_session+'.\\nApplication reference: '+data.reference_number+'.\\nOpen the staff portal to review the application.'});}catch(emailError){console.warn('Staff application email could not be queued:',emailError?.message||'delivery unavailable');}
+    try{await queueEmail({key:'staff-email-'+key+':'+account.id,to:account.email,subject:'New programme application submitted | University Pathway Educational Consult',text:fullName+' has submitted a '+programme+' programme application for '+academic_session+'.\\nApplication reference: '+data.reference_number+'.\\nOpen the staff portal to review the application.'});}catch(emailError){console.warn('Staff application email could not be queued:',emailError?.message||'delivery unavailable');}
    }
   }
   // Finance receives a separate, receipt-linked alert only after the application
@@ -975,7 +975,7 @@ router.post('/applications',wrap(async(req,res)=>{
    }
    for(const account of financeAccounts.data||[]){
     if(!account.email)continue;
-    try{await queueEmail({key:'staff-email-'+receiptKey+':'+account.id,to:account.email,subject:'Application payment receipt requires review | University Pathway',text:fullName+' submitted an application payment receipt.\nApplication reference: '+data.reference_number+'\nReceipt ID: '+evidenceId+'\nProgramme: '+programme+'\nSession: '+academic_session+'\nOpen the Finance & Payments area in the staff portal to view the securely linked receipt and review it.'});}catch(emailError){console.warn('Finance receipt email could not be queued:',emailError?.message||'delivery unavailable');}
+    try{await queueEmail({key:'staff-email-'+receiptKey+':'+account.id,to:account.email,subject:'Application payment receipt ready for review | University Pathway Educational Consult',text:'A new application payment receipt has been submitted and is ready for Finance review.\n\nStudent: '+fullName+'\nApplication reference: '+data.reference_number+'\nReceipt ID: '+evidenceId+'\nProgramme: '+programme+'\nAcademic session: '+academic_session+'\n\nOpen Finance & Payments in the Admin Desk and select this receipt to review the securely stored evidence.'});}catch(emailError){console.warn('Finance receipt email could not be queued:',emailError?.message||'delivery unavailable');}
    }
   }
  }catch(notificationError){console.error('Application submitted but staff notification could not be recorded:',notificationError?.message||'notification unavailable');}

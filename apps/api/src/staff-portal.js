@@ -1,6 +1,7 @@
 import {staffBachsPayments} from './bachs-payments.js';
 import {studentLessonFeeChangeEmail,lessonFeeChangeEmail} from './fee-email-templates.js';
 import {queueEmail,queuePush,processEmailOutbox,processPushOutbox} from './notification-worker.js';
+import {isMailerConfigured} from './mail.js';
 import academicRoutes from './academic-routes.js';
 import {siteContentStaff} from './site-content.js';
 import guardianCbtRoutes from './guardian-cbt-routes.js';
@@ -300,7 +301,7 @@ router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,
  const results=[emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed];
  const unavailable=results.some(item=>item.error);
  res.json({
-  configured:{email:Boolean(process.env.MAIL_FROM&&(process.env.MAIL_PROVIDER||'gmail')),browserPush:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY)},
+  configured:{email:isMailerConfigured(),browserPush:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY)},
   storageAvailable:!unavailable,
   email:unavailable?null:{pending:emailPending.count||0,sent:emailSent.count||0,failed:emailFailed.count||0},
   browserPush:unavailable?null:{pending:pushPending.count||0,sent:pushSent.count||0,failed:pushFailed.count||0}
@@ -392,7 +393,7 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
    const plainStatus=status.replaceAll('_',' ');
    if(account.data?.email){
     try{
-     delivery.email.queued=await queueEmail({key:'review:'+notificationKey,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
+     delivery.email.queued=await queueEmail({key:'review:'+notificationKey,to:account.data.email,subject:'An update on your University Pathway application — '+plainStatus,text:'Hello,\n\nThere has been an update to your University Pathway Educational Consult application.\n\nApplication reference: '+application.data.reference_number+'\nCurrent status: '+plainStatus+'\n\nPlease sign in to your student portal to read the latest update and check whether any action is needed.\n\nThank you,\nAdmissions Team\nUniversity Pathway Educational Consult'});
     }catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Application review email queue failed:',error);}
    }else delivery.email.error='Student account has no email address.';
    try{

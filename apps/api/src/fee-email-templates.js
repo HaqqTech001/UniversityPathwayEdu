@@ -13,7 +13,7 @@ function compose({name,studentName,programme,oldAmount,newAmount,effectiveMonth,
  'Effective from: '+monthLabel(effectiveMonth),'',
  'The revised fee will apply from the effective month stated above. Charges already issued for previous months will not be changed automatically.','',
  'We understand that adjustments to educational expenses require planning. We appreciate your understanding and continued commitment to quality education.',
- 'If you need clarification, kindly contact the UPEC Admissions & Accounts Office through the institution’s official channels. Please use only officially confirmed payment instructions.','',
+ 'If you need clarification, kindly contact the Admissions & Accounts Office through the institution’s official channels. Please use only officially confirmed payment instructions.','',
  'Thank you for your continued trust in University Pathway Educational Consult.','',
  'Yours faithfully,','Admissions & Accounts Office','University Pathway Educational Consult','23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State.'];
  return {subject,text:lines.join('\n')};

@@ -26,7 +26,7 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
   const canManageContent = permissions.includes('content.manage');
   const [activeTab, setActiveTab] = useState<AdminTabId>(() => {
     if (typeof window !== 'undefined') {
-      const hash = window.location.hash.replace('#', '').toLowerCase();
+      const hash = window.location.hash.replace('#', '').split('?')[0].toLowerCase();
       const validTabs: AdminTabId[] = [
         'dashboard',
         'students',
@@ -76,7 +76,7 @@ export default function AdminPortalApp({ onNavigate = () => {}, initialTab = 'da
   // Handle hash changes
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '').toLowerCase();
+      const hash = window.location.hash.replace('#', '').split('?')[0].toLowerCase();
       const validTabs: AdminTabId[] = [
         'dashboard',
         'students',

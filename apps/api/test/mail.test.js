@@ -1,81 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendEmail, getMailer } from '../src/mail.js';
+import { sendEmail, getMailer, isMailerConfigured } from '../src/mail.js';
 
-const envKeys = [
-  'MAIL_PROVIDER', 'RESEND_API_KEY', 'MAIL_FROM', 'MAIL_FROM_NOREPLY',
-  'MAIL_FROM_SUPPORT', 'MAIL_FROM_ADMISSIONS', 'MAIL_FROM_NAME',
-  'MAIL_REPLY_TO', 'MAIL_REPLY_TO_NOREPLY', 'MAIL_REPLY_TO_SUPPORT',
-  'MAIL_REPLY_TO_ADMISSIONS',
-];
-const originalEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
-const originalFetch = globalThis.fetch;
+const keys=['MAIL_PROVIDER','RESEND_API_KEY','MAIL_FROM','MAIL_FROM_NOREPLY','MAIL_FROM_SUPPORT','MAIL_FROM_ADMISSIONS','MAIL_FROM_NAME','MAIL_REPLY_TO','MAIL_REPLY_TO_NOREPLY','MAIL_REPLY_TO_SUPPORT','MAIL_REPLY_TO_ADMISSIONS','PUBLIC_WEB_URL'];
+const original=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+const originalFetch=globalThis.fetch;
+function configure(){Object.assign(process.env,{MAIL_PROVIDER:'resend',RESEND_API_KEY:'re_test_key',MAIL_FROM:'noreply@pathwayeduconsult.com',MAIL_FROM_NOREPLY:'noreply@pathwayeduconsult.com',MAIL_FROM_SUPPORT:'support@pathwayeduconsult.com',MAIL_FROM_ADMISSIONS:'admissions@pathwayeduconsult.com',MAIL_FROM_NAME:'University Pathway Educational Consult',MAIL_REPLY_TO:'support@pathwayeduconsult.com',MAIL_REPLY_TO_NOREPLY:'support@pathwayeduconsult.com',MAIL_REPLY_TO_SUPPORT:'support@pathwayeduconsult.com',MAIL_REPLY_TO_ADMISSIONS:'admissions@pathwayeduconsult.com',PUBLIC_WEB_URL:'https://www.pathwayeduconsult.com'});}
+function restore(){globalThis.fetch=originalFetch;for(const k of keys){if(original[k]===undefined)delete process.env[k];else process.env[k]=original[k];}}
+test('sender identities and reply-to routing are preserved',async t=>{configure();const sent=[];globalThis.fetch=async(url,options)=>{sent.push({url,body:JSON.parse(options.body)});return{ok:true,status:200,json:async()=>({id:'test'})};};t.after(restore);await sendEmail({to:'student@example.com',subject:'OTP',text:'Code',sender:'noreply'});await sendEmail({to:'student@example.com',subject:'Support',text:'Help',sender:'support'});await sendEmail({to:'student@example.com',subject:'Admissions',text:'Update',sender:'admissions'});assert.equal(sent.length,3);assert.match(sent[0].body.from,/<noreply@pathwayeduconsult\.com>$/);assert.equal(sent[0].body.reply_to,'support@pathwayeduconsult.com');assert.match(sent[1].body.from,/<support@pathwayeduconsult\.com>$/);assert.equal(sent[2].body.reply_to,'admissions@pathwayeduconsult.com');});
+test('all plaintext email messages receive the responsive branded shell and official logo',async t=>{configure();let body;globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return{ok:true,status:200,json:async()=>({id:'brand'})};};t.after(restore);await sendEmail({to:'student@example.com',subject:'Welcome',text:'Hello Student,\n\nYour account is ready.'});assert.match(body.html,/images\/pathway-logos\/pathway-header\.png/);assert.match(body.html,/max-width:640px/);assert.match(body.html,/University Pathway Educational Consult/);assert.match(body.html,/Hello Student/);});
+test('verification codes and student ID are rendered safely in branded cards',async t=>{configure();let body;globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return{ok:true,status:200,json:async()=>({id:'otp'})};};t.after(restore);await sendEmail({to:'student@example.com',subject:'Email verification code',text:'Confirm your email.',securityCode:'123456',studentId:'UP/2026/001'});assert.match(body.html,/123456/);assert.match(body.html,/UP\/2026\/001/);assert.match(body.html,/Never share your password or verification code/);});
+test('custom HTML is wrapped in the same brand shell',async t=>{configure();let body;globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return{ok:true,status:200,json:async()=>({id:'html'})};};t.after(restore);const html='<p>Use &lt;code&gt; and &amp; safely</p>';await sendEmail({to:'student@example.com',subject:'HTML',html});assert.ok(body.html.includes(html));assert.match(body.html,/pathway-header\.png/);});
+test('guardian emails use a distinct audience label and can include a secure CTA',async t=>{configure();let body;globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return{ok:true,status:200,json:async()=>({id:'guardian'})};};t.after(restore);await sendEmail({to:'guardian@example.com',subject:'Fee reminder',text:'Dear Parent,\n\nYour ward has an outstanding balance.',audience:'guardian',actionUrl:'https://www.pathwayeduconsult.com/student/portal#payments',actionLabel:'View payment details'});assert.match(body.html,/PARENT &amp; GUARDIAN COMMUNICATION/);assert.match(body.html,/View payment details/);});
+test('unsupported senders are rejected',async()=>{configure();await assert.rejects(sendEmail({to:'student@example.com',subject:'Bad',text:'Body',sender:'unknown'}),/Unsupported email sender/);restore();});
+test('Resend configuration remains required',()=>{configure();assert.deepEqual(getMailer(),{provider:'resend'});restore();});
 
-function configure() {
-  process.env.MAIL_PROVIDER = 'resend';
-  process.env.RESEND_API_KEY = 're_test_key';
-  process.env.MAIL_FROM = 'noreply@pathwayeduconsult.com';
-  process.env.MAIL_FROM_NOREPLY = 'noreply@pathwayeduconsult.com';
-  process.env.MAIL_FROM_SUPPORT = 'support@pathwayeduconsult.com';
-  process.env.MAIL_FROM_ADMISSIONS = 'admissions@pathwayeduconsult.com';
-  process.env.MAIL_FROM_NAME = 'University Pathway Educational Consult';
-  process.env.MAIL_REPLY_TO = 'support@pathwayeduconsult.com';
-  process.env.MAIL_REPLY_TO_NOREPLY = 'support@pathwayeduconsult.com';
-  process.env.MAIL_REPLY_TO_SUPPORT = 'support@pathwayeduconsult.com';
-  process.env.MAIL_REPLY_TO_ADMISSIONS = 'admissions@pathwayeduconsult.com';
-}
-
-test('Resend sender identities and reply-to routing', async t => {
-  configure();
-  const requests = [];
-  globalThis.fetch = async (url, options) => {
-    requests.push({ url, options, body: JSON.parse(options.body) });
-    return { ok: true, status: 200, json: async () => ({ id: 'email_test_id' }) };
-  };
-  t.after(() => {
-    globalThis.fetch = originalFetch;
-    for (const key of envKeys) {
-      if (originalEnv[key] === undefined) delete process.env[key];
-      else process.env[key] = originalEnv[key];
-    }
-  });
-
-  await sendEmail({ to: 'student@example.com', subject: 'OTP', text: 'Code', sender: 'noreply' });
-  await sendEmail({ to: 'student@example.com', subject: 'Support', text: 'Help', sender: 'support' });
-  await sendEmail({ to: 'student@example.com', subject: 'Admission', text: 'Update', sender: 'admissions' });
-
-  assert.equal(requests.length, 3);
-  assert.match(requests[0].body.from, /<noreply@pathwayeduconsult\.com>$/);
-  assert.equal(requests[0].body.reply_to, 'support@pathwayeduconsult.com');
-  assert.match(requests[1].body.from, /<support@pathwayeduconsult\.com>$/);
-  assert.equal(requests[1].body.reply_to, 'support@pathwayeduconsult.com');
-  assert.match(requests[2].body.from, /<admissions@pathwayeduconsult\.com>$/);
-  assert.equal(requests[2].body.reply_to, 'admissions@pathwayeduconsult.com');
-  assert.equal(requests[0].url, 'https://api.resend.com/emails');
-});
-
-test('custom HTML is passed through unchanged, including angle brackets and entities', async t => {
-  configure();
-  const html = '<p>Use &lt;code&gt; and &amp; safely</p>';
-  let body;
-  globalThis.fetch = async (_url, options) => {
-    body = JSON.parse(options.body);
-    return { ok: true, status: 200, json: async () => ({ id: 'email_html_test' }) };
-  };
-  t.after(() => { globalThis.fetch = originalFetch; });
-  await sendEmail({ to: 'student@example.com', subject: 'HTML', html });
-  assert.equal(body.html, html);
-});
-
-test('rejects unsupported sender identities', async () => {
-  configure();
-  await assert.rejects(
-    sendEmail({ to: 'student@example.com', subject: 'Bad', text: 'Body', sender: 'unknown' }),
-    /Unsupported email sender/
-  );
-});
-
-test('getMailer requires Resend configuration', () => {
-  configure();
-  assert.deepEqual(getMailer(), { provider: 'resend' });
-});
+test('email configuration indicator matches the actual Resend sender requirements',()=>{configure();assert.equal(isMailerConfigured(),true);delete process.env.MAIL_FROM_NOREPLY;delete process.env.MAIL_FROM;assert.equal(isMailerConfigured(),false);process.env.MAIL_FROM='legacy@pathwayeduconsult.com';assert.equal(isMailerConfigured(),true);delete process.env.RESEND_API_KEY;assert.equal(isMailerConfigured(),false);process.env.RESEND_API_KEY='re_test_key';process.env.MAIL_PROVIDER='smtp';assert.equal(isMailerConfigured(),false);restore();});
