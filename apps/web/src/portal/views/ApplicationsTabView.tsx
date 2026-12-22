@@ -66,7 +66,7 @@ export default function ApplicationsTabView({
     const token = getStudentToken();
     if (!token) { setApplicationPaymentStatus('unpaid'); return; }
     try {
-      const base = (import.meta.env.VITE_API_URL || '').replace(/\\/$/, '');
+      const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
       const response = await fetch(base + '/api/student/application-payment/receipts', { headers: { Authorization: 'Bearer ' + token } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not check application payment.');
@@ -159,6 +159,13 @@ export default function ApplicationsTabView({
       onNavigateTab('profile');
       return;
     }
+    if (applicationPaymentStatus !== 'verified') {
+      setShowRegisterNew(true);
+      if (applicationPaymentStatus === 'checking') void refreshApplicationPaymentStatus();
+      return;
+    }
+    setShowPaymentUnlock(true);
+    window.setTimeout(() => setShowPaymentUnlock(false), 2600);
     try {
       const existing = JSON.parse(window.localStorage.getItem(draftKey) || '[]') as Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>;
       const unfinished = (resumeDraftId?existing.find(item=>item.id===resumeDraftId&&item.status==='not_completed'):null)||[...existing].reverse().find(item => item.status === 'not_completed');
