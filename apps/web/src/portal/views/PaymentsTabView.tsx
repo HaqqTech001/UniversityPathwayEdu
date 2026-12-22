@@ -54,6 +54,9 @@ export default function PaymentsTabView({
   const [evidencePreview, setEvidencePreview] = useState('');
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
   const [bankError,setBankError]=useState('');
+  const [applicationFee,setApplicationFee]=useState<{amount_ngn:number;effective_month:string}|null>(null);
+  const [applicationFeeError,setApplicationFeeError]=useState('');
+  useEffect(()=>{const token=getStudentToken();if(!token)return;const controller=new AbortController();fetch((import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'')+'/api/student/application-payment/fee',{headers:{Authorization:'Bearer '+token},signal:controller.signal}).then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Application fee is not available.');return data;}).then(data=>{if(!controller.signal.aborted)setApplicationFee(data.fee||null);}).catch(error=>{if(!controller.signal.aborted)setApplicationFeeError(error instanceof Error?error.message:'Application fee is unavailable.');});return()=>controller.abort();},[refreshKey]);
   useEffect(()=>{
     const token=getStudentToken();
     if(!token){setBankError('Sign in to view the verified payment account.');return;}
@@ -239,6 +242,10 @@ export default function PaymentsTabView({
           return <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 sm:p-6">
             <h3 className="text-sm font-extrabold text-[#111A43]">Application payment receipt</h3>
             <p className="mt-1 text-xs text-slate-500">This upload is for the application form fee only. It is separate from tuition and programme fees.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-[#d5a75b]/50 bg-[#fffaf0] p-4"><p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#8a6426]">Current application fee</p>{applicationFee?<><strong className="mt-1 block text-2xl font-black text-[#111A43]">{formatNaira(applicationFee.amount_ngn)}</strong><p className="mt-1 text-[10px] text-slate-500">Effective {applicationFee.effective_month}</p></>:<p className="mt-2 text-xs text-rose-700">{applicationFeeError||'Loading current approved fee…'}</p>}<p className="mt-2 text-[11px] leading-5 text-slate-600">This application form fee is separate from programme tuition and registration charges.</p></div>
+              <div className="rounded-xl border border-slate-200 bg-[#F7F8FC] p-4"><p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#111A43]">Approved bank account</p>{bankAccount?<><strong className="mt-2 block text-sm text-[#111A43]">{bankAccount.bank_name}</strong><p className="mt-1 text-sm font-mono font-bold text-[#111A43]">{bankAccount.account_number}</p><p className="mt-1 text-xs text-slate-600">{bankAccount.account_name}</p></>:<p className="mt-2 text-xs text-rose-700">{bankError||'Loading verified bank details…'}</p>}</div>
+            </div>
             {evidenceSuccess&&<p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">{evidenceSuccess}</p>}
             {pendingReceipt ? <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="text-sm font-bold text-amber-900">Receipt awaiting verification</p><p className="mt-1 text-xs leading-5 text-amber-800">Your receipt has been received. You cannot submit another receipt while Finance is reviewing this one.</p><p className="mt-3 break-all font-mono text-[11px] text-amber-900">Reference: {latestUnlinked.id}</p></div> : <button type="button" onClick={()=>{setEvidenceError('');setEvidenceFile(null);setShowEvidenceModal(true);}} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#C62839] px-5 py-3 text-xs font-bold text-white"><UploadCloud size={15}/> Submit application fee receipt</button>}
             {latestUnlinked?.review_status === 'rejected' && <p className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">Your previous receipt was rejected. Submit a corrected receipt to continue.</p>}
