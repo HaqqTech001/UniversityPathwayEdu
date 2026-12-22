@@ -59,6 +59,32 @@ export default function ApplicationsTabView({
   const [showRegisterNew, setShowRegisterNew] = useState(false);
   const [conductAccepted, setConductAccepted] = useState(false);
   const [paymentVerifiedForModal, setPaymentVerifiedForModal] = useState(false);
+  const [applicationPaymentStatus, setApplicationPaymentStatus] = useState<'checking'|'unpaid'|'pending'|'verified'|'rejected'>('checking');
+  const [paymentStatusError, setPaymentStatusError] = useState('');
+  const refreshApplicationPaymentStatus = async () => {
+    const token = getStudentToken();
+    if (!token) { setApplicationPaymentStatus('unpaid'); return; }
+    try {
+      const base = (import.meta.env.VITE_API_URL || '').replace(/\\/$/, '');
+      const response = await fetch(base + '/api/student/application-payment/receipts', { headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not check application payment.');
+      const receipt = (Array.isArray(data.receipts) ? data.receipts : []).find((item: any) => !item.application_id);
+      setApplicationPaymentStatus(receipt?.review_status === 'verified' ? 'verified' : receipt?.review_status === 'pending' ? 'pending' : receipt?.review_status === 'rejected' ? 'rejected' : 'unpaid');
+      setPaymentStatusError('');
+    } catch (error) {
+      setPaymentStatusError(error instanceof Error ? error.message : 'Could not check application payment.');
+      setApplicationPaymentStatus('checking');
+    }
+  };
+  useEffect(() => {
+    void refreshApplicationPaymentStatus();
+    const refresh = () => { void refreshApplicationPaymentStatus(); };
+    const interval = window.setInterval(refresh, 20000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('upec:application-payment-updated', refresh);
+    return () => { window.clearInterval(interval); window.removeEventListener('focus', refresh); window.removeEventListener('upec:application-payment-updated', refresh); };
+  }, [currentUser.id]);
 
   // Freeze the dashboard while the application wizard is open.
   useEffect(() => {
@@ -147,7 +173,7 @@ export default function ApplicationsTabView({
   };
 
   useEffect(() => {
-    if (!showRegisterNew || !currentUser.profileCompleted) {
+    if (!showRegisterNew || !currentUser.profileCompleted || applicationPaymentStatus !== 'verified') {
       setPhotoStatus('idle');
       return;
     }
@@ -180,7 +206,7 @@ export default function ApplicationsTabView({
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [showRegisterNew, currentUser.profileCompleted, photoCheckVersion]);
+  }, [showRegisterNew, currentUser.profileCompleted, applicationPaymentStatus, photoCheckVersion]);
   const isAdmitted = application?.status === 'approved';
 
   return (
@@ -241,7 +267,7 @@ export default function ApplicationsTabView({
             </button>
           </header>
           <div className="min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:p-5">
-          {!currentUser.profileCompleted ? (
+          {applicationPaymentStatus !== 'verified' ? (\n            <div className=\"mx-auto flex min-h-[65vh] w-full max-w-2xl flex-col justify-center rounded-[26px] border border-white/70 bg-white p-6 text-center shadow-[0_24px_70px_rgba(17,26,67,.14)] sm:p-10\">\n              <div className=\"mx-auto grid size-20 place-items-center rounded-[24px] bg-[#111A43] text-[#f2ca7b] shadow-xl\"><ShieldCheck size={36}/></div>\n              <p className=\"mt-6 text-[10px] font-extrabold uppercase tracking-[.22em] text-[#c62839]\">University Pathway · Admissions</p>\n              <h3 className=\"mt-2 text-2xl font-black tracking-tight text-[#111A43] sm:text-3xl\">Application access is protected</h3>\n              {applicationPaymentStatus === 'pending' ? <><p className=\"mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-600\">Your application fee receipt has been submitted and is awaiting Finance verification. You can continue as soon as it is approved.</p><div className=\"mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800\"><Clock size={15}/> Payment under review</div></> : applicationPaymentStatus === 'checking' ? <p className=\"mt-3 text-sm text-slate-600\">{paymentStatusError || 'Checking your application payment status…'}</p> : <><p className=\"mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-600\">The application form fee must be paid and verified before the application form can be opened. Submit your receipt in the dedicated Payments section.</p>{applicationPaymentStatus === 'rejected' && <p className=\"mx-auto mt-3 max-w-lg rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700\">Your previous receipt was not approved. Please submit a corrected receipt for review.</p>}</>}\n              <div className=\"mx-auto mt-7 flex w-full max-w-sm flex-col gap-3\">\n                <button type=\"button\" disabled={applicationPaymentStatus === 'pending' || applicationPaymentStatus === 'checking' && !paymentStatusError} onClick={() => { const url = new URL(window.location.href); url.searchParams.set('finance','evidence'); window.history.pushState({ ...window.history.state, financeSubTab:'evidence' },'',url); window.dispatchEvent(new PopStateEvent('popstate')); setShowRegisterNew(false); onNavigateTab('payments'); }} className=\"inline-flex items-center justify-center gap-2 rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#C62839]/20 disabled:cursor-not-allowed disabled:opacity-50\">Go to application payment <ArrowRight size={16}/></button>\n                <button type=\"button\" onClick={() => { setShowRegisterNew(false); void refreshApplicationPaymentStatus(); }} className=\"rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-[#111A43]\">Close</button>\n              </div>\n            </div>\n          ) : !currentUser.profileCompleted ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Complete your student biodata first.</p>
               <p className="mt-1">Your application cannot be submitted until your required profile information is complete.</p>
@@ -381,7 +407,7 @@ export default function ApplicationsTabView({
                   <h2 className="text-lg font-bold text-[#111A43]">Application in Progress</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have started your programme application but have not submitted it yet. Continue to complete the remaining steps.</p>
                   <span className="inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Not completed</span>
-                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); if (draft) window.sessionStorage.setItem('upec_active_application_draft', draft.id); setConductAccepted(true); setShowRegisterNew(true); }} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold">Continue Application <ArrowRight size={15}/></button></div>
+                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); startNewApplication(draft?.id); }} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold">Continue Application <ArrowRight size={15}/></button></div>
                 </>
               ) : (
                 <>
