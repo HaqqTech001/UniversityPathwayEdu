@@ -344,7 +344,7 @@ router.get('/sessions',async(req,res)=>{
    .eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(limit);
   if(error)throw error;
   res.json({sessions:data||[]});
- }catch(error){res.status(503).json({error:'Could not load practice history right now.'});}
+ }catch(error){console.error('CBT practice history load failed:',error.message);res.status(503).json({error:'Could not load practice history right now.'});}
 });
 router.get('/sessions/:id',async(req,res)=>{
  try{
