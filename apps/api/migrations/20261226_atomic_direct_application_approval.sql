@@ -62,9 +62,9 @@ begin
   where e.application_id=p_application_id and e.student_account_id=v_account
   order by e.created_at desc limit 1 for update;
 
-  -- Match the live beta Finance workflow: approved is the persisted receipt status.
-  if v_payment_status is distinct from 'approved' then
-   raise exception 'Application payment receipt must be approved by Finance before admission approval'
+  -- The evidence table's canonical Finance state is verified.
+  if v_payment_status is distinct from 'verified' then
+   raise exception 'Application payment receipt must be verified by Finance before admission approval'
     using errcode='23514';
   end if;
  end if;

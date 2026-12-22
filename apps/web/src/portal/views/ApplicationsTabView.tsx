@@ -59,6 +59,33 @@ export default function ApplicationsTabView({
   const [showRegisterNew, setShowRegisterNew] = useState(false);
   const [conductAccepted, setConductAccepted] = useState(false);
   const [paymentVerifiedForModal, setPaymentVerifiedForModal] = useState(false);
+  const [applicationPaymentStatus, setApplicationPaymentStatus] = useState<'checking'|'unpaid'|'pending'|'verified'|'rejected'>('checking');
+  const [paymentStatusError, setPaymentStatusError] = useState('');
+  const [showPaymentUnlock, setShowPaymentUnlock] = useState(false);
+  const refreshApplicationPaymentStatus = async () => {
+    const token = getStudentToken();
+    if (!token) { setApplicationPaymentStatus('unpaid'); return; }
+    try {
+      const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+      const response = await fetch(base + '/api/student/application-payment/receipts', { headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not check application payment.');
+      const receipt = (Array.isArray(data.receipts) ? data.receipts : []).find((item: any) => !item.application_id);
+      setApplicationPaymentStatus(receipt?.review_status === 'verified' ? 'verified' : receipt?.review_status === 'pending' ? 'pending' : receipt?.review_status === 'rejected' ? 'rejected' : 'unpaid');
+      setPaymentStatusError('');
+    } catch (error) {
+      setPaymentStatusError(error instanceof Error ? error.message : 'Could not check application payment.');
+      setApplicationPaymentStatus('checking');
+    }
+  };
+  useEffect(() => {
+    void refreshApplicationPaymentStatus();
+    const refresh = () => { void refreshApplicationPaymentStatus(); };
+    const interval = window.setInterval(refresh, 20000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('upec:application-payment-updated', refresh);
+    return () => { window.clearInterval(interval); window.removeEventListener('focus', refresh); window.removeEventListener('upec:application-payment-updated', refresh); };
+  }, [currentUser.id]);
 
   // Freeze the dashboard while the application wizard is open.
   useEffect(() => {
@@ -132,6 +159,13 @@ export default function ApplicationsTabView({
       onNavigateTab('profile');
       return;
     }
+    if (applicationPaymentStatus !== 'verified') {
+      setShowRegisterNew(true);
+      if (applicationPaymentStatus === 'checking') void refreshApplicationPaymentStatus();
+      return;
+    }
+    setShowPaymentUnlock(true);
+    window.setTimeout(() => setShowPaymentUnlock(false), 2600);
     try {
       const existing = JSON.parse(window.localStorage.getItem(draftKey) || '[]') as Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>;
       const unfinished = (resumeDraftId?existing.find(item=>item.id===resumeDraftId&&item.status==='not_completed'):null)||[...existing].reverse().find(item => item.status === 'not_completed');
@@ -147,7 +181,7 @@ export default function ApplicationsTabView({
   };
 
   useEffect(() => {
-    if (!showRegisterNew || !currentUser.profileCompleted) {
+    if (!showRegisterNew || !currentUser.profileCompleted || applicationPaymentStatus !== 'verified') {
       setPhotoStatus('idle');
       return;
     }
@@ -180,7 +214,7 @@ export default function ApplicationsTabView({
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [showRegisterNew, currentUser.profileCompleted, photoCheckVersion]);
+  }, [showRegisterNew, currentUser.profileCompleted, applicationPaymentStatus, photoCheckVersion]);
   const isAdmitted = application?.status === 'approved';
 
   return (
@@ -202,10 +236,22 @@ export default function ApplicationsTabView({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <FileText size={14} />
-            <span>+ New Application</span>
+            <span>{applicationPaymentStatus === 'pending' ? 'Payment under review' : applicationPaymentStatus === 'checking' ? 'Checking payment…' : '+ New Application'}</span>
           </button>
         </div>
       </div>
+
+      {showPaymentUnlock && showRegisterNew && applicationPaymentStatus === 'verified' && createPortal(
+        <div className="fixed inset-0 z-[2147483648] flex h-[100dvh] items-center justify-center overflow-hidden bg-[#081638] px-6 text-center text-white">
+          <div className="relative mx-auto w-full max-w-md animate-[upec-unlock-in_.8s_cubic-bezier(.2,.8,.2,1)_both]">
+            <div className="mx-auto grid size-28 place-items-center rounded-[34px] border border-[#d5a75b]/50 bg-gradient-to-br from-[#1b2a62] to-[#111A43] text-[#f2ca7b] shadow-[0_0_90px_rgba(213,167,91,.25)] [transform:perspective(700px)_rotateY(360deg)]"><ShieldCheck size={52}/></div>
+            <p className="mt-8 text-[10px] font-extrabold uppercase tracking-[.28em] text-[#d5a75b]">Payment verified</p>
+            <h3 className="mt-3 text-3xl font-black tracking-tight">Your application is unlocked</h3>
+            <p className="mt-3 text-sm leading-6 text-white/70">Welcome to the next step of your University Pathway journey.</p>
+            <div className="mx-auto mt-7 h-1 w-32 overflow-hidden rounded-full bg-white/15"><span className="block h-full w-full origin-left animate-[upec-unlock-bar_2.3s_ease-out_both] rounded-full bg-gradient-to-r from-[#c62839] via-[#d5a75b] to-[#f5d99b]"/></div>
+          </div>
+          <style>{`@keyframes upec-unlock-in{0%{opacity:0;transform:translateY(18px) scale(.86)}65%{opacity:1;transform:translateY(0) scale(1.04)}100%{opacity:1;transform:scale(1)}}@keyframes upec-unlock-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}`}</style>
+        </div>, document.body)}
 
       {showRegisterNew && createPortal(
 
@@ -241,7 +287,18 @@ export default function ApplicationsTabView({
             </button>
           </header>
           <div className="min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:p-5">
-          {!currentUser.profileCompleted ? (
+          {applicationPaymentStatus !== 'verified' ? (
+            <div className="mx-auto flex min-h-[65vh] w-full max-w-2xl flex-col justify-center rounded-[26px] border border-white/70 bg-white p-6 text-center shadow-[0_24px_70px_rgba(17,26,67,.14)] sm:p-10">
+              <div className="mx-auto grid size-20 place-items-center rounded-[24px] bg-[#111A43] text-[#f2ca7b] shadow-xl"><ShieldCheck size={36}/></div>
+              <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[.22em] text-[#c62839]">University Pathway · Admissions</p>
+              <h3 className="mt-2 text-2xl font-black tracking-tight text-[#111A43] sm:text-3xl">Application access is protected</h3>
+              {applicationPaymentStatus === 'pending' ? <><p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-600">Your application fee receipt has been submitted and is awaiting Finance verification. You can continue as soon as it is approved.</p><div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800"><Clock size={15}/> Payment under review</div></> : applicationPaymentStatus === 'checking' ? <p className="mt-3 text-sm text-slate-600">{paymentStatusError || 'Checking your application payment status…'}</p> : <><p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-600">The application form fee must be paid and verified before the application form can be opened. Submit your receipt in the dedicated Payments section.</p>{applicationPaymentStatus === 'rejected' && <p className="mx-auto mt-3 max-w-lg rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700">Your previous receipt was not approved. Please submit a corrected receipt for review.</p>}</>}
+              <div className="mx-auto mt-7 flex w-full max-w-sm flex-col gap-3">
+                <button type="button" disabled={applicationPaymentStatus === 'pending' || applicationPaymentStatus === 'checking' && !paymentStatusError} onClick={() => { const url = new URL(window.location.href); url.searchParams.set('finance','evidence'); window.history.pushState({ ...window.history.state, financeSubTab:'evidence' },'',url); window.dispatchEvent(new PopStateEvent('popstate')); setShowRegisterNew(false); onNavigateTab('payments'); }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#C62839]/20 disabled:cursor-not-allowed disabled:opacity-50">Go to application payment <ArrowRight size={16}/></button>
+                <button type="button" onClick={() => { setShowRegisterNew(false); void refreshApplicationPaymentStatus(); }} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-[#111A43]">Close</button>
+              </div>
+            </div>
+          ) : !currentUser.profileCompleted ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Complete your student biodata first.</p>
               <p className="mt-1">Your application cannot be submitted until your required profile information is complete.</p>
@@ -381,13 +438,13 @@ export default function ApplicationsTabView({
                   <h2 className="text-lg font-bold text-[#111A43]">Application in Progress</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have started your programme application but have not submitted it yet. Continue to complete the remaining steps.</p>
                   <span className="inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Not completed</span>
-                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); if (draft) window.sessionStorage.setItem('upec_active_application_draft', draft.id); setConductAccepted(true); setShowRegisterNew(true); }} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold">Continue Application <ArrowRight size={15}/></button></div>
+                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); startNewApplication(draft?.id); }} disabled={applicationPaymentStatus === 'pending' || applicationPaymentStatus === 'checking'} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">{applicationPaymentStatus === 'pending' ? 'Payment under review' : applicationPaymentStatus === 'checking' ? 'Checking payment…' : 'Continue Application'} <ArrowRight size={15}/></button></div>
                 </>
               ) : (
                 <>
                   <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have not started a programme application yet. Start an application for IJMB, O’Level or JAMB from the applications list above.</p>
-                  <button type="button" onClick={()=>startNewApplication()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold"><FileText size={15}/>Start New Application</button>
+                  <button type="button" onClick={()=>startNewApplication()} disabled={applicationPaymentStatus === 'pending' || applicationPaymentStatus === 'checking'} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"><FileText size={15}/>{applicationPaymentStatus === 'pending' ? 'Payment under review' : 'Start New Application'}</button>
                 </>
               )}
             </div>
