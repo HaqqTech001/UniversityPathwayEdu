@@ -207,8 +207,8 @@ importers:
         specifier: ^10.4.21
         version: 10.7.1(postcss@8.5.34)
       esbuild:
-        specifier: ^0.25.0
-        version: 0.25.12
+        specifier: ^0.28.2
+        version: 0.28.2
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.5
