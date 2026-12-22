@@ -817,6 +817,9 @@ router.get('/application-payment/receipts/:id/preview',wrap(async(req,res)=>{
  res.json({url:preview.signedUrl,mimeType:data.mime_type,expiresInSeconds:60});
 }));
 router.post('/application-payment/upload-url',wrap(async(req,res)=>{
+ const {data:pending,error:pendingError}=await db.from('upec_application_payment_evidence').select('id').eq('student_account_id',req.actor.sub).eq('review_status','pending').is('application_id',null).limit(1).maybeSingle();
+ if(pendingError)throw pendingError;
+ if(pending)return res.status(409).json({error:'Your application payment receipt is already under review. Please wait for Finance to complete verification before submitting another receipt.'});
  const {mimeType,sizeBytes}=req.body||{};
  if(!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, PNG or JPG receipt under 5 MB.'});
  const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
@@ -825,6 +828,9 @@ router.post('/application-payment/upload-url',wrap(async(req,res)=>{
  if(error)throw error;res.json({path,signedUrl:data.signedUrl});
 }));
 router.post('/application-payment/confirm',wrap(async(req,res)=>{
+ const {data:pending,error:pendingError}=await db.from('upec_application_payment_evidence').select('id').eq('student_account_id',req.actor.sub).eq('review_status','pending').is('application_id',null).limit(1).maybeSingle();
+ if(pendingError)throw pendingError;
+ if(pending)return res.status(409).json({error:'Your application payment receipt is already under review. Please wait for Finance to complete verification before submitting another receipt.'});
  const {path,mimeType}=req.body||{};
  if(typeof path!=='string'||!path.startsWith(req.actor.sub+'/')||!['application/pdf','image/png','image/jpeg'].includes(mimeType))return res.status(400).json({error:'Invalid receipt.'});
  const parts=path.split('/');
