@@ -908,12 +908,14 @@ router.get('/finance/application-receipts',permit('finance.manage'),wrap(async(r
  if(!['pending','approved','rejected','all'].includes(status))return res.status(400).json({error:'Invalid receipt status.'});
  const limit=Math.min(200,Math.max(1,Number.parseInt(String(req.query.limit||'100'),10)||100));
  const offset=Math.max(0,Number.parseInt(String(req.query.offset||'0'),10)||0);
- let query=db.from('upec_application_payment_evidence').select('id,student_account_id,application_id,review_status,created_at,mime_type,file_size_bytes',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:false});
+ let query=db.from('upec_application_payment_evidence').select('id,student_account_id,application_id,review_status,created_at,mime_type,file_size_bytes,amount_paid_ngn,payment_reference,payment_receipt_number',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:false});
  if(status!=='all')query=query.eq('review_status',status==='approved'?'verified':status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
  const studentIds=[...new Set((data||[]).map(row=>row.student_account_id).filter(Boolean))];
  const applicationIds=[...new Set((data||[]).map(row=>row.application_id).filter(Boolean))];
+ const [pendingCount,approvedCount,rejectedCount]=await Promise.all([db.from('upec_application_payment_evidence').select('id',{count:'exact',head:true}).eq('review_status','pending'),db.from('upec_application_payment_evidence').select('id',{count:'exact',head:true}).in('review_status',['approved','verified']),db.from('upec_application_payment_evidence').select('id',{count:'exact',head:true}).eq('review_status','rejected')]);
+ if(pendingCount.error)throw pendingCount.error;if(approvedCount.error)throw approvedCount.error;if(rejectedCount.error)throw rejectedCount.error;
  const [students,applications]=await Promise.all([
   studentIds.length?db.from('local_accounts').select('id,full_name,email,student_id').in('id',studentIds):Promise.resolve({data:[],error:null}),
   applicationIds.length?db.from('local_student_applications').select('id,reference_number,programme,academic_session,status').in('id',applicationIds):Promise.resolve({data:[],error:null})
@@ -922,7 +924,7 @@ router.get('/finance/application-receipts',permit('finance.manage'),wrap(async(r
  const studentMap=new Map((students.data||[]).map(row=>[row.id,row]));
  const applicationMap=new Map((applications.data||[]).map(row=>[row.id,row]));
  const receipts=(data||[]).map(row=>({...row,student:studentMap.get(row.student_account_id)||null,application:applicationMap.get(row.application_id)||null,review_status:row.review_status==='verified'?'approved':row.review_status}));
- res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
+ res.json({receipts,total:count??0,counts:{pending:pendingCount.count??0,approved:approvedCount.count??0,rejected:rejectedCount.count??0},limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/application-receipts/:id/details',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
