@@ -37,7 +37,7 @@ export default function CommonApplicationForm({selectedProgrammeCode='',onPaymen
  const [programme,setProgramme]=useState(selectedProgrammeCode),[session,setSession]=useState('');
  const [selectedJourney] = useState(() => typeof window === 'undefined' ? '' : window.sessionStorage.getItem('upec_selected_programme') || '');
  const [paymentEvidenceId,setPaymentEvidenceId]=useState(''),[paymentReceipt,setPaymentReceipt]=useState<File|null>(null),[uploadingReceipt,setUploadingReceipt]=useState(false);
- const [paymentVerified,setPaymentVerified]=useState(true),[paymentReviewStatus,setPaymentReviewStatus]=useState('');
+ const [paymentVerified,setPaymentVerified]=useState(false),[paymentReviewStatus,setPaymentReviewStatus]=useState('');
  const [paymentReceiptPreview,setPaymentReceiptPreview]=useState('');
  useEffect(()=>{if(!paymentReceipt){setPaymentReceiptPreview('');return;}const url=URL.createObjectURL(paymentReceipt);setPaymentReceiptPreview(url);return()=>URL.revokeObjectURL(url);},[paymentReceipt]);
  const [coachingMode,setCoachingMode]=useState<'physical'|'online'>('physical');
