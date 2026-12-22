@@ -32,7 +32,7 @@ export async function processEmailOutbox(){
    }
    const key=item.dedupe_key||'';
    const audience=notificationAudience(key);
-   const publicOrigin=(process.env.PUBLIC_WEB_URL||process.env.WEB_URL||'https://www.pathwayeduconsult.com').replace(/\\/+$/,'');
+   const publicOrigin=(process.env.PUBLIC_WEB_URL||process.env.WEB_URL||'https://www.pathwayeduconsult.com').replace(/\/+$/,'');
    let actionUrl,actionLabel;
    if(audience==='student'){
     if(/^fee-due:|^lesson-rate-student:/i.test(key)){actionUrl=publicOrigin+'/student/portal#payments';actionLabel='View payment details';}
