@@ -59,7 +59,7 @@ app.post('/api/contact/enquiry',async(req,res)=>{
  try{
   const subject='Website enquiry — '+safeTopic;
   const text=['A new enquiry was submitted through the University Pathway website.','','Name: '+safeName,'Email: '+(safeEmail||'Not provided'),'Phone: '+(safePhone||'Not provided'),'Topic: '+safeTopic,'','Message:',safeMessage].join('\n');
-  const result=await sendEmail({to:process.env.CONTACT_ENQUIRY_TO?.trim()||'unipathway2020@gmail.com',subject,text,sender:'support',replyTo:safeEmail||undefined});
+  const result=await sendEmail({to:process.env.CONTACT_ENQUIRY_TO?.trim()||'unipathway2020@gmail.com',subject,text,sender:'support',replyTo:safeEmail||undefined,audience:'staff'});
   res.status(202).json({accepted:true,message:'Your enquiry has been sent successfully.',messageId:result.messageId});
  }catch(error){
   console.error('Contact enquiry email failed:',String(error?.message||error).slice(0,300));

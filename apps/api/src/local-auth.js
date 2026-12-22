@@ -54,25 +54,23 @@ async function issueCode(account, purpose) {
   if (error) throw error;
 
   const studentId = account.student_id || account.studentId || '';
-  const studentIdHtml = (purpose === 'signup' && studentId) ? `
-    <div style="margin:20px 0;padding:18px 20px;background:#f0f4ff;border:1px solid #c9d8ff;border-radius:10px">
-      <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#123578;text-transform:uppercase">Official Student ID</div>
-      <div style="font-size:26px;font-weight:bold;color:#111A43;letter-spacing:2px;margin:6px 0;font-family:monospace">${studentId}</div>
-      <p style="font-size:12px;color:#3b4a6b;margin:0">Keep this Student ID safe. You can use either this Student ID (${studentId}) or your registered email address to sign in to your student portal.</p>
-    </div>` : '';
-
-  const studentIdText = (purpose === 'signup' && studentId) ? `\n\nYour official Student ID is: ${studentId}\nYou can use this Student ID or your email address to sign in to your student portal.\n` : '';
-
   try {
     await sendEmail({
-    sender: 'noreply',
-    to: account.email,
-    subject: purpose === 'signup' ? `Your verification code & Student ID (${studentId || 'UPEC'}) — University Pathway` : 'Password recovery — University Pathway Educational Consult',
-    text: `${purpose === 'signup' ? 'Verify your email address' : 'Reset your University Pathway account password'} using this security code: ${code}. It expires in 10 minutes. Never share it.${studentIdText}`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px">${purpose === 'signup' ? 'Welcome & Verify Your Email' : 'Reset Your Password'}</h1>${studentIdHtml}<p>${purpose === 'signup' ? 'Enter this verification code in your student portal to confirm your email address and activate your account:' : 'Enter this recovery code in your student portal to choose a new password:'}</p><div style="font-size:36px;font-weight:bold;letter-spacing:9px;padding:18px;background:#f4f6fa;text-align:center;color:#111A43;border-radius:8px">${code}</div><p style="margin-top:16px">This code expires in 10 minutes. Never share it with anyone.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult · Automated security email</p></div>`,
-  });
+      sender: 'noreply',
+      audience: 'student',
+      to: account.email,
+      subject: purpose === 'signup'
+        ? 'Your University Pathway verification code and Student ID'
+        : 'Your University Pathway password recovery code',
+      text: (purpose === 'signup'
+        ? 'Welcome to University Pathway Educational Consult. Confirm your email address using the security code below.'
+        : 'You requested to reset your University Pathway account password. Use the security code below to continue.')
+        + '\n\nVerification code: ' + code + '\n\nThis code expires in 10 minutes. Never share it with anyone.'
+        + (purpose === 'signup' && studentId ? '\n\nOfficial Student ID: ' + studentId + '\nYou can use this Student ID or your registered email address to sign in.' : ''),
+      securityCode: code,
+      studentId: purpose === 'signup' ? studentId : undefined,
+    });
   } catch (deliveryError) {
-    // Do not leave an unusable OTP active when the provider rejects delivery.
     const { error: invalidateError } = await db.from('local_auth_challenges')
       .update({ consumed_at: new Date().toISOString() })
       .eq('id', challenge.id)
@@ -86,15 +84,17 @@ async function sendWelcomeEmail(account) {
     .select('full_name').eq('id', account.id).maybeSingle();
   if (error) throw error;
   const firstName = String(profile?.full_name || 'there').trim().split(/\s+/)[0] || 'there';
-  const safeName = firstName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   await sendEmail({
     sender: 'noreply',
+    audience: 'student',
     to: account.email,
     subject: 'Welcome to University Pathway Educational Consult',
-    text: `Hello ${firstName},\n\nYour email address has been verified and your University Pathway student account is now active.\n\nYour next step is to sign in, complete your student profile, and then proceed with your programme registration.\n\nWelcome aboard,\nUniversity Pathway Educational Consult`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:32px;background:#fff;color:#15203b"><div style="font-size:13px;font-weight:bold;letter-spacing:2px;color:#9d1c36">UNIVERSITY PATHWAY EDUCATIONAL CONSULT</div><h1 style="font-size:25px;margin-top:20px;color:#111A43">Welcome, ${safeName}!</h1><p>Your email address has been verified and your student account is now active.</p><p>Your next step is to sign in and complete your student profile. You can then proceed with your programme registration.</p><p style="margin-top:28px">We look forward to supporting your academic journey.</p><p style="font-size:12px;color:#697586;margin-top:24px;border-top:1px solid #eee;padding-top:16px">University Pathway Educational Consult</p></div>`
+    text: 'Hello ' + firstName + ',\n\nYour email address has been verified and your student account is now active.\n\nYour next step is to sign in, complete your student profile, and then proceed with your programme application.\n\nWe look forward to supporting your academic journey.\n\nAdmissions Team\nUniversity Pathway Educational Consult',
+    actionUrl: (process.env.PUBLIC_WEB_URL || 'https://www.pathwayeduconsult.com') + '/student/portal',
+    actionLabel: 'Open your student portal',
   });
 }
+
 async function verifyCode(account,purpose,code) {
   const {data:challenge,error}=await db.from('local_auth_challenges').select('*').eq('account_id',account.id).eq('purpose',purpose).is('consumed_at',null).order('created_at',{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;

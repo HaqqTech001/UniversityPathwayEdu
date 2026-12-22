@@ -392,7 +392,7 @@ router.patch('/applications/:id/status',permit('applications.review'),wrap(async
    const plainStatus=status.replaceAll('_',' ');
    if(account.data?.email){
     try{
-     delivery.email.queued=await queueEmail({key:'review:'+notificationKey,to:account.data.email,subject:'UPEC application update — '+plainStatus,text:'Your University Pathway Educational Consult application ('+application.data.reference_number+') is now '+plainStatus+'. Sign in to your student portal to review the latest status and any required next steps.'});
+     delivery.email.queued=await queueEmail({key:'review:'+notificationKey,to:account.data.email,subject:'An update on your University Pathway application — '+plainStatus,text:'Hello,\n\nThere has been an update to your University Pathway Educational Consult application.\n\nApplication reference: '+application.data.reference_number+'\nCurrent status: '+plainStatus+'\n\nPlease sign in to your student portal to read the latest update and check whether any action is needed.\n\nThank you,\nAdmissions Team\nUniversity Pathway Educational Consult'});
     }catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Application review email queue failed:',error);}
    }else delivery.email.error='Student account has no email address.';
    try{

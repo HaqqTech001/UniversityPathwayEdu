@@ -11,7 +11,13 @@ const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency
 export default function ReceiptReviewPanel(){
  const [notificationTarget]=useState(()=>{try{const raw=sessionStorage.getItem('upec_admin_pending_notification_target');return raw?JSON.parse(raw) as {actionUrl?:string;body?:string;category?:string}:null;}catch{return null;}});
  const [kind,setKind]=useState<Kind>(()=>notificationTarget?.category==='application'&&String(notificationTarget.actionUrl||'').includes('receiptId=')?'application':'registration'),[status,setStatus]=useState('pending'),[receipts,setReceipts]=useState<Receipt[]>([]);
- const [targetReceiptId]=useState(()=>{try{return notificationTarget?.actionUrl?new URL(notificationTarget.actionUrl,'https://portal.invalid').searchParams.get('receiptId')||'':'';}catch{return '';}});
+ const [targetReceiptId]=useState(()=>{
+  try{
+   const url=String(notificationTarget?.actionUrl||'');
+   const hashQuery=url.split('#')[1]?.split('?')[1]||'';
+   return new URLSearchParams(hashQuery).get('receiptId')||'';
+  }catch{return '';}
+ });
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
  const [previewFile,setPreviewFile]=useState<{url:string;mime:string}|null>(null),[previewing,setPreviewing]=useState<string|null>(null);
  const [decision,setDecision]=useState<{receipt:Receipt;status:'approved'|'rejected'}|null>(null),[reason,setReason]=useState('');
