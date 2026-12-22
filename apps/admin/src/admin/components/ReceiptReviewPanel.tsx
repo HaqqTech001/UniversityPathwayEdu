@@ -9,7 +9,15 @@ const auth=()=>({Authorization:'Bearer '+(sessionStorage.getItem('upec_admin_ses
 async function read(response:Response){const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Could not complete this action.');return data;}
 const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(n);
 export default function ReceiptReviewPanel(){
- const [notificationTarget]=useState(()=>{try{const raw=sessionStorage.getItem('upec_admin_pending_notification_target');return raw?JSON.parse(raw) as {actionUrl?:string;body?:string;category?:string}:null;}catch{return null;}});
+ const [notificationTarget]=useState(()=>{
+  try{
+   const query=(window.location.hash||'').split('?')[1]||'';
+   const receiptId=new URLSearchParams(query).get('receiptId');
+   if(receiptId)return {category:'application',actionUrl:'/admin#finance?kind=application&receiptId='+encodeURIComponent(receiptId)};
+   const raw=sessionStorage.getItem('upec_admin_pending_notification_target');
+   return raw?JSON.parse(raw) as {actionUrl?:string;body?:string;category?:string}:null;
+  }catch{return null;}
+ });
  const [kind,setKind]=useState<Kind>(()=>notificationTarget?.category==='application'&&String(notificationTarget.actionUrl||'').includes('receiptId=')?'application':'registration'),[status,setStatus]=useState('pending'),[receipts,setReceipts]=useState<Receipt[]>([]);
  const [targetReceiptId]=useState(()=>{
   try{

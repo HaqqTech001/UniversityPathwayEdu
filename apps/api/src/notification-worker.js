@@ -41,11 +41,11 @@ export async function processEmailOutbox(){
     const adminOrigin=String(process.env.ADMIN_APP_URL||'').trim().replace(/\/+$/,'');
     const receiptMatch=/application-payment-receipt:([0-9a-f-]{36})/i.exec(key);
     const referenceMatch=/Application reference:\s*([A-Z0-9-]+)/i.exec(deliveryText);
-    if(adminOrigin.startsWith('https://')&&receiptMatch){
-     actionUrl=adminOrigin+'/#finance?kind=application&receiptId='+encodeURIComponent(receiptMatch[1])+(referenceMatch?'&reference='+encodeURIComponent(referenceMatch[1]):'');
+    if(receiptMatch){
+     actionUrl=(adminOrigin.startsWith('https://')?adminOrigin:'https://pathway-admin-portal.onrender.com')+'/#finance?kind=application&receiptId='+encodeURIComponent(receiptMatch[1])+(referenceMatch?'&reference='+encodeURIComponent(referenceMatch[1]):'');
      actionLabel='Review payment receipt';
-    }else if(adminOrigin.startsWith('https://')&&/staff-email-.*application/i.test(key)){
-     actionUrl=adminOrigin+'/#students'+(referenceMatch?'?reference='+encodeURIComponent(referenceMatch[1]):'');
+    }else if(/staff-email-.*application/i.test(key)){
+     actionUrl=(adminOrigin.startsWith('https://')?adminOrigin:'https://pathway-admin-portal.onrender.com')+'/#students'+(referenceMatch?'?reference='+encodeURIComponent(referenceMatch[1]):'');
      actionLabel='Review application';
     }
    }

@@ -65,12 +65,12 @@ export default function AdminFinancePage() {
   const [activeTab,setActiveTab]=useState<FinanceTab>('Overview');
   useEffect(()=>{
     try{
+      const hashQuery=window.location.hash.split('?')[1]||'';
+      if(new URLSearchParams(hashQuery).has('receiptId'))setActiveTab('Receipt Review');
       const raw=sessionStorage.getItem('upec_admin_pending_notification_target');
       if(!raw)return;
       const target=JSON.parse(raw) as {actionUrl?:string;category?:string};
       if(target.category==='application'&&String(target.actionUrl||'').includes('receiptId='))setActiveTab('Receipt Review');
-      const hashQuery=window.location.hash.split('?')[1]||'';
-      if(new URLSearchParams(hashQuery).has('receiptId'))setActiveTab('Receipt Review');
     }catch{/* Ignore malformed notification context. */}
   },[]);
   const [refreshKey,setRefreshKey]=useState(0);
