@@ -1,5 +1,6 @@
 import {supabaseAdmin as db} from './db.js';
 import {sendEmail} from './mail.js';
+import {notificationAudience,staffEmailAction} from './notification-routing.js';
 export async function queueEmail({key,to,subject,text}){
  if(!key||!to||!subject||!text)throw Error('Missing notification fields');
  const {data,error}=await db.from('upec_email_outbox').upsert({dedupe_key:key,recipient:to,subject,body:text},{onConflict:'dedupe_key',ignoreDuplicates:true}).select('id');
@@ -30,26 +31,18 @@ export async function processEmailOutbox(){
     deliveryText=deliveryText.replace(/(Amount already recorded:|Payment already recorded:)\s*[^\n]*/g,'$1 '+recorded).replace(/(Outstanding balance:)\s*[^\n]*/g,'$1 '+balance);
    }
    const key=item.dedupe_key||'';
-   const audience=/guardian/i.test(key)?'guardian':/^staff-email-/i.test(key)?'staff':'student';
+   const audience=notificationAudience(key);
+   const publicOrigin=(process.env.PUBLIC_WEB_URL||process.env.WEB_URL||'https://www.pathwayeduconsult.com').replace(/\\/+$/,'');
    let actionUrl,actionLabel;
-   const publicOrigin=(process.env.PUBLIC_WEB_URL||process.env.WEB_URL||'https://www.pathwayeduconsult.com').replace(/\/+$/,'');
    if(audience==='student'){
     if(/^fee-due:|^lesson-rate-student:/i.test(key)){actionUrl=publicOrigin+'/student/portal#payments';actionLabel='View payment details';}
     else if(/^exam:/i.test(key)){actionUrl=publicOrigin+'/student/portal#cbt';actionLabel='Open your assessment area';}
     else if(/^review:/i.test(key)){actionUrl=publicOrigin+'/student/portal#applications';actionLabel='Review application update';}
    }else if(audience==='staff'){
-    const adminOrigin=String(process.env.ADMIN_APP_URL||'').trim().replace(/\/+$/,'');
-    const receiptMatch=/application-payment-receipt:([0-9a-f-]{36})/i.exec(key);
-    const referenceMatch=/Application reference:\s*([A-Z0-9-]+)/i.exec(deliveryText);
-    if(receiptMatch){
-     actionUrl=(adminOrigin.startsWith('https://')?adminOrigin:'https://pathway-admin-portal.onrender.com')+'/#finance?kind=application&receiptId='+encodeURIComponent(receiptMatch[1])+(referenceMatch?'&reference='+encodeURIComponent(referenceMatch[1]):'');
-     actionLabel='Review payment receipt';
-    }else if(/staff-email-.*application/i.test(key)){
-     actionUrl=(adminOrigin.startsWith('https://')?adminOrigin:'https://pathway-admin-portal.onrender.com')+'/#students'+(referenceMatch?'?reference='+encodeURIComponent(referenceMatch[1]):'');
-     actionLabel='Review application';
-    }
+    const action=staffEmailAction({key,text:deliveryText,adminAppUrl:process.env.ADMIN_APP_URL});
+    if(action){actionUrl=action.actionUrl;actionLabel=action.actionLabel;}
    }
-   await sendEmail({to:item.recipient,subject:item.subject,text:deliveryText,audience,...(actionUrl?{actionUrl,actionLabel}:{})});
+      await sendEmail({to:item.recipient,subject:item.subject,text:deliveryText,audience,...(actionUrl?{actionUrl,actionLabel}:{})});
    const {error:updateError}=await db.from('upec_email_outbox').update({status:'sent',sent_at:new Date().toISOString(),claimed_until:null,last_error:null}).eq('id',item.id).eq('status','sending').eq('attempts',item.attempts);
    if(updateError)throw updateError;results.sent++;
   }catch(err){
