@@ -798,6 +798,20 @@ router.get('/application-payment/receipts',wrap(async(req,res)=>{
  if(error)throw error;
  res.json({receipts:data||[]});
 }));
+router.get('/application-payment/receipts/:id/official',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data:evidence,error:evidenceError}=await db.from('upec_application_payment_evidence').select('id,student_account_id,created_at,review_status,amount_paid_ngn,payment_reference,payment_receipt_number').eq('id',req.params.id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(evidenceError)throw evidenceError;if(!evidence)return res.status(404).json({error:'Payment receipt not found.'});
+ const {data:payments,error}=await db.from('upec_application_fee_payments').select('id,amount_ngn,reference,receipt_number,recorded_at').eq('student_account_id',req.actor.sub).order('recorded_at',{ascending:true});
+ if(error)throw error;
+ const totalPaid=(payments||[]).reduce((sum,p)=>sum+Number(p.amount_ngn||0),0);
+ const fee=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code','APPLICATION').lte('effective_month',new Date().toISOString().slice(0,7)+'-01').order('effective_month',{ascending:false}).limit(1).maybeSingle();
+ if(fee.error)throw fee.error;
+ const {data:account,error:accountError}=await db.from('local_accounts').select('full_name,student_id,email').eq('id',req.actor.sub).maybeSingle();
+ if(accountError)throw accountError;
+ const payment=(payments||[]).find(p=>p.receipt_number===evidence.payment_receipt_number)||null;
+ res.json({receipt:{...evidence,student:account||null,payment,amountDueNgn:Number(fee.data?.amount_ngn||0),totalPaidNgn:totalPaid,balanceNgn:Math.max(0,Number(fee.data?.amount_ngn||0)-totalPaid),fullyPaid:totalPaid>=Number(fee.data?.amount_ngn||0)}});
+}));
 router.get('/application-payment/status/:id',wrap(async(req,res)=>{
  if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
  const {data,error}=await db.from('upec_application_payment_evidence')
