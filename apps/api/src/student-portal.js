@@ -931,10 +931,17 @@ router.post('/applications',wrap(async(req,res)=>{
   }
  }
  const subjects=normalizedSelectedSubjects;
- const {data,error}=await db.from('local_student_applications').insert({account_id:req.actor.sub,programme,academic_session,subjects,form_data:formData}).select('id,reference_number,status,submitted_at,student_registration_number').single();
+ const {data:submitted,error}=await db.rpc('upec_submit_application_with_payment',{
+  p_student_id:req.actor.sub,
+  p_evidence_id:evidenceId,
+  p_programme:programme,
+  p_academic_session:academic_session,
+  p_subjects:subjects,
+  p_form_data:formData
+ });
  if(error)throw error;
- const linked=await db.from('upec_application_payment_evidence').update({application_id:data.id}).eq('id',evidenceId).eq('student_account_id',req.actor.sub).is('application_id',null).select('id').maybeSingle();
- if(linked.error||!linked.data){console.error('Payment evidence link failed',linked.error);return res.status(202).json({application:data,warning:'Application saved, but receipt linking needs staff review. Your application reference is '+data.reference_number+'. Contact admissions if this remains unresolved.',requiresStaffReview:true});}
+ const data=Array.isArray(submitted)?submitted[0]:submitted;
+ if(!data)throw new Error('Application submission did not return a saved application.');
  if(formData.hostelInterest==='yes'){
   const request=await db.from('upec_hostel_requests').insert({application_id:data.id,student_account_id:req.actor.sub});
   if(request.error){
