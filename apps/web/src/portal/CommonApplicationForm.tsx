@@ -137,6 +137,7 @@ export default function CommonApplicationForm({selectedProgrammeCode='',onPaymen
  const [validationIssues,setValidationIssues]=useState<string[]>([]);
  const [universityPreferences,setUniversityPreferences]=useState<any[]>([]);
  const [selectedSubjects,setSelectedSubjects]=useState<string[]>(['']);
+ const restoredSubjectChoices=useRef(false);
  const [hostelInterest,setHostelInterest]=useState('');
  const [applicationFee,setApplicationFee]=useState<{amount_ngn:number;effective_month:string}|null>(null);
  const [applicationFeeError,setApplicationFeeError]=useState('');
