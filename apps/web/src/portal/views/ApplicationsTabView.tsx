@@ -57,6 +57,7 @@ export default function ApplicationsTabView({
 }: ApplicationsTabViewProps) {
   const [showRegisterNew, setShowRegisterNew] = useState(false);
   const [conductAccepted, setConductAccepted] = useState(false);
+  const [paymentVerifiedForModal, setPaymentVerifiedForModal] = useState(false);
   const [photoStatus, setPhotoStatus] = useState<'idle'|'checking'|'ready'|'missing'|'error'>('idle');
   const [photoCheckVersion, setPhotoCheckVersion] = useState(0);
   const application = currentUser.application;
@@ -94,6 +95,8 @@ export default function ApplicationsTabView({
       window.sessionStorage.setItem('upec_active_application_draft', draftId);
     } catch { /* Continue with the wizard if browser storage is unavailable. */ }
     window.dispatchEvent(new Event('upec:application-progress-changed'));
+    setPaymentVerifiedForModal(false);
+    setConductAccepted(false);
     setShowRegisterNew(true);
   };
 
@@ -149,7 +152,7 @@ export default function ApplicationsTabView({
 
       {showRegisterNew && (
         <div
-          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-[#081638]/75 px-3 py-4 backdrop-blur-sm sm:items-center sm:px-6 sm:py-8"
+          className="fixed inset-0 z-[100] flex h-[100dvh] w-full items-stretch justify-center overflow-hidden bg-[#081638]/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -162,7 +165,7 @@ export default function ApplicationsTabView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-application-wizard-title"
-            className="relative my-auto flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-2xl border border-white/70 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:max-h-[calc(100dvh-3rem)] sm:rounded-[26px]"
+            className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-4xl min-w-0 flex-col overflow-hidden rounded-none border-0 bg-[#f7f8fc] shadow-[0_30px_100px_rgba(0,0,0,.35)] sm:h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:rounded-[26px] sm:border sm:border-white/70"
           >
           <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-[#e3e8f1] bg-white/95 px-5 py-4 backdrop-blur sm:px-7">
             <div className="min-w-0">
@@ -179,7 +182,7 @@ export default function ApplicationsTabView({
               <X size={18}/>
             </button>
           </header>
-          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2 sm:p-5">
+          <div className="min-h-0 min-w-0 flex-1 overscroll-contain overflow-x-hidden overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:p-5">
           {!currentUser.profileCompleted ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Complete your student biodata first.</p>
@@ -214,6 +217,8 @@ export default function ApplicationsTabView({
               <p className="font-bold">We could not verify your profile photograph.</p>
               <button type="button" onClick={() => setPhotoCheckVersion(value => value + 1)} className="mt-3 rounded-lg border border-red-300 px-4 py-2 font-bold">Try again</button>
             </div>
+          ) : !paymentVerifiedForModal ? (
+            <CommonApplicationForm onPaymentVerified={() => setPaymentVerifiedForModal(true)} />
           ) : !conductAccepted ? (
             <ConductAcknowledgement
               programme={application?.programme}
@@ -221,7 +226,7 @@ export default function ApplicationsTabView({
               onCancel={() => { setShowRegisterNew(false); setConductAccepted(false); }}
             />
           ) : (
-            <CommonApplicationForm />
+            <CommonApplicationForm onPaymentVerified={() => setPaymentVerifiedForModal(true)} />
           )}
           </div>
           </section>
