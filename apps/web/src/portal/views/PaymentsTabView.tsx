@@ -107,6 +107,7 @@ export default function PaymentsTabView({
 
   // Evidence Form State
   const [evidenceSuccess, setEvidenceSuccess] = useState('');
+  const [showEvidenceModal, setShowEvidenceModal] = useState(false);
   const [evidenceError,setEvidenceError]=useState('');
   const [evidenceReceiptId,setEvidenceReceiptId]=useState<string|null>(null);
 
@@ -143,6 +144,8 @@ export default function PaymentsTabView({
       setReceiptReload(value=>value+1);
       setEvidenceSuccess('Application payment receipt received for review. Reference: '+confirmed.receipt.id+'. This is not a verified payment.');
       setEvidenceFile(null);
+      setShowEvidenceModal(false);
+      window.dispatchEvent(new Event('upec:application-payment-updated'));
     }catch(error){setEvidenceError(error instanceof Error?error.message:'Unable to submit receipt.');}
     finally{setEvidenceUploading(false);}
   };
@@ -230,22 +233,31 @@ export default function PaymentsTabView({
         {activeSubTab === 'online' && <StudentOnlinePayment />}
         {activeSubTab === 'history' && <StudentPaymentHistory />}
         {activeSubTab === 'channels' && <div className="space-y-5"><StudentRegistrationTransfer/></div>}
-        {activeSubTab === 'evidence' && <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 sm:p-6">
-          <h3 className="text-sm font-extrabold text-[#111A43]">Application payment receipt</h3>
-          <p className="mt-1 text-xs text-slate-500">This upload is for application payment evidence only. Registration and monthly invoice transfers are submitted in their respective workflows.</p>
-          {evidenceSuccess&&<p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">{evidenceSuccess}</p>}
-          <form onSubmit={handleEvidenceSubmit} className="mt-5 max-w-xl space-y-4">
-            <label className="block text-xs font-bold text-[#111A43]">Receipt file
-              <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={evidenceUploading} onChange={event=>{setEvidenceFile(event.target.files?.[0]||null);setEvidenceError('');}} className="mt-2 block w-full rounded-xl border border-dashed border-slate-300 bg-[#F7F8FC] p-3 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#111A43] file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"/>
-            </label>
-            {evidenceFile&&<div className="rounded-xl border border-slate-200 bg-[#F7F8FC] p-3"><div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate text-xs font-bold text-[#111A43]">{evidenceFile.name}</span><span className="shrink-0 text-[10px] text-slate-500">{(evidenceFile.size/1048576).toFixed(2)} MB</span></div>{evidenceFile.type.startsWith('image/')?<img src={evidencePreview} alt="Selected receipt preview" className="mt-3 max-h-80 w-full rounded-lg bg-white object-contain"/>:<iframe title="Selected receipt PDF preview" src={evidencePreview} className="mt-3 h-80 w-full rounded-lg border border-slate-200 bg-white"/>}</div>}
-            <button type="submit" disabled={evidenceUploading||!evidenceFile} className="rounded-xl bg-[#C62839] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{evidenceUploading?'Uploading receipt…':'Submit receipt for review'}</button>
-            {evidenceError&&<p role="alert" className="text-xs text-red-700">{evidenceError}</p>}
-          </form>
-          <div className="mt-6 border-t border-slate-100 pt-5"><div className="flex items-center justify-between gap-3"><h4 className="text-xs font-extrabold text-[#111A43]">Submitted receipts</h4></div>
-            {receiptLoading?<p className="mt-3 text-xs text-slate-500">Loading receipts…</p>:receiptError?<p role="alert" className="mt-3 text-xs text-red-700">{receiptError}</p>:receiptRecords.length===0?<p className="mt-3 text-xs text-slate-500">No application receipts submitted yet.</p>:<ul className="mt-3 divide-y divide-slate-100">{receiptRecords.map(receipt=><li key={receipt.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"><span className="min-w-0"><strong className="block break-all font-mono text-[#111A43]">{receipt.id}</strong><time className="mt-1 block text-slate-500">{new Date(receipt.created_at).toLocaleString('en-NG')}</time></span><span className="rounded-full bg-amber-50 px-3 py-1 font-bold capitalize text-amber-800">{receipt.review_status.replace(/_/g,' ')}</span></li>)}</ul>}
-          </div>
-        </div>}
+        {activeSubTab === 'evidence' && (() => {
+          const latestUnlinked = receiptRecords.find(receipt => !receipt.application_id);
+          const pendingReceipt = latestUnlinked?.review_status === 'pending';
+          return <div className="rounded-2xl border border-[#dce5f0] bg-white p-5 sm:p-6">
+            <h3 className="text-sm font-extrabold text-[#111A43]">Application payment receipt</h3>
+            <p className="mt-1 text-xs text-slate-500">This upload is for the application form fee only. It is separate from tuition and programme fees.</p>
+            {evidenceSuccess&&<p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">{evidenceSuccess}</p>}
+            {pendingReceipt ? <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="text-sm font-bold text-amber-900">Receipt awaiting verification</p><p className="mt-1 text-xs leading-5 text-amber-800">Your receipt has been received. You cannot submit another receipt while Finance is reviewing this one.</p><p className="mt-3 break-all font-mono text-[11px] text-amber-900">Reference: {latestUnlinked.id}</p></div> : <button type="button" onClick={()=>{setEvidenceError('');setEvidenceFile(null);setShowEvidenceModal(true);}} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#C62839] px-5 py-3 text-xs font-bold text-white"><UploadCloud size={15}/> Submit application fee receipt</button>}
+            {latestUnlinked?.review_status === 'rejected' && <p className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">Your previous receipt was rejected. Submit a corrected receipt to continue.</p>}
+            <div className="mt-6 border-t border-slate-100 pt-5"><h4 className="text-xs font-extrabold text-[#111A43]">Submitted receipts</h4>
+              {receiptLoading?<p className="mt-3 text-xs text-slate-500">Loading receipts…</p>:receiptError?<p role="alert" className="mt-3 text-xs text-red-700">{receiptError}</p>:receiptRecords.length===0?<p className="mt-3 text-xs text-slate-500">No application receipts submitted yet.</p>:<ul className="mt-3 divide-y divide-slate-100">{receiptRecords.map(receipt=><li key={receipt.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"><span className="min-w-0"><strong className="block break-all font-mono text-[#111A43]">{receipt.id}</strong><time className="mt-1 block text-slate-500">{new Date(receipt.created_at).toLocaleString('en-NG')}</time></span><span className="rounded-full bg-slate-100 px-3 py-1 font-bold capitalize text-slate-700">{receipt.review_status.replace(/_/g,' ')}</span></li>)}</ul>}
+            </div>
+            {showEvidenceModal && <div className="fixed inset-0 z-[2147483647] flex h-[100dvh] items-center justify-center overflow-y-auto bg-[#081638]/90 p-3 sm:p-6" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!evidenceUploading)setShowEvidenceModal(false);}}>
+              <section role="dialog" aria-modal="true" aria-labelledby="application-receipt-title" className="my-auto max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
+                <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#C62839]">Admissions payment</p><h4 id="application-receipt-title" className="mt-1 text-lg font-black text-[#111A43]">Submit payment receipt</h4><p className="mt-1 text-xs leading-5 text-slate-500">Upload the bank transfer receipt for your application fee. Finance will verify it before application access is unlocked.</p></div><button type="button" aria-label="Close receipt upload" disabled={evidenceUploading} onClick={()=>setShowEvidenceModal(false)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600">✕</button></div>
+                <form onSubmit={handleEvidenceSubmit} className="mt-5 space-y-4">
+                  <label className="block text-xs font-bold text-[#111A43]">Receipt file<input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={evidenceUploading} onChange={event=>{setEvidenceFile(event.target.files?.[0]||null);setEvidenceError('');}} className="mt-2 block w-full rounded-xl border border-dashed border-slate-300 bg-[#F7F8FC] p-3 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#111A43] file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"/></label>
+                  {evidenceFile&&<div className="rounded-xl border border-slate-200 bg-[#F7F8FC] p-3"><div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate text-xs font-bold text-[#111A43]">{evidenceFile.name}</span><span className="shrink-0 text-[10px] text-slate-500">{(evidenceFile.size/1048576).toFixed(2)} MB</span></div>{evidenceFile.type.startsWith('image/')?<img src={evidencePreview} alt="Selected receipt preview" className="mt-3 max-h-64 w-full rounded-lg bg-white object-contain"/>:<iframe title="Selected receipt PDF preview" src={evidencePreview} className="mt-3 h-64 w-full rounded-lg border border-slate-200 bg-white"/>}</div>}
+                  {evidenceError&&<p role="alert" className="text-xs text-red-700">{evidenceError}</p>}
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" disabled={evidenceUploading} onClick={()=>setShowEvidenceModal(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-[#111A43]">Cancel</button><button type="submit" disabled={evidenceUploading||!evidenceFile} className="rounded-xl bg-[#C62839] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{evidenceUploading?'Uploading receipt…':'Submit receipt for review'}</button></div>
+                </form>
+              </section>
+            </div>}
+          </div>;
+        })()}
         {activeSubTab === 'statement' && <div className="space-y-5"><StudentFeeStatement/><StudentRegistrationFees/><StudentMonthlyFees/></div>}
       </section>}
     </div>
