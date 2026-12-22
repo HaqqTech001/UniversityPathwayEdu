@@ -4,10 +4,30 @@ alter table public.upec_application_payment_evidence
  add column if not exists reviewed_at timestamptz,
  add column if not exists rejection_reason text;
 
--- At most one unlinked receipt can be awaiting Finance review per student.
-create unique index if not exists upec_application_payment_one_pending_per_student
- on public.upec_application_payment_evidence(student_account_id)
- where application_id is null and review_status='pending';
+-- Serialize receipt creation per student without deleting or rewriting any
+-- pre-existing Finance evidence. The account-row lock closes concurrent upload races.
+create or replace function public.upec_guard_pending_application_receipt()
+returns trigger language plpgsql security definer
+set search_path = public, pg_temp as $
+begin
+ if new.application_id is null and new.review_status='pending' then
+  perform 1 from public.local_accounts where id=new.student_account_id for update;
+  if exists(
+   select 1 from public.upec_application_payment_evidence e
+   where e.student_account_id=new.student_account_id
+     and e.application_id is null and e.review_status='pending'
+  ) then
+   raise exception 'A pending application payment receipt already exists for this student'
+    using errcode='23505';
+  end if;
+ end if;
+ return new;
+end
+$;
+drop trigger if exists upec_application_payment_pending_guard on public.upec_application_payment_evidence;
+create trigger upec_application_payment_pending_guard
+ before insert on public.upec_application_payment_evidence
+ for each row execute function public.upec_guard_pending_application_receipt();
 
 create or replace function public.upec_submit_application_with_payment(
  p_student_id uuid,
