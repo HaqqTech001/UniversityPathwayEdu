@@ -61,6 +61,7 @@ export default function ApplicationsTabView({
   const [paymentVerifiedForModal, setPaymentVerifiedForModal] = useState(false);
   const [applicationPaymentStatus, setApplicationPaymentStatus] = useState<'checking'|'unpaid'|'pending'|'verified'|'rejected'>('checking');
   const [paymentStatusError, setPaymentStatusError] = useState('');
+  const [showPaymentUnlock, setShowPaymentUnlock] = useState(false);
   const refreshApplicationPaymentStatus = async () => {
     const token = getStudentToken();
     if (!token) { setApplicationPaymentStatus('unpaid'); return; }
@@ -228,12 +229,12 @@ export default function ApplicationsTabView({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
           >
             <FileText size={14} />
-            <span>+ New Application</span>
+            <span>{applicationPaymentStatus === 'pending' ? 'Payment under review' : applicationPaymentStatus === 'checking' ? 'Checking payment…' : '+ New Application'}</span>
           </button>
         </div>
       </div>
 
-      {showRegisterNew && createPortal(
+      {showPaymentUnlock && showRegisterNew && applicationPaymentStatus === 'verified' && createPortal(\n        <div className=\"fixed inset-0 z-[2147483647] flex h-[100dvh] items-center justify-center overflow-hidden bg-[#081638] px-6 text-center text-white\">\n          <div className=\"relative mx-auto w-full max-w-md animate-[upec-unlock-in_.8s_cubic-bezier(.2,.8,.2,1)_both]\">\n            <div className=\"mx-auto grid size-28 place-items-center rounded-[34px] border border-[#d5a75b]/50 bg-gradient-to-br from-[#1b2a62] to-[#111A43] text-[#f2ca7b] shadow-[0_0_90px_rgba(213,167,91,.25)] [transform:perspective(700px)_rotateY(360deg)]\"><ShieldCheck size={52}/></div>\n            <p className=\"mt-8 text-[10px] font-extrabold uppercase tracking-[.28em] text-[#d5a75b]\">Payment verified</p>\n            <h3 className=\"mt-3 text-3xl font-black tracking-tight\">Your application is unlocked</h3>\n            <p className=\"mt-3 text-sm leading-6 text-white/70\">Welcome to the next step of your University Pathway journey.</p>\n            <div className=\"mx-auto mt-7 h-1 w-32 overflow-hidden rounded-full bg-white/15\"><span className=\"block h-full w-full origin-left animate-[upec-unlock-bar_2.3s_ease-out_both] rounded-full bg-gradient-to-r from-[#c62839] via-[#d5a75b] to-[#f5d99b]\"/></div>\n          </div>\n          <style>{\`@keyframes upec-unlock-in{0%{opacity:0;transform:translateY(18px) scale(.86)}65%{opacity:1;transform:translateY(0) scale(1.04)}100%{opacity:1;transform:scale(1)}}@keyframes upec-unlock-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}\`}</style>\n        </div>, document.body)}\n\n      {showRegisterNew && createPortal(
 
         <div
           className="fixed inset-0 z-[2147483647] isolate flex h-[100dvh] min-h-[100svh] w-full items-center justify-center overflow-hidden bg-[#081638] p-0 sm:p-4"
@@ -407,13 +408,13 @@ export default function ApplicationsTabView({
                   <h2 className="text-lg font-bold text-[#111A43]">Application in Progress</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have started your programme application but have not submitted it yet. Continue to complete the remaining steps.</p>
                   <span className="inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">Not completed</span>
-                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); startNewApplication(draft?.id); }} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold">Continue Application <ArrowRight size={15}/></button></div>
+                  <div><button type="button" onClick={() => { const draft = [...startedDrafts].reverse().find(item => item.status === 'not_completed'); startNewApplication(draft?.id); }} disabled={applicationPaymentStatus === 'pending' || applicationPaymentStatus === 'checking'} className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50">{applicationPaymentStatus === 'pending' ? 'Payment under review' : applicationPaymentStatus === 'checking' ? 'Checking payment…' : 'Continue Application'} <ArrowRight size={15}/></button></div>
                 </>
               ) : (
                 <>
                   <h2 className="text-lg font-bold text-[#111A43]">No Active Application</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have not started a programme application yet. Start an application for IJMB, O’Level or JAMB from the applications list above.</p>
-                  <button type="button" onClick={()=>startNewApplication()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold"><FileText size={15}/>Start New Application</button>
+                  <button type="button" onClick={()=>startNewApplication()} disabled={applicationPaymentStatus === 'pending' || applicationPaymentStatus === 'checking'} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#c62839] hover:bg-[#a51b2b] text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50"><FileText size={15}/>{applicationPaymentStatus === 'pending' ? 'Payment under review' : 'Start New Application'}</button>
                 </>
               )}
             </div>
