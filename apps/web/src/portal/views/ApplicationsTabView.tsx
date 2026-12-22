@@ -152,23 +152,34 @@ export default function ApplicationsTabView({
       return;
     }
     let active = true;
+    const controller = new AbortController();
     setPhotoStatus('checking');
     const token = getStudentToken();
     if (!token) {
       setPhotoStatus('error');
-      return () => { active = false; };
+      return () => { active = false; controller.abort(); };
     }
     const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    // A stalled profile-photo request must never leave the application wizard
+    // trapped on its preparation screen indefinitely.
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
     void fetch(base + '/api/student/profile/photo', {
       headers: { Authorization: 'Bearer ' + token },
+      signal: controller.signal,
     }).then(async response => {
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to verify your profile photograph.');
       if (active) setPhotoStatus(data?.url ? 'ready' : 'missing');
     }).catch(() => {
       if (active) setPhotoStatus('error');
+    }).finally(() => {
+      window.clearTimeout(timeoutId);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [showRegisterNew, currentUser.profileCompleted, photoCheckVersion]);
   const isAdmitted = application?.status === 'approved';
 
