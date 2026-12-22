@@ -930,6 +930,21 @@ router.get('/finance/application-receipts',permit('finance.manage'),wrap(async(r
  const receipts=(data||[]).map(row=>({...row,student:studentMap.get(row.student_account_id)||null,application:applicationMap.get(row.application_id)||null,review_status:row.review_status==='verified'?'approved':row.review_status}));
  res.json({receipts,total:count??0,counts:{pending:pendingCount.count??0,approved:approvedCount.count??0,rejected:rejectedCount.count??0},limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
+router.get('/finance/application-receipts/:id/official',permit('finance.manage'),wrap(async(req,res)=>{
+ if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
+ const {data:evidence,error:evidenceError}=await db.from('upec_application_payment_evidence').select('id,student_account_id,created_at,review_status,amount_paid_ngn,payment_reference,payment_receipt_number').eq('id',req.params.id).maybeSingle();
+ if(evidenceError)throw evidenceError;if(!evidence)return res.status(404).json({error:'Payment receipt not found.'});
+ const {data:payment,error}=await db.from('upec_application_fee_payments').select('id,amount_ngn,reference,receipt_number,recorded_at').eq('evidence_id',req.params.id).maybeSingle();
+ if(error)throw error;
+ const {data:account,error:accountError}=await db.from('local_accounts').select('full_name,student_id,email').eq('id',evidence.student_account_id).maybeSingle();
+ if(accountError)throw accountError;
+ const {data:payments,error:paymentsError}=await db.from('upec_application_fee_payments').select('amount_ngn').eq('student_account_id',evidence.student_account_id);
+ if(paymentsError)throw paymentsError;
+ const totalPaid=(payments||[]).reduce((sum,p)=>sum+Number(p.amount_ngn||0),0);
+ const {data:fee,error:feeError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code','APPLICATION').lte('effective_month',new Date().toISOString().slice(0,7)+'-01').order('effective_month',{ascending:false}).limit(1).maybeSingle();
+ if(feeError)throw feeError;
+ res.json({receipt:{...evidence,student:account||null,payment:payment||null,amountDueNgn:Number(fee?.amount_ngn||0),totalPaidNgn:totalPaid,balanceNgn:Math.max(0,Number(fee?.amount_ngn||0)-totalPaid)}});
+}));
 router.get('/finance/application-receipts/:id/details',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
  const {data,error}=await db.from('upec_application_payment_evidence').select('id,student_account_id,application_id,review_status,created_at,mime_type,file_size_bytes').eq('id',req.params.id).maybeSingle();
