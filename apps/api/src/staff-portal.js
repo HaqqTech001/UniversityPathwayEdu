@@ -945,12 +945,30 @@ router.patch('/finance/application-receipts/:id/review',permit('finance.manage')
  const requestedStatus=req.body?.status;
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid receipt ID.'});
  if(!['approved','verified','rejected'].includes(requestedStatus))return res.status(400).json({error:'Review status must be approved or rejected.'});
- // The database contract uses "verified"; "approved" remains the finance UI/API label.
  const reviewStatus=requestedStatus==='approved'?'verified':requestedStatus;
- const {data,error}=await db.from('upec_application_payment_evidence').update({review_status:reviewStatus,reviewed_by:req.actor.sub,reviewed_at:new Date().toISOString(),rejection_reason:reviewStatus==='rejected'?String(req.body?.reason||'Payment evidence was not accepted.').trim().slice(0,1000):null}).eq('id',id).eq('review_status','pending').select('id,review_status').maybeSingle();
+ const {data:receipt,error}=await db.from('upec_application_payment_evidence').update({review_status:reviewStatus,reviewed_by:req.actor.sub,reviewed_at:new Date().toISOString(),rejection_reason:reviewStatus==='rejected'?String(req.body?.reason||'Payment evidence was not accepted.').trim().slice(0,1000):null}).eq('id',id).eq('review_status','pending').select('id,student_account_id,review_status').maybeSingle();
  if(error)throw error;
- if(!data)return res.status(409).json({error:'Receipt not found or already reviewed.'});
- res.json({receipt:{...data,review_status:data.review_status==='verified'?'approved':data.review_status}});
+ if(!receipt)return res.status(409).json({error:'Receipt not found or already reviewed.'});
+ const delivery={email:{queued:false,sent:false,error:null},push:{queued:false,sent:false,error:null}};
+ try{
+  const {data:account,error:accountError}=await db.from('local_accounts').select('id,email').eq('id',receipt.student_account_id).maybeSingle();
+  if(accountError)throw accountError;
+  const approved=reviewStatus==='verified';
+  const statusText=approved?'verified':'rejected';
+  const subject=approved?'Application fee payment verified':'Application fee receipt needs attention';
+  const message=approved
+   ?'Your application fee receipt has been verified. You can now sign in to your University Pathway student portal and start or continue your programme application.'
+   :'Your application fee receipt was not approved. Please open Payments in your student portal, review the rejection note if available, and submit a corrected receipt.';
+  if(account?.email){
+   try{delivery.email.queued=await queueEmail({key:'application-payment:'+id+':'+statusText,to:account.email,subject:subject+' — University Pathway',text:'Hello,\\n\\n'+message+'\\n\\nReceipt reference: '+id+'\\n\\nStudent Portal: https://pathway-edu-opal.vercel.app/\\n\\nThank you,\\nFinance Team\\nUniversity Pathway'});}
+   catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Application payment email queue failed:',error);}
+  }else delivery.email.error='Student account has no email address.';
+  try{delivery.push.queued=await queuePush({key:'application-payment:'+id+':'+statusText,to:receipt.student_account_id,title:subject,body:message,url:'/student/portal#applications',data:{type:'application-payment',receiptId:id,status:statusText}});}
+  catch(error){delivery.push.error=String(error?.message||error).slice(0,300);console.error('Application payment push queue failed:',error);}
+ }catch(error){delivery.email.error=delivery.email.error||String(error?.message||error).slice(0,300);delivery.push.error=delivery.push.error||String(error?.message||error).slice(0,300);console.error('Application payment notification preparation failed:',error);}
+ if(delivery.email.queued){try{const result=await processEmailOutbox();delivery.email.sent=result.sent>0;}catch(error){delivery.email.error=String(error?.message||error).slice(0,300);}}
+ if(delivery.push.queued){try{const result=await processPushOutbox();delivery.push.sent=result.sent>0;}catch(error){delivery.push.error=String(error?.message||error).slice(0,300);}}
+ res.json({receipt:{id:receipt.id,review_status:receipt.review_status==='verified'?'approved':receipt.review_status},notifications:delivery});
 }));
 router.get('/finance/bank-account',permit('finance.manage'),wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_bank_accounts').select('id,bank_name,account_number,account_name,is_active,updated_at').order('updated_at',{ascending:false}).limit(20);
