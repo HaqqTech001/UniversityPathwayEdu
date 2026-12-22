@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendEmail, getMailer } from '../src/mail.js';
+import { sendEmail, getMailer, isMailerConfigured } from '../src/mail.js';
 
 const keys=['MAIL_PROVIDER','RESEND_API_KEY','MAIL_FROM','MAIL_FROM_NOREPLY','MAIL_FROM_SUPPORT','MAIL_FROM_ADMISSIONS','MAIL_FROM_NAME','MAIL_REPLY_TO','MAIL_REPLY_TO_NOREPLY','MAIL_REPLY_TO_SUPPORT','MAIL_REPLY_TO_ADMISSIONS','PUBLIC_WEB_URL'];
 const original=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
@@ -14,3 +14,5 @@ test('custom HTML is wrapped in the same brand shell',async t=>{configure();let 
 test('guardian emails use a distinct audience label and can include a secure CTA',async t=>{configure();let body;globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return{ok:true,status:200,json:async()=>({id:'guardian'})};};t.after(restore);await sendEmail({to:'guardian@example.com',subject:'Fee reminder',text:'Dear Parent,\n\nYour ward has an outstanding balance.',audience:'guardian',actionUrl:'https://www.pathwayeduconsult.com/student/portal#payments',actionLabel:'View payment details'});assert.match(body.html,/PARENT &amp; GUARDIAN COMMUNICATION/);assert.match(body.html,/View payment details/);});
 test('unsupported senders are rejected',async()=>{configure();await assert.rejects(sendEmail({to:'student@example.com',subject:'Bad',text:'Body',sender:'unknown'}),/Unsupported email sender/);restore();});
 test('Resend configuration remains required',()=>{configure();assert.deepEqual(getMailer(),{provider:'resend'});restore();});
+
+test('email configuration indicator matches the actual Resend sender requirements',()=>{configure();assert.equal(isMailerConfigured(),true);delete process.env.MAIL_FROM_NOREPLY;delete process.env.MAIL_FROM;assert.equal(isMailerConfigured(),false);process.env.MAIL_FROM='legacy@pathwayeduconsult.com';assert.equal(isMailerConfigured(),true);delete process.env.RESEND_API_KEY;assert.equal(isMailerConfigured(),false);process.env.RESEND_API_KEY='re_test_key';process.env.MAIL_PROVIDER='smtp';assert.equal(isMailerConfigured(),false);restore();});

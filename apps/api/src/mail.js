@@ -5,6 +5,12 @@ function required(key) {
 }
 
 // Resend uses HTTPS, avoiding SMTP port restrictions on Render free services.
+export function isMailerConfigured() {
+  return (process.env.MAIL_PROVIDER || 'resend') === 'resend'
+    && Boolean(process.env.RESEND_API_KEY?.trim())
+    && Boolean(process.env.MAIL_FROM_NOREPLY?.trim() || process.env.MAIL_FROM?.trim());
+}
+
 export function getMailer() {
   const provider = process.env.MAIL_PROVIDER || 'resend';
   if (provider !== 'resend') throw new Error('Unsupported mail provider: ' + provider + '. Configure MAIL_PROVIDER=resend.');
