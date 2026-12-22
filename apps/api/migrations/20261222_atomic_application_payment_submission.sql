@@ -8,7 +8,7 @@ alter table public.upec_application_payment_evidence
 -- pre-existing Finance evidence. The account-row lock closes concurrent upload races.
 create or replace function public.upec_guard_pending_application_receipt()
 returns trigger language plpgsql security definer
-set search_path = public, pg_temp as $
+set search_path = public, pg_temp as $$
 begin
  if new.application_id is null and new.review_status='pending' then
   perform 1 from public.local_accounts where id=new.student_account_id for update;
@@ -23,7 +23,7 @@ begin
  end if;
  return new;
 end
-$;
+$$;
 drop trigger if exists upec_application_payment_pending_guard on public.upec_application_payment_evidence;
 create trigger upec_application_payment_pending_guard
  before insert on public.upec_application_payment_evidence
