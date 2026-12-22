@@ -960,7 +960,7 @@ router.patch('/finance/application-receipts/:id/review',permit('finance.manage')
    ?'Your application fee receipt has been verified. You can now sign in to your University Pathway student portal and start or continue your programme application.'
    :'Your application fee receipt was not approved. Please open Payments in your student portal, review the rejection note if available, and submit a corrected receipt.';
   if(account?.email){
-   try{delivery.email.queued=await queueEmail({key:'application-payment:'+id+':'+statusText,to:account.email,subject:subject+' — University Pathway',text:'Hello,\\n\\n'+message+'\\n\\nReceipt reference: '+id+'\\n\\nStudent Portal: https://pathway-edu-opal.vercel.app/\\n\\nThank you,\\nFinance Team\\nUniversity Pathway'});}
+   try{delivery.email.queued=await queueEmail({key:'application-payment:'+id+':'+statusText,to:account.email,subject:subject+' — University Pathway',text:'Hello,\n\n'+message+'\n\nReceipt reference: '+id+'\n\nStudent Portal: https://pathway-edu-opal.vercel.app/\n\nThank you,\nFinance Team\nUniversity Pathway'});}
    catch(error){delivery.email.error=String(error?.message||error).slice(0,300);console.error('Application payment email queue failed:',error);}
   }else delivery.email.error='Student account has no email address.';
   try{delivery.push.queued=await queuePush({key:'application-payment:'+id+':'+statusText,to:receipt.student_account_id,title:subject,body:message,url:'/student/portal#applications',data:{type:'application-payment',receiptId:id,status:statusText}});}
