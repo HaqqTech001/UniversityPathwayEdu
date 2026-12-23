@@ -4,7 +4,7 @@ import {ArrowLeft,CalendarDays,CheckCircle2,Clock3,MapPin,LocateFixed,AlertCircl
 
 type AttendanceRecord={id:string;attendance_date:string;status:string;created_at:string;check_in_source?:string;location_verified?:boolean;location_accuracy_m?:number;notes?:string};
 type AttendanceBucket={label:string;present:number;absent:number};
-type AttendanceData={date:string;weekday:number;todayScheduled:boolean;todayRecord:AttendanceRecord|null;attendanceEnabled:boolean;locationConfigured:boolean;locationName:string;locationAddress:string;geofenceRadiusMeters:number;nextAttendanceDate:string|null;punctualityCutoff:string;metrics:{present:number;late:number;absent:number;percentage:number;eligibleDays:number};analytics:{week:AttendanceBucket[];month:AttendanceBucket[];year:AttendanceBucket[]};history:AttendanceRecord[]};
+type AttendanceData={date:string;weekday:number;todayScheduled:boolean;todayRecord:AttendanceRecord|null;attendanceEnabled:boolean;locationConfigured:boolean;locationName:string;locationAddress:string;geofenceRadiusMeters:number;maxLocationAccuracyMeters:number;nextAttendanceDate:string|null;punctualityCutoff:string;metrics:{present:number;late:number;absent:number;percentage:number;eligibleDays:number};analytics:{week:AttendanceBucket[];month:AttendanceBucket[];year:AttendanceBucket[]};history:AttendanceRecord[]};
 const API=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const prettyDate=(value?:string|null)=>value?new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeZone:'Africa/Lagos'}).format(new Date(value+'T12:00:00+01:00')):'Not available';
 const prettyTime=(value:string)=>value?new Intl.DateTimeFormat('en-NG',{hour:'numeric',minute:'2-digit',timeZone:'Africa/Lagos'}).format(new Date(value)):'';
@@ -36,16 +36,34 @@ export default function AttendanceTabView(){
  const markAttendance=()=>{
   if(!data?.attendanceEnabled||!data.todayScheduled||data.todayRecord||busy||data.weekday===7)return;
   if(!navigator.geolocation){setError('Your browser does not support location verification. Please use a supported browser.');return;}
+  const requiredAccuracy=data.maxLocationAccuracyMeters||50;
   setBusy(true);setLocating(true);setError('');
-  navigator.geolocation.getCurrentPosition(async position=>{
-   setLocating(false);
+  let watchId:number|null=null,timeoutId:number|null=null,finished=false,bestAccuracy=Infinity;
+  const stopWatching=()=>{if(watchId!==null)navigator.geolocation.clearWatch(watchId);if(timeoutId!==null)window.clearTimeout(timeoutId);};
+  const fail=(message:string)=>{if(finished)return;finished=true;stopWatching();setLocating(false);setBusy(false);setError(message);};
+  const submit=async(position:GeolocationPosition)=>{
+   if(finished)return;finished=true;stopWatching();setLocating(false);
    try{
-    const token=getStudentToken();const response=await fetch(API+'/api/student/attendance/check-in',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy})});
+    const token=getStudentToken();if(!token)throw new Error('Please sign in again before checking in.');
+    const response=await fetch(API+'/api/student/attendance/check-in',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy})});
     const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Attendance could not be marked.');
     await load();
    }catch(e){setError(e instanceof Error?e.message:'Attendance could not be marked.');}
    finally{setBusy(false);}
-  },e=>{setLocating(false);setBusy(false);setError(e.code===1?'Location permission is needed to verify that you are at Pathway. Please allow location access and try again.':e.code===2?'Your current location could not be determined. Move to an open area and try again.':'Location verification timed out. Please try again.');},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  };
+  try{
+   watchId=navigator.geolocation.watchPosition(position=>{
+    const accuracy=position.coords.accuracy;
+    if(Number.isFinite(accuracy)&&accuracy>0)bestAccuracy=Math.min(bestAccuracy,accuracy);
+    if(Number.isFinite(accuracy)&&accuracy>0&&accuracy<=requiredAccuracy)void submit(position);
+   },e=>{
+    fail(e.code===1?'Location permission is needed to verify that you are at Pathway. Allow location access for this site and try again.':e.code===2?'Your device could not determine its location. Turn on device location services, move to an open area and try again.':'GPS location timed out. Please try again with your device location services enabled.');
+   },{enableHighAccuracy:true,timeout:30000,maximumAge:0});
+   timeoutId=window.setTimeout(()=>{
+    if(bestAccuracy<Infinity)fail('Your best GPS reading was '+Math.round(bestAccuracy)+' metres accuracy. Attendance requires '+requiredAccuracy+' metres or better. Use a phone with precise location/GPS enabled, move outdoors briefly, then retry. The school boundary has not been relaxed.');
+    else fail('Your device did not return a GPS reading. Turn on device location services and allow precise location for this site, then retry.');
+   },30000);
+  }catch(e){fail(e instanceof Error?e.message:'Unable to start GPS location. Please check your browser permissions.');}
  };
  if(loading)return <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading your attendance…</div>;
  if(error&&!data)return <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900"><AlertCircle className="mb-2" size={22}/>{error}<button onClick={()=>{setLoading(true);void load();}} className="ml-3 font-bold underline">Try again</button></div>;
