@@ -462,6 +462,9 @@ router.post('/finance/programme-rates',permit('finance.manage'),wrap(async(req,r
    if(accounts.error)throw accounts.error;
    for(const account of accounts.data||[]){
     if(!account.email||!account.verified_at)continue;
+    const matchingInvoices=await db.from('upec_student_monthly_fees').select('id').eq('student_account_id',account.id).eq('programme_code',data.programme_code).eq('delivery_mode',data.delivery_mode).eq('study_track',data.study_track).lte('billing_month',data.effective_month).limit(1);
+    if(matchingInvoices.error)throw matchingInvoices.error;
+    if(!matchingInvoices.data?.length)continue;
     const previousRates=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',data.programme_code).eq('delivery_mode',data.delivery_mode).eq('study_track',data.study_track).lt('effective_month',data.effective_month).order('effective_month',{ascending:false}).limit(1);
     if(previousRates.error)throw previousRates.error;
     const letter=studentLessonFeeChangeEmail({name:account.full_name,studentName:account.full_name||'Student',programme:data.programme_code,deliveryMode:data.delivery_mode,studyTrack:data.study_track,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
