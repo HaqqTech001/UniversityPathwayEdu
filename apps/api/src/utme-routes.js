@@ -236,7 +236,8 @@ const practiceScore=(snapshot,answers)=>{
  const subjects=Object.values(bySubject).map(row=>({...row,score:row.total?Math.round(row.correct/row.total*100):0}));
  const total=subjects.reduce((sum,row)=>sum+row.total,0);
  const correct=subjects.reduce((sum,row)=>sum+row.correct,0);
- return {subjects,totalQuestions:total,correct,answered:subjects.reduce((sum,row)=>sum+row.answered,0),score:total?Math.round(correct/total*100):0};
+ const isFullJamb=snapshot.length===180&&subjects.length===4&&subjects.some(row=>row.subject==='english'&&row.total===60)&&subjects.filter(row=>row.subject!=='english').every(row=>row.total===40);
+ return {subjects,totalQuestions:total,correct,answered:subjects.reduce((sum,row)=>sum+row.answered,0),score:total?Math.round(correct/total*100):0,...(isFullJamb?{jambScore:Math.round(correct/180*400)}:{})};
 };
 const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
  id:question.id,subject:question.subject,prompt:question.prompt,options:question.options,
