@@ -230,17 +230,20 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
     const apiUrl=import.meta.env.VITE_API_URL||'http://localhost:4000';
     const base=apiUrl.endsWith('/')?apiUrl.slice(0,-1):apiUrl;
     const checkAccess=async()=>{
-      if(protectedStudentTab)setStudentAccess('checking');
       try{
         const response=await fetch(base+'/api/student/access',{
           headers:{Authorization:'Bearer '+token},
           cache:'no-store'
         });
         const data=await response.json().catch(()=>({}));
-        if(!response.ok)throw new Error('Access check failed');
-        if(!cancelled)setStudentAccess(data.approved?'approved':'restricted');
+        if(!response.ok){
+          if(!cancelled)setStudentAccess('error');
+          return;
+        }
+        if(!cancelled)setStudentAccess(data.approved===true?'approved':'restricted');
       }catch{
-        if(!cancelled)setStudentAccess('error');
+        // A temporary network failure must not re-lock modules that were already confirmed as accessible.
+        if(!cancelled)setStudentAccess(current=>current==='approved'?'approved':'error');
       }
     };
     void checkAccess();
