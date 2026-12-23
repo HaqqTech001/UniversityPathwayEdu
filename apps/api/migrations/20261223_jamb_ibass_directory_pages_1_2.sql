@@ -44,4 +44,12 @@ values
 ('AL-HIKMAH UNIVERSITY, ILORIN, KWARA STATE','university','Kwara','https://ibass.jamb.gov.ng/brochure-courses?id=43&school=AL-HIKMAH%20UNIVERSITY%2C%20ILORIN%2C%20KWARA%20STATE',true,now(),'Institution listing and official brochure link captured from the JAMB IBASS directory. Course requirements must be checked separately against the linked institution brochure.',true,'jamb_ibass','43',null,null,true),
 ('AL-IBADAN COLLEGE OF EDUCATION, IBADAN, OYO STATE','college_of_education','Oyo','https://ibass.jamb.gov.ng/brochure-courses?id=44&school=AL-IBADAN%20COLLEGE%20OF%20EDUCATION%2C%20IBADAN%2C%20OYO%20STATE',true,now(),'Institution listing and official brochure link captured from the JAMB IBASS directory. Course requirements must be checked separately against the linked institution brochure.',true,'jamb_ibass','44',null,null,true),
 ('AL-QALAM UNIVERSITY, KATSINA, KATSINA STATE','university','Katsina','https://ibass.jamb.gov.ng/brochure-courses?id=45&school=AL-QALAM%20UNIVERSITY%2C%20KATSINA%2C%20KATSINA%20STATE',true,now(),'Institution listing and official brochure link captured from the JAMB IBASS directory. Course requirements must be checked separately against the linked institution brochure.',true,'jamb_ibass','45',null,null,true)
-on conflict do nothing;
+on conflict (lower(institution_name),institution_type) do update
+ set official_source_reference=excluded.official_source_reference,
+     source_verified=true,
+     source_checked_at=now(),
+     verification_notes=excluded.verification_notes,
+     identity_source='jamb_ibass',
+     external_source_id=excluded.external_source_id,
+     jamb_listing_verified=true,
+     active=true;
