@@ -237,7 +237,8 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
         });
         const data=await response.json().catch(()=>({}));
         if(!response.ok){
-          if(!cancelled)setStudentAccess('error');
+          // Preserve a previously confirmed approval during temporary API/auth/network failures.
+          if(!cancelled)setStudentAccess(current=>current==='approved'?'approved':'error');
           return;
         }
         if(!cancelled)setStudentAccess(data.approved===true?'approved':'restricted');
