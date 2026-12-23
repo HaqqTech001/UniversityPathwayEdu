@@ -703,7 +703,7 @@ router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
  const programmeId=typeof req.query.programmeId==='string'?req.query.programmeId.trim():'';
  if(institutionId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(institutionId))return res.status(400).json({error:'Choose a valid institution.'});
  if(programmeId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(programmeId))return res.status(400).json({error:'Choose a valid programme.'});
- let institutionQuery=db.from('upec_jamb_institutions').select('id,institution_name,institution_type,state_name,official_source_reference').eq('active',true).eq('source_verified',true).order('institution_name').limit(2000);
+ let institutionQuery=db.from('upec_jamb_institutions').select('id,institution_name,institution_type,state_name,official_source_reference,identity_source,external_source_id,ownership_type,official_website,jamb_listing_verified').eq('active',true).eq('source_verified',true).order('institution_name').limit(2000);
  if(institutionId)institutionQuery=institutionQuery.eq('id',institutionId);
  const {data:institutions,error:institutionError}=await institutionQuery;
  if(institutionError)throw institutionError;
