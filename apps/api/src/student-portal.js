@@ -711,9 +711,19 @@ router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
  if(!institutionId)return res.json({year,institutions:institutions||[],programmes:[]});
  let programmeQuery=db.from('upec_jamb_programmes').select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified').eq('institution_id',institutionId).eq('exam_year',year).eq('active',true).order('programme_name').limit(5000);
  if(programmeId)programmeQuery=programmeQuery.eq('id',programmeId);
- const {data:programmeRows,error:programmeError}=await programmeQuery;
+ const {data:exactYearRows,error:programmeError}=await programmeQuery;
  if(programmeError)throw programmeError;
- const programmes=programmeRows||[];
+ let programmes=exactYearRows||[];
+ // When the requested session has not yet been loaded, show the latest brochure course names
+ // as unconfirmed discovery only. Never reuse its older UTME/O'Level rules for the selected year.
+ if(!programmes.length&&!programmeId){
+  const {data:discovered,error:discoveryError}=await db.from('upec_jamb_programmes')
+   .select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified')
+   .eq('institution_id',institutionId).eq('active',true).order('exam_year',{ascending:false}).order('programme_name').limit(5000);
+  if(discoveryError)throw discoveryError;
+  const latestYear=discovered?.[0]?.exam_year;
+  programmes=(discovered||[]).filter(row=>row.exam_year===latestYear).map(row=>({...row,source_verified:false,entry_requirements_source_verified:false}));
+ }
  if(programmeId&&!programmes.length)return res.status(404).json({error:'Verified programme not found for this institution and year.'});
  const ids=programmes.map(row=>row.id);
  let combinations=[];
