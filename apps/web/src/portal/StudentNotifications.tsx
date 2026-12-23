@@ -92,21 +92,19 @@ export default function StudentNotifications(){
   const openNotification=async(item:Item)=>{
     if(workingKey)return;
     const target=item.targetTab||(item.type==='fees'?'payments':item.type==='examination'?'cbt':item.type==='application'?'applications':item.type==='notice'?'notices':'overview');
+    // Navigate to the relevant portal module first, then persist the read receipt.
+    window.location.hash=target;
     const token=getStudentToken();
     if(!item.read&&token){
-      setWorkingKey(item.key);setError('');
+      setWorkingKey(item.key);
       try{
         await upecAuthApi.markNotificationRead(token,item.key);
         setItems(current=>current.map(n=>n.key===item.key?{...n,read:true}:n));
         window.dispatchEvent(new Event('upec-notifications-changed'));
-      }catch(e){
-        setError(e instanceof Error?e.message:'Unable to mark this notification as read. Please try again.');
-        setWorkingKey('');
-        return;
-      }
-      setWorkingKey('');
+      }catch{
+        window.dispatchEvent(new Event('upec:student-notifications-refresh-request'));
+      }finally{setWorkingKey('');}
     }
-    window.location.hash=target;
   };
 
   const markAll=async()=>{
