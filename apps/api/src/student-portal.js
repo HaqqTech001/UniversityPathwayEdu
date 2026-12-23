@@ -29,72 +29,85 @@ const attendanceDateInLagos=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Afric
 const attendanceWeekday=(date)=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()||7;};
 const attendanceDistanceMeters=(lat1,lon1,lat2,lon2)=>{const rad=v=>v*Math.PI/180,R=6371000,dLat=rad(lat2-lat1),dLon=rad(lon2-lon1),a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(a));};
 const attendanceSchedule=async(accountId)=>{
- const {data:apps,error:appsError}=await db.from('local_student_applications').select('programme,academic_session,submitted_at,form_data').eq('account_id',accountId).eq('status','approved').order('submitted_at',{ascending:false}).limit(20);
- if(appsError)throw appsError;
- if(!apps?.length)return {approved:false,plans:[],timetable:[],programmeIds:[]};
+ const {data:apps,error}=await db.from('local_student_applications').select('programme,submitted_at,form_data').eq('account_id',accountId).eq('status','approved').order('submitted_at',{ascending:false}).limit(20);
+ if(error)throw error;
+ if(!apps?.length)return {approved:false,programmeIds:[],approvedSince:null};
  const physicalApps=apps.filter(app=>app.form_data?.coachingMode!=='online');
+ if(!physicalApps.length)return {approved:false,programmeIds:[],approvedSince:null};
  const programmeCodes=[...new Set(physicalApps.map(a=>a.programme).filter(Boolean))];
  const {data:programmes,error:programmeError}=await db.from('upec_academic_programmes').select('id,code,name').in('code',programmeCodes);
  if(programmeError)throw programmeError;
- const programmeIds=(programmes||[]).map(p=>p.id);
- if(!programmeIds.length)return {approved:true,plans:[],timetable:[],programmeIds:[]};
- const {data:plans,error:plansError}=await db.from('upec_academic_timetable_plans').select('id,programme_id,learning_mode,title').in('programme_id',programmeIds).eq('learning_mode','physical');
- if(plansError)throw plansError;
- const planIds=(plans||[]).map(p=>p.id);
- if(!planIds.length)return {approved:true,plans:plans||[],timetable:[],programmeIds};
- const {data:timetable,error:timetableError}=await db.from('upec_academic_timetable').select('id,plan_id,weekday,starts_at,ends_at,subject_id,room,learning_mode').in('plan_id',planIds);
- if(timetableError)throw timetableError;
- return {approved:true,plans:plans||[],timetable:timetable||[],programmeIds,approvedSince:physicalApps[0]?.submitted_at||null};
+ return {approved:true,programmeIds:(programmes||[]).map(p=>p.id),approvedSince:physicalApps[0]?.submitted_at||null};
+};
+const attendanceDateAtUTC=(value)=>value.toISOString().slice(0,10);
+const attendanceDateOffset=(date,offset)=>{const [y,m,d]=date.split('-').map(Number);return attendanceDateAtUTC(new Date(Date.UTC(y,m-1,d+offset)));};
+const attendanceDateRange=(start,end)=>{
+ const dates=[];const [sy,sm,sd]=start.split('-').map(Number),[ey,em,ed]=end.split('-').map(Number);
+ for(let t=Date.UTC(sy,sm-1,sd),last=Date.UTC(ey,em-1,ed);t<=last;t+=86400000)dates.push(attendanceDateAtUTC(new Date(t)));
+ return dates;
+};
+const attendanceCountsFor=(dates,records,today)=>{
+ const byDate=new Map(records.map(row=>[row.attendance_date,row]));
+ return dates.map(date=>{
+  const weekday=attendanceWeekday(date),row=byDate.get(date),past=date<today;
+  const present=Boolean(row&&['present','late'].includes(row.status));
+  const absent=weekday>=1&&weekday<=5&&Boolean(row?.status==='absent'||(!row&&past));
+  return {date,present:present?1:0,absent:absent?1:0};
+ });
 };
 router.get('/attendance',wrap(async(req,res)=>{
  const date=attendanceDateInLagos(),weekday=attendanceWeekday(date);
  const schedule=await attendanceSchedule(req.actor.sub);
- if(!schedule.approved)return res.status(403).json({code:'ADMISSION_REQUIRED',error:'Attendance becomes available after your programme application is approved.'});
- const own=[];
- for(let offset=0;offset<20000;offset+=1000){
-  const {data:records,error}=await db.from('upec_academic_attendance')
-   .select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode')
-   .eq('student_id',req.actor.sub).order('attendance_date',{ascending:false}).range(offset,offset+999);
-  if(error)throw error;
-  own.push(...(records||[]));
-  if(!records||records.length<1000)break;
+ if(!schedule.approved)return res.status(403).json({code:'ADMISSION_REQUIRED',error:'Attendance becomes available after your programme application is approved for an on-campus programme.'});
+ const {data:records,error:recordsError}=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',req.actor.sub).order('attendance_date',{ascending:false}).limit(20000);
+ if(recordsError)throw recordsError;
+ const own=records||[];
+ const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):date;
+ const weekdaysToClose=attendanceDateRange(earliest,attendanceDateOffset(date,-1)).filter(day=>{const d=attendanceWeekday(day);return d>=1&&d<=5&&!own.some(row=>row.attendance_date===day);});
+ if(weekdaysToClose.length&&schedule.programmeIds[0]){
+  const absenceRows=weekdaysToClose.map(day=>({class_id:null,programme_id:schedule.programmeIds[0],learning_mode:'physical',student_id:req.actor.sub,attendance_date:day,status:'absent',notes:'Automatically marked absent because no attendance check-in was recorded before the day ended.'}));
+  const inserted=await db.from('upec_academic_attendance').insert(absenceRows).select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode');
+  if(inserted.error&&inserted.error.code!=='23505')throw inserted.error;
+  if(inserted.data?.length){
+   own.push(...inserted.data);
+   const auditRows=inserted.data.map(row=>({attendance_id:row.id,actor_account_id:req.actor.sub,actor_role:'system',action:'created',new_status:'absent',reason:'Automatically closed a missed weekday attendance check-in.'}));
+   const audit=await db.from('upec_academic_attendance_audit').insert(auditRows);
+   if(audit.error)console.error('Automatic absence audit write failed:',audit.error.message);
+  }
  }
- const scheduleDays=[...new Set(schedule.timetable.filter(t=>t.learning_mode==='physical').map(t=>t.weekday).filter(day=>day>=1&&day<=6))].sort((a,b)=>a-b);
- const todayScheduled=scheduleDays.includes(weekday),todayRecord=own.find(r=>r.attendance_date===date)||null;
- const todayRows=schedule.timetable.filter(t=>t.weekday===weekday&&t.weekday>=1&&t.weekday<=6&&t.learning_mode==='physical');
+ const todayRecord=own.find(row=>row.attendance_date===date)||null;
  const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
  const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
- const timezoneConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
- const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&timezoneConfigured;
- const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):date;
- const [sy,sm,sd]=earliest.split('-').map(Number),[ey,em,ed]=date.split('-').map(Number);
- const start=Date.UTC(sy,sm-1,sd),end=Date.UTC(ey,em-1,ed);
- const eligibleDates=[];
- for(let t=start;t<=end;t+=86400000){const d=new Date(t),day=d.getUTCDay()||7;if(scheduleDays.includes(day))eligibleDates.push(d.toISOString().slice(0,10));}
- const completedDays=eligibleDates.filter(d=>d<date||Boolean(own.find(r=>r.attendance_date===d)));
- const eligibleCountedDays=completedDays.filter(d=>own.find(r=>r.attendance_date===d)?.status!=='excused');
- const attendedDays=own.filter(r=>['present','late'].includes(r.status)&&eligibleCountedDays.includes(r.attendance_date)).length;
- const recordedScheduledDays=new Set(own.map(r=>r.attendance_date).filter(d=>eligibleDates.includes(d)));
- const absentDates=completedDays.filter(d=>!recordedScheduledDays.has(d));
- const present=own.filter(r=>r.status==='present'&&eligibleDates.includes(r.attendance_date)).length,late=own.filter(r=>r.status==='late'&&eligibleDates.includes(r.attendance_date)).length;
- const nextDays=scheduleDays.map(day=>({day,delta:(day-weekday+7)%7||7})).sort((a,b)=>a.delta-b.delta);
- const next=todayScheduled&&!todayRecord?{delta:0}:nextDays[0];
- const nextDate=next?new Date(Date.UTC(ey,em-1,ed+next.delta)).toISOString().slice(0,10):null;
- res.json({
-  date,weekday,todayScheduled,todayRecord,attendanceEnabled,locationConfigured:timezoneConfigured,
-  locationName:'Pathway Educational Consult',
-  locationAddress:'23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State, Nigeria',
-  geofenceRadiusMeters:configuredRadius,scheduleDays,todaySchedule:todayRows,nextAttendanceDate:nextDate,
-  metrics:{present,late,absent:own.filter(r=>r.status==='absent'&&eligibleDates.includes(r.attendance_date)).length+absentDates.length,excused:own.filter(r=>r.status==='excused'&&eligibleDates.includes(r.attendance_date)).length,percentage:eligibleCountedDays.length?Math.round(attendedDays/eligibleCountedDays.length*100):0,eligibleDays:eligibleCountedDays.length},
-  history:own
+ const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
+ const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&locationConfigured;
+ const calendarStart=earliest<=date?earliest:date;
+ const allDates=attendanceDateRange(calendarStart,date);
+ const countedDates=allDates.filter(day=>attendanceWeekday(day)>=1&&attendanceWeekday(day)<=6);
+ const effective=attendanceCountsFor(countedDates,own,date);
+ const present=effective.reduce((sum,item)=>sum+item.present,0),absent=effective.reduce((sum,item)=>sum+item.absent,0);
+ const late=own.filter(row=>row.status==='late'&&countedDates.includes(row.attendance_date)).length;
+ const [year,month]=date.split('-').map(Number);
+ const monthStart=year+'-'+String(month).padStart(2,'0')+'-01',monthEnd=attendanceDateAtUTC(new Date(Date.UTC(year,month,0)));
+ const monthDates=attendanceDateRange(monthStart,monthEnd).filter(day=>day<=date&&attendanceWeekday(day)!==7);
+ const monthStats=attendanceCountsFor(monthDates,own,date).map(item=>({label:String(Number(item.date.slice(8,10))),present:item.present,absent:item.absent}));
+ const mondayOffset=weekday===7?-6:1-weekday,weekStart=attendanceDateOffset(date,mondayOffset);
+ const weekDates=attendanceDateRange(weekStart,attendanceDateOffset(weekStart,5)),weekLabels=['Mon','Tue','Wed','Thu','Fri','Sat'];
+ const weekStats=attendanceCountsFor(weekDates,own,date).map((item,index)=>({label:weekLabels[index],present:item.present,absent:item.absent}));
+ const yearStats=Array.from({length:12},(_,index)=>{
+  const m=index+1,start=year+'-'+String(m).padStart(2,'0')+'-01',end=attendanceDateAtUTC(new Date(Date.UTC(year,m,0)));
+  const days=attendanceDateRange(start,end).filter(day=>day<=date&&attendanceWeekday(day)!==7),counts=attendanceCountsFor(days,own,date);
+  return {label:new Date(Date.UTC(year,index,1)).toLocaleDateString('en-NG',{month:'short',timeZone:'UTC'}),present:counts.reduce((sum,item)=>sum+item.present,0),absent:counts.reduce((sum,item)=>sum+item.absent,0)};
  });
+ const nextAttendanceDate=attendanceDateOffset(date,weekday===6?2:1);
+ res.json({date,weekday,todayScheduled:weekday>=1&&weekday<=6,todayRecord,attendanceEnabled,locationConfigured,locationName:'Pathway Educational Consult',locationAddress:'23 Olaiya Street, Sawmill Garage, Ilorin, Kwara State, Nigeria',geofenceRadiusMeters:configuredRadius,scheduleDays:[1,2,3,4,5,6],todaySchedule:[],nextAttendanceDate,punctualityCutoff:'08:30',metrics:{present,late,absent,percentage:present+absent?Math.round(present/(present+absent)*100):0,eligibleDays:present+absent},analytics:{week:weekStats,month:monthStats,year:yearStats},history:own.filter(row=>attendanceWeekday(row.attendance_date)!==7)});
 }));
 router.post('/attendance/check-in',wrap(async(req,res)=>{
  const date=attendanceDateInLagos(),weekday=attendanceWeekday(date),{latitude,longitude,accuracy}=req.body||{};
  const schedule=await attendanceSchedule(req.actor.sub);
  if(!schedule.approved)return res.status(403).json({code:'ADMISSION_REQUIRED',error:'Attendance becomes available after your programme application is approved.'});
- const dayRows=schedule.timetable.filter(t=>t.weekday===weekday&&t.weekday>=1&&t.weekday<=6&&t.learning_mode==='physical');
- if(!dayRows.length)return res.status(409).json({code:'NOT_SCHEDULED',error:weekday===7?'There are no Sunday attendance sessions.':'You do not have a scheduled physical class today.'});
+ if(weekday===7)return res.status(409).json({code:'SUNDAY_CLOSED',error:'Sunday is a rest day. Attendance resumes on Monday.'});
+ if(weekday<1||weekday>6)return res.status(409).json({code:'NOT_SCHEDULED',error:'Attendance is not available today.'});
+ if(!schedule.programmeIds[0])return res.status(409).json({code:'PROGRAMME_NOT_READY',error:'Your approved programme record is not ready for attendance. Please contact the school office.'});
  const lat=Number(process.env.ATTENDANCE_LATITUDE),lon=Number(process.env.ATTENDANCE_LONGITUDE);
  const radius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),maxAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
  if(process.env.ATTENDANCE_GEOFENCE_ENABLED!=='true'||!process.env.ATTENDANCE_LATITUDE?.trim()||!process.env.ATTENDANCE_LONGITUDE?.trim()||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||!Number.isFinite(radius)||radius<=0||!Number.isFinite(maxAccuracy)||maxAccuracy<=0)return res.status(503).json({code:'LOCATION_NOT_CONFIGURED',error:'On-campus attendance is being prepared. Location verification will be available once the school pin has been configured.'});
@@ -104,17 +117,19 @@ router.post('/attendance/check-in',wrap(async(req,res)=>{
  const existing=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at').eq('student_id',req.actor.sub).eq('attendance_date',date).maybeSingle();
  if(existing.error)throw existing.error;
  if(existing.data)return res.status(409).json({code:'ALREADY_MARKED',error:'Your attendance has already been marked for today.',attendance:existing.data});
- const plan=schedule.plans.find(p=>dayRows.some(t=>t.plan_id===p.id));
+ const localTimeParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+ const localHour=Number(localTimeParts.find(part=>part.type==='hour')?.value||0),localMinute=Number(localTimeParts.find(part=>part.type==='minute')?.value||0);
+ const status=localHour*60+localMinute<510?'present':'late';
  const {data:record,error}=await db.from('upec_academic_attendance').insert({
-  class_id:null,programme_id:plan?.programme_id||schedule.programmeIds[0],learning_mode:'physical',
-  student_id:req.actor.sub,attendance_date:date,status:'present',notes:'Student self check-in; on-campus location verified.',
+  class_id:null,programme_id:schedule.programmeIds[0],learning_mode:'physical',
+  student_id:req.actor.sub,attendance_date:date,status,notes:'Student self check-in; on-campus location verified. Punctuality: '+(status==='present'?'on time':'late')+'.',
   check_in_source:'student',location_verified:true,latitude,longitude,location_accuracy_m:accuracy
  }).select('id,attendance_date,status,created_at,location_verified,location_accuracy_m').single();
  if(error?.code==='23505')return res.status(409).json({code:'ALREADY_MARKED',error:'Your attendance has already been marked for today.'});
  if(error)throw error;
- const audit=await db.from('upec_academic_attendance_audit').insert({attendance_id:record.id,actor_account_id:req.actor.sub,actor_role:'student',action:'created',new_status:'present',reason:'Verified student self check-in.'});
+ const audit=await db.from('upec_academic_attendance_audit').insert({attendance_id:record.id,actor_account_id:req.actor.sub,actor_role:'student',action:'created',new_status:status,reason:'Verified student self check-in; punctuality status: '+status+'.'});
  if(audit.error)console.error('Attendance audit write failed:',audit.error.message);
- res.status(201).json({message:'Attendance marked successfully. You’re present! Great job showing up today.',attendance:record});
+ res.status(201).json({message:status==='present'?'Attendance marked successfully. You’re present and punctual! Great job showing up today.':'Attendance marked successfully. You’re present, but your check-in was after 8:30 a.m. and is recorded as late.',attendance:record});
 }));
 
 // An account holder is an applicant until at least one programme application is approved.

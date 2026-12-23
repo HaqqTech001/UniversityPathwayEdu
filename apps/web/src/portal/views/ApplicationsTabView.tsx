@@ -61,6 +61,7 @@ export default function ApplicationsTabView({
   const [paymentVerifiedForModal, setPaymentVerifiedForModal] = useState(false);
   const [applicationPaymentStatus, setApplicationPaymentStatus] = useState<'checking'|'unpaid'|'pending'|'verified'|'rejected'>('checking');
   const [paymentStatusError, setPaymentStatusError] = useState('');
+  const [hasSubmittedApplicationRecord, setHasSubmittedApplicationRecord] = useState(Boolean(currentUser.application && ['submitted','under_review','approved','completed','action_required'].includes(String(currentUser.application.status).toLowerCase())));
   const [showPaymentUnlock, setShowPaymentUnlock] = useState(false);
   const refreshApplicationPaymentStatus = async () => {
     const token = getStudentToken();
@@ -85,6 +86,29 @@ export default function ApplicationsTabView({
     window.addEventListener('focus', refresh);
     window.addEventListener('upec:application-payment-updated', refresh);
     return () => { window.clearInterval(interval); window.removeEventListener('focus', refresh); window.removeEventListener('upec:application-payment-updated', refresh); };
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    let active = true;
+    const token = getStudentToken();
+    if (!token) { setHasSubmittedApplicationRecord(false); return; }
+    const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const refreshApplications = async () => {
+      try {
+        const response = await fetch(base + '/api/student/applications/list', { headers: { Authorization: 'Bearer ' + token } });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not check application status.');
+        const applications = Array.isArray(result.applications) ? result.applications : [];
+        if (active) setHasSubmittedApplicationRecord(applications.some((item: any) => ['submitted','under_review','approved','completed','action_required'].includes(String(item.status || '').toLowerCase())));
+      } catch {
+        if (active) setHasSubmittedApplicationRecord(true);
+      }
+    };
+    void refreshApplications();
+    const refresh = () => { void refreshApplications(); };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('upec:application-submitted', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); window.removeEventListener('upec:application-submitted', refresh); };
   }, [currentUser.id]);
 
   // Freeze the dashboard while the application wizard is open.
@@ -433,7 +457,7 @@ export default function ApplicationsTabView({
               <div className="w-14 h-14 rounded-2xl bg-[#edf3ff] text-[#2456a0] flex items-center justify-center mx-auto mb-4">
                 <GraduationCap size={28} />
               </div>
-              {startedDrafts.some(item => item.status === 'not_completed') ? (
+              {startedDrafts.some(item => item.status === 'not_completed') && !hasSubmittedApplicationRecord ? (
                 <>
                   <h2 className="text-lg font-bold text-[#111A43]">Application in Progress</h2>
                   <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">You have started your programme application but have not submitted it yet. Continue to complete the remaining steps.</p>
