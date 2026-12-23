@@ -724,7 +724,14 @@ router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
   const latestYear=discovered?.[0]?.exam_year;
   programmes=(discovered||[]).filter(row=>row.exam_year===latestYear).map(row=>({...row,source_verified:false,entry_requirements_source_verified:false}));
  }
- if(programmeId&&!programmes.length)return res.status(404).json({error:'Verified programme not found for this institution and year.'});
+ if(programmeId&&!programmes.length){
+  const {data:discovered,error:discoveryError}=await db.from('upec_jamb_programmes')
+   .select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified')
+   .eq('id',programmeId).eq('institution_id',institutionId).eq('active',true).maybeSingle();
+  if(discoveryError)throw discoveryError;
+  if(discovered)programmes=[{...discovered,source_verified:false,entry_requirements_source_verified:false}];
+ }
+ if(programmeId&&!programmes.length)return res.status(404).json({error:'This course is not listed for the selected institution.'});
  const ids=programmes.map(row=>row.id);
  let combinations=[];
  if(ids.length){
