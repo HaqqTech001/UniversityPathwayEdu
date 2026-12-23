@@ -309,11 +309,14 @@ export default function CbtExamWizard() {
             const options=['a','b','c','d'].map(k=>raw.options?.[k]??raw.options?.[k.toUpperCase()]);
             const answer='abcd'.indexOf(String(raw.correctAnswer||'').toLowerCase());
             if(!raw.id||!String(raw.text||raw.questionHtml||'').trim()||options.some(v=>typeof v!=='string'||!v.trim())||answer<0)return null;
-            const explanation=String(raw.explanation||raw.solution||raw.rationale||raw.answerExplanation||'').trim();
-            const solutionSteps=Array.isArray(raw.solutionSteps)?raw.solutionSteps.map((step:any)=>String(step).trim()).filter(Boolean):[];
+            const explanation=String(raw.explanation||raw.explanationHtml||raw.solution||raw.solutionText||raw.solution_text||raw.solutionExplanation||raw.answerExplanation||raw.answer_explanation||raw.rationale||raw.workedSolution||raw.worked_solution||'').trim();
+            const rawSteps=raw.solutionSteps||raw.solution_steps;
+            const solutionSteps=Array.isArray(rawSteps)?rawSteps.map((step:any)=>String(step).trim()).filter(Boolean):typeof rawSteps==='string'?rawSteps.split(/\\r?\\n/).map((step:string)=>step.trim()).filter(Boolean):[];
             return {id:String(raw.id),subject,topic:'Historical UTME '+historicalYear,prompt:String(raw.text||raw.questionHtml),options:options as string[],answer,explanation, ...(solutionSteps.length?{solutionSteps}: {})} as CbtQuestion;
           }).filter((q:CbtQuestion|null):q is CbtQuestion=>q!==null);
           const distinct=[...new Map(items.map(q=>[q.id,q])).values()];
+          const withoutSolutions=distinct.filter(q=>!q.explanation?.trim()&&!q.solutionSteps?.length);
+          if(withoutSolutions.length)throw Error(subject+' has '+withoutSolutions.length+' question(s) without an educator/provider-supplied solution. These cannot be included in a correction-ready paper yet.');
           const required=historicalLength==='full'?(subject==='Use of English'?60:40):5;
           if(distinct.length<required)throw Error(subject+' returned '+distinct.length+' valid distinct questions; '+required+' required for '+(historicalLength==='full'?'a full mock':'a drill')+'. Try a different historical year.');
           return shuffledPracticePool(distinct,historicalLength==='full'?required:Math.min(20,distinct.length));
