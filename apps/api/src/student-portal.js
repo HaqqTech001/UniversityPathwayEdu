@@ -29,7 +29,7 @@ const attendanceDateInLagos=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Afric
 const attendanceWeekday=(date)=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()||7;};
 const attendanceDistanceMeters=(lat1,lon1,lat2,lon2)=>{const rad=v=>v*Math.PI/180,R=6371000,dLat=rad(lat2-lat1),dLon=rad(lon2-lon1),a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(a));};
 const attendanceSchedule=async(accountId)=>{
- const {data:apps,error}=await db.from('local_student_applications').select('programme,submitted_at,updated_at,form_data').eq('account_id',accountId).eq('status','approved').order('submitted_at',{ascending:false}).limit(20);
+ const {data:apps,error}=await db.from('local_student_applications').select('id,programme,submitted_at,form_data').eq('account_id',accountId).eq('status','approved').order('submitted_at',{ascending:false}).limit(20);
  if(error)throw error;
  if(!apps?.length)return {approved:false,programmeIds:[],approvedSince:null};
  const physicalApps=apps.filter(app=>app.form_data?.coachingMode!=='online');
@@ -37,7 +37,21 @@ const attendanceSchedule=async(accountId)=>{
  const programmeCodes=[...new Set(physicalApps.map(a=>a.programme).filter(Boolean))];
  const {data:programmes,error:programmeError}=await db.from('upec_academic_programmes').select('id,code,name').in('code',programmeCodes);
  if(programmeError)throw programmeError;
- return {approved:true,programmeIds:(programmes||[]).map(p=>p.id),approvedSince:physicalApps[0]?.updated_at||physicalApps[0]?.submitted_at||null};
+ // The application row has no updated_at column. Use the immutable approval
+ // transition timestamp from the review audit so absences never predate approval.
+ const applicationIds=physicalApps.map(app=>app.id);
+ const {data:approvals,error:approvalError}=await db.from('local_application_reviews')
+  .select('application_id,created_at')
+  .in('application_id',applicationIds)
+  .eq('new_status','approved')
+  .order('created_at',{ascending:true});
+ if(approvalError)throw approvalError;
+ const approvedAtByApplication=new Map();
+ for(const approval of approvals||[])if(!approvedAtByApplication.has(approval.application_id))approvedAtByApplication.set(approval.application_id,approval.created_at);
+ const approvalDates=physicalApps.map(app=>approvedAtByApplication.get(app.id)).filter(Boolean).sort();
+ // Legacy approvals without an audit timestamp begin counting from today (fail-safe).
+ const approvedSince=approvalDates[0]||new Date().toISOString();
+ return {approved:true,programmeIds:(programmes||[]).map(p=>p.id),approvedSince};
 };
 const attendanceDateAtUTC=(value)=>value.toISOString().slice(0,10);
 const attendanceDateOffset=(date,offset)=>{const [y,m,d]=date.split('-').map(Number);return attendanceDateAtUTC(new Date(Date.UTC(y,m-1,d+offset)));};
