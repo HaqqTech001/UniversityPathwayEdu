@@ -277,14 +277,14 @@ router.get('/students/:id/attendance',permit('applications.read'),wrap(async(req
  const today=attendanceTodayLagos(),weekday=attendanceWeekdayFor(today);
  const [account,applications,attendance]=await Promise.all([
   db.from('local_accounts').select('id').eq('id',id).maybeSingle(),
-  db.from('local_student_applications').select('programme,status,submitted_at,form_data').eq('account_id',id).eq('status','approved').order('submitted_at',{ascending:false}).limit(20),
+  db.from('local_student_applications').select('programme,status,submitted_at,updated_at,form_data').eq('account_id',id).eq('status','approved').order('submitted_at',{ascending:false}).limit(20),
   db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',id).order('attendance_date',{ascending:false}).limit(20000)
  ]);
  for(const result of [account,applications,attendance])if(result.error)throw result.error;
  if(!account.data)return res.status(404).json({error:'Student account not found.'});
  const physical=(applications.data||[]).filter(app=>app.form_data?.coachingMode!=='online');
  if(!physical.length)return res.json({eligible:false,message:'Attendance is available to students with an approved on-campus programme.',date:today,weekday});
- const records=attendance.data||[],approvedSince=String(physical[0].submitted_at||today).slice(0,10),start=approvedSince<today?approvedSince:today;
+ const records=attendance.data||[],approvedSince=String(physical[0].updated_at||physical[0].submitted_at||today).slice(0,10),start=approvedSince<today?approvedSince:today;
  const eligibleDays=attendanceDateList(start,today).filter(day=>{const d=attendanceWeekdayFor(day);return d>=1&&d<=6;});
  const daily=attendanceBuckets(eligibleDays,records,today),present=daily.reduce((n,x)=>n+x.present,0),absent=daily.reduce((n,x)=>n+x.absent,0);
  const late=records.filter(row=>row.status==='late'&&eligibleDays.includes(row.attendance_date)).length;
