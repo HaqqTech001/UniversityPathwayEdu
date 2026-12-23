@@ -163,6 +163,8 @@ const practiceOptions=value=>{
  return result;
 };
 const practiceCanonicalQuestion=(question,subject,year)=>{
+ const providerYear=Number(question.examYear??question.examyear??question.exam_year??question.year);
+ if(!Number.isInteger(providerYear)||providerYear!==Number(year))return null;
  const prompt=String(question.text??question.question??question.questionHtml??question.prompt??'').trim();
  const options=practiceOptions(question.options??question.option??question.answers);
  const correctAnswer=practiceAnswer(question.correctAnswer??question.answer??question.correct_answer??question.correct_option??question.correctOption);
