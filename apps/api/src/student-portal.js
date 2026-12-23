@@ -1037,13 +1037,17 @@ router.get('/finance/payments',wrap(async(req,res)=>{
  ]);
  // Read every ledger page so older receipts are never silently hidden by the 150-row cap.
  const readLedger=async(table,invoiceIds)=>{
-  const rows=[];if(!invoiceIds.length)return rows;
-  for(let offset=0;;offset+=1000){
-   const {data,error}=await db.from(table).select('id,invoice_id,amount_ngn,reference,recorded_at')
-    .in('invoice_id',invoiceIds).order('recorded_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
-   if(error)throw error;
-   const batch=data||[];rows.push(...batch);
-   if(batch.length<1000)break;
+  const rows=[];
+  // Keep IN filters bounded to avoid oversized PostgREST URLs for students with long histories.
+  for(let group=0;group<invoiceIds.length;group+=100){
+   const ids=invoiceIds.slice(group,group+100);
+   for(let offset=0;;offset+=1000){
+    const {data,error}=await db.from(table).select('id,invoice_id,amount_ngn,reference,recorded_at')
+     .in('invoice_id',ids).order('recorded_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
+    if(error)throw error;
+    const batch=data||[];rows.push(...batch);
+    if(batch.length<1000)break;
+   }
   }
   return rows;
  };
@@ -1062,6 +1066,26 @@ router.get('/finance/payments',wrap(async(req,res)=>{
   ...registration.map(x=>withReceiptNumber({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
  ].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)||String(b.id).localeCompare(String(a.id)));
  res.json({payments});
+}));
+router.get('/finance/payments/:id/verify',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid payment reference.'});
+ const [monthly,registration]=await Promise.all([
+  db.from('upec_fee_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').eq('id',req.params.id).maybeSingle(),
+  db.from('upec_registration_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').eq('id',req.params.id).maybeSingle()
+ ]);
+ if(monthly.error)throw monthly.error;
+ if(registration.error)throw registration.error;
+ const payment=monthly.data||registration.data;
+ const type=monthly.data?'monthly':'registration';
+ if(!payment|| (monthly.data&&registration.data))return res.status(404).json({verified:false,error:'Payment record not found.'});
+ const table=type==='monthly'?'upec_student_monthly_fees':'upec_registration_invoices';
+ const {data:invoice,error}=await db.from(table).select('id,student_account_id,programme_code').eq('id',payment.invoice_id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!invoice)return res.status(404).json({verified:false,error:'Payment record not found for this student.'});
+ const date=new Date(payment.recorded_at);
+ const datePart=Number.isNaN(date.getTime())?'UNDATED':date.toISOString().slice(0,10).replace(/-/g,'');
+ const receiptNumber='UPR-'+datePart+'-'+String(payment.id).replace(/-/g,'').slice(0,8).toUpperCase();
+ res.json({verified:true,receipt_number:receiptNumber,payment:{id:payment.id,amount_ngn:payment.amount_ngn,reference:payment.reference,recorded_at:payment.recorded_at,type,programme_code:invoice.programme_code}});
 }));
 router.get('/finance/registration-invoices',wrap(async(req,res)=>{
  const invoices=[];
