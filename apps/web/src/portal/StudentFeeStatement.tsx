@@ -32,9 +32,20 @@ export default function StudentFeeStatement(){
  };
  useEffect(()=>{void load();},[]);
  const total=entries.reduce((n,x)=>n+x.charge,0),paid=entries.reduce((n,x)=>n+x.paid,0);
- const printReceipt=(payment:Payment)=>{
+ const printReceipt=async(payment:Payment)=>{
   const invoice=entries.find(e=>e.id===payment.invoice_id);
   if(!invoice)return;
+  // Re-check the payment against the authenticated server ledger immediately before printing.
+  try{
+   const token=getStudentToken();
+   if(!token)throw Error('Your session has expired. Sign in again to verify this payment.');
+   const verification=await fetch(base+'/api/student/finance/payments/'+encodeURIComponent(payment.id)+'/verify',{headers:{Authorization:'Bearer '+token}});
+   const result=await verification.json();
+   if(!verification.ok||result.verified!==true||result.receipt_number!==payment.receipt_number)throw Error(result.error||'This payment could not be verified. No receipt was generated.');
+  }catch(e){
+   setError(e instanceof Error?e.message:'Unable to verify this payment. No receipt was generated.');
+   return;
+  }
   // Historical balances cannot be reconstructed reliably when ledger timestamps tie.
   // Show the authoritative current invoice balance instead of inventing a historical snapshot.
   const balance=Math.max(0,invoice.charge-invoice.paid);
