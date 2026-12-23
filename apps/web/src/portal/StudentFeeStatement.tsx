@@ -35,6 +35,9 @@ export default function StudentFeeStatement(){
  const printReceipt=async(payment:Payment)=>{
   const invoice=entries.find(e=>e.id===payment.invoice_id);
   if(!invoice)return;
+  // Open synchronously within the tap so mobile browsers do not block the print window.
+  const popup=window.open('','_blank');
+  if(!popup){setError('Allow pop-ups for this site to print or save your receipt as PDF.');return;}
   // Re-check the payment against the authenticated server ledger immediately before printing.
   try{
    const token=getStudentToken();
@@ -43,6 +46,7 @@ export default function StudentFeeStatement(){
    const result=await verification.json();
    if(!verification.ok||result.verified!==true||result.receipt_number!==payment.receipt_number)throw Error(result.error||'This payment could not be verified. No receipt was generated.');
   }catch(e){
+   popup.close();
    setError(e instanceof Error?e.message:'Unable to verify this payment. No receipt was generated.');
    return;
   }
@@ -70,8 +74,6 @@ export default function StudentFeeStatement(){
    '<table class="totals"><tr><td>Total Amount Due</td><td>'+money(invoice.charge)+'</td></tr><tr><td>Amount Received (this receipt)</td><td>'+money(Number(payment.amount_ngn))+'</td></tr><tr><td>Current Outstanding Balance</td><td>'+money(balance)+'</td></tr></table>'+
    '<div class="foot"><div><b>Received by</b><br>University Pathway Accounts Office<br><span class="paid">PAYMENT VERIFIED</span></div><div><b>Student signature</b><br>________________________</div></div>'+
    '<p class="note">This digitally generated receipt confirms only the verified payment recorded above. Keep the receipt number and payment reference for your records.</p></main><script>window.onload=function(){setTimeout(function(){window.print()},300)};</script></body></html>';
-  const popup=window.open('','_blank');
-  if(!popup){setError('Allow pop-ups for this site to print or save your receipt as PDF.');return;}
   popup.document.open();popup.document.write(html);popup.document.close();
  };
  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="fee-statement-title">
