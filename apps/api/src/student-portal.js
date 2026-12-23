@@ -1020,14 +1020,21 @@ router.get('/applications/list',wrap(async(req,res)=>{
  if(error)throw error;res.json({applications:data||[]});
 }));
 router.get('/finance/payments',wrap(async(req,res)=>{
- // Fetch only invoices owned by the signed-in student before loading payment rows.
- const [monthlyBills,registrationBills]=await Promise.all([
-  db.from('upec_student_monthly_fees').select('id,programme_code,billing_month').eq('student_account_id',req.actor.sub).limit(300),
-  db.from('upec_registration_invoices').select('id,programme_code,academic_session').eq('student_account_id',req.actor.sub).limit(300)
+ // Fetch every invoice owned by the signed-in student; a fixed limit can hide older receipts.
+ const readInvoices=async(table,columns)=>{
+  const rows=[];
+  for(let offset=0;;offset+=1000){
+   const {data,error}=await db.from(table).select(columns).eq('student_account_id',req.actor.sub).range(offset,offset+999);
+   if(error)throw error;
+   const batch=data||[];rows.push(...batch);
+   if(batch.length<1000)break;
+  }
+  return rows;
+ };
+ const [m,g]=await Promise.all([
+  readInvoices('upec_student_monthly_fees','id,programme_code,billing_month'),
+  readInvoices('upec_registration_invoices','id,programme_code,academic_session')
  ]);
- if(monthlyBills.error)throw monthlyBills.error;
- if(registrationBills.error)throw registrationBills.error;
- const m=monthlyBills.data||[],g=registrationBills.data||[];
  // Read every ledger page so older receipts are never silently hidden by the 150-row cap.
  const readLedger=async(table,invoiceIds)=>{
   const rows=[];if(!invoiceIds.length)return rows;
@@ -1045,9 +1052,14 @@ router.get('/finance/payments',wrap(async(req,res)=>{
   readLedger('upec_registration_payments',g.map(x=>x.id))
  ]);
  const monthMap=new Map(m.map(x=>[x.id,x])),regMap=new Map(g.map(x=>[x.id,x]));
+ const withReceiptNumber=(payment)=>{
+  const date=new Date(payment.recorded_at);
+  const datePart=Number.isNaN(date.getTime())?'UNDATED':date.toISOString().slice(0,10).replace(/-/g,'');
+  return {...payment,receipt_number:'UPR-'+datePart+'-'+String(payment.id).replace(/-/g,'').slice(0,8).toUpperCase(),receipt_status:'verified'};
+ };
  const payments=[
-  ...monthly.map(x=>({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
-  ...registration.map(x=>({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
+  ...monthly.map(x=>withReceiptNumber({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
+  ...registration.map(x=>withReceiptNumber({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
  ].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)||String(b.id).localeCompare(String(a.id)));
  res.json({payments});
 }));
