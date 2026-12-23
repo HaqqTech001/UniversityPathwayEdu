@@ -55,10 +55,10 @@ const normalizeSdashQuestion=q=>({
  solutionSteps:q.solution_steps||q.worked_solution||q.solution||'',
  imageUrl:q.image||q.imageUrl||null,
  examType:q.examtype||'UTME',
- examYear:q.examyear||null,
+ examYear:q.examyear??q.examYear??q.exam_year??q.year??null,
  sourceProvider:'SdashAPI'
 });
-const normalizeAlocQuestion=q=>({...q,id:String(q.id),sourceProvider:'ALOC Station'});
+const normalizeAlocQuestion=q=>({...q,id:String(q.id),examYear:q.examYear??q.examyear??q.exam_year??q.year??null,sourceProvider:'ALOC Station'});
 
 async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
  if(provider==='aloc'){
