@@ -2,11 +2,11 @@ import {useEffect,useState} from 'react';
 import {getStudentToken,useAuth} from '../context/AuthContext';
 
 type Entry={id:string;programme_code:string;status:string;charge:number;paid:number;period:string;category:'Registration'|'Monthly lessons'};
-type Payment={id:string;invoice_id:string;amount_ngn:number;reference:string;recorded_at:string;type:'registration'|'monthly';programme_code?:string;period?:string};
+type Payment={id:string;invoice_id:string;amount_ngn:number;reference:string;recorded_at:string;receipt_number:string;receipt_status:'verified';type:'registration'|'monthly';programme_code?:string;period?:string};
 const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(n);
 const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const escapeHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
-const receiptNumber=(p:Payment)=>'UPR-'+new Date(p.recorded_at).toISOString().slice(0,10).replace(/-/g,'')+'-'+p.id.replace(/-/g,'').slice(0,8).toUpperCase();
+const receiptNumber=(p:Payment)=>p.receipt_number;
 
 export default function StudentFeeStatement(){
  const {currentUser}=useAuth();
@@ -27,7 +27,7 @@ export default function StudentFeeStatement(){
    const a:Entry[]=(registration.invoices||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.academic_session,charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Registration'}));
    const b:Entry[]=(monthly.fees||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.billing_month,charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Monthly lessons'}));
    setEntries([...a,...b]);
-   setPayments((ledger.payments||[]).filter((x:Payment)=>Number(x.amount_ngn)>0&&x.id&&x.invoice_id&&x.recorded_at).sort((x:Payment,y:Payment)=>Date.parse(y.recorded_at)-Date.parse(x.recorded_at)));
+   setPayments((ledger.payments||[]).filter((x:Payment)=>Number(x.amount_ngn)>0&&x.id&&x.invoice_id&&x.recorded_at&&x.receipt_number&&x.receipt_status==='verified').sort((x:Payment,y:Payment)=>Date.parse(y.recorded_at)-Date.parse(x.recorded_at)));
   }catch(e){setError(e instanceof Error?e.message:'Unable to load statement.');}finally{setLoading(false);}
  };
  useEffect(()=>{void load();},[]);
