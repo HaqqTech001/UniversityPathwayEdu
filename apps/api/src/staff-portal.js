@@ -266,6 +266,44 @@ router.get('/students/:id/photo',permit('applications.read'),wrap(async(req,res)
   if(signed.error)throw signed.error;
   res.json({url:signed.data.signedUrl});
 }));
+
+const attendanceTodayLagos=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const attendanceWeekdayFor=date=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay();};
+const attendanceShiftDate=(date,offset)=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+offset)).toISOString().slice(0,10);};
+const attendanceDateList=(start,end)=>{const result=[];for(let day=start;day<=end;day=attendanceShiftDate(day,1))result.push(day);return result;};
+const attendanceBuckets=(dates,records,today)=>{const byDate=new Map(records.map(row=>[row.attendance_date,row]));return dates.map(date=>{const row=byDate.get(date),weekday=attendanceWeekdayFor(date),present=Boolean(row&&['present','late'].includes(row.status));return {date,present:present?1:0,absent:weekday>=1&&weekday<=5&&(row?.status==='absent'||(!row&&date<today))?1:0};});};
+router.get('/students/:id/attendance',permit('applications.read'),wrap(async(req,res)=>{
+ const id=req.params.id;if(!uuid(id))return res.status(400).json({error:'Invalid student ID.'});
+ const today=attendanceTodayLagos(),weekday=attendanceWeekdayFor(today);
+ const [account,applications,attendance]=await Promise.all([
+  db.from('local_accounts').select('id').eq('id',id).maybeSingle(),
+  db.from('local_student_applications').select('programme,status,submitted_at,updated_at,form_data').eq('account_id',id).eq('status','approved').order('submitted_at',{ascending:false}).limit(20),
+  db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',id).order('attendance_date',{ascending:false}).limit(20000)
+ ]);
+ for(const result of [account,applications,attendance])if(result.error)throw result.error;
+ if(!account.data)return res.status(404).json({error:'Student account not found.'});
+ const physical=(applications.data||[]).filter(app=>app.form_data?.coachingMode!=='online');
+ if(!physical.length)return res.json({eligible:false,message:'Attendance is available to students with an approved on-campus programme.',date:today,weekday});
+ const records=attendance.data||[],approvedSince=String(physical[0].updated_at||physical[0].submitted_at||today).slice(0,10);
+ const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
+ const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50),configuredStart=process.env.ATTENDANCE_START_DATE?.trim()||'';
+ const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
+ const validStart=/^\d{4}-\d{2}-\d{2}$/.test(configuredStart)&&!Number.isNaN(Date.parse(configuredStart+'T00:00:00Z'));
+ const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&locationConfigured&&validStart&&today>=configuredStart;
+ const start=attendanceEnabled?(configuredStart>approvedSince?configuredStart:approvedSince):today;
+ const eligibleDays=attendanceEnabled?attendanceDateList(start,today).filter(day=>{const d=attendanceWeekdayFor(day);return d>=1&&d<=6;}):[];
+ const daily=attendanceBuckets(eligibleDays,records,today),present=daily.reduce((n,x)=>n+x.present,0),absent=daily.reduce((n,x)=>n+x.absent,0);
+ const late=records.filter(row=>row.status==='late'&&eligibleDays.includes(row.attendance_date)).length;
+ const year=Number(today.slice(0,4)),monthNumber=Number(today.slice(5,7));
+ const monthStart=today.slice(0,7)+'-01',monthEnd=new Date(Date.UTC(year,monthNumber,0)).toISOString().slice(0,10);
+ const monthDays=attendanceDateList(monthStart,monthEnd).filter(day=>day>=start&&day<=today&&attendanceWeekdayFor(day)!==0);
+ const month=attendanceBuckets(monthDays,records,today).map(x=>({label:String(Number(x.date.slice(8,10))),present:x.present,absent:x.absent}));
+ const mondayOffset=weekday===0?-6:1-weekday,weekStart=attendanceShiftDate(today,mondayOffset),weekDays=attendanceDateList(weekStart,attendanceShiftDate(weekStart,5)),weekLabels=['Mon','Tue','Wed','Thu','Fri','Sat'];
+ const week=attendanceBuckets(weekDays,records,today).map(x=>({label:weekLabels[(attendanceWeekdayFor(x.date)+6)%7],present:x.present,absent:x.absent}));
+ const yearly=Array.from({length:12},(_,index)=>{const m=index+1,first=year+'-'+String(m).padStart(2,'0')+'-01',last=new Date(Date.UTC(year,m,0)).toISOString().slice(0,10);const days=attendanceDateList(first,last).filter(day=>day>=start&&day<=today&&attendanceWeekdayFor(day)!==0),counts=attendanceBuckets(days,records,today);return {label:new Date(Date.UTC(year,index,1)).toLocaleDateString('en-NG',{month:'short',timeZone:'UTC'}),present:counts.reduce((n,x)=>n+x.present,0),absent:counts.reduce((n,x)=>n+x.absent,0)};});
+ res.json({eligible:true,attendanceEnabled,date:today,weekday,todayRecord:records.find(row=>row.attendance_date===today)||null,metrics:{present,late,absent,percentage:present+absent?Math.round(present/(present+absent)*100):0,eligibleDays:present+absent},punctualityCutoff:'08:30',analytics:{week,month,year:yearly},history:records.filter(row=>attendanceWeekdayFor(row.attendance_date)!==0)});
+}));
+
 router.get('/students/:id',permit('applications.read'),wrap(async(req,res)=>{
  const id=req.params.id;
  if(!/^[0-9a-f-]{36}$/i.test(id))return res.status(400).json({error:'Invalid student ID.'});

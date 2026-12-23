@@ -28,6 +28,9 @@ import {
   ClipboardCheck,
   UserCheck,
   FolderOpen,
+  CalendarDays,
+  BarChart3,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface Student {
@@ -82,6 +85,18 @@ const profileValue = (source:Record<string,any>,...names:string[]) => {
   }
   return undefined;
 };
+
+
+type AdminAttendanceBucket={label:string;present:number;absent:number};
+function AdminAttendanceChart({title,subtitle,data}:{title:string;subtitle:string;data:AdminAttendanceBucket[]}){
+ const max=Math.max(1,...data.map(item=>Math.max(item.present,item.absent)));
+ return <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-extrabold text-[#111A43]">{title}</h3><p className="mt-1 text-xs text-slate-500">{subtitle}</p></div><div className="flex gap-3 text-[10px] font-bold"><span className="text-emerald-700">● Present</span><span className="text-rose-700">● Absent</span></div></div>
+  <div className="mt-4 space-y-3" role="img" aria-label={title+' comparing present and absent days'}>
+   {data.length?data.map((item,index)=><div key={item.label+'-'+index} className="grid grid-cols-[34px_minmax(0,1fr)] items-center gap-2.5"><span className="text-[10px] font-bold text-slate-500">{item.label}</span><div className="grid grid-cols-2 gap-3"><div><div className="h-2.5 overflow-hidden rounded-full bg-emerald-50"><div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600" style={{width:(item.present/max*100)+'%'}}/></div><p className="mt-1 text-[10px] font-semibold text-emerald-700">{item.present} present</p></div><div><div className="h-2.5 overflow-hidden rounded-full bg-rose-50"><div className="h-full rounded-full bg-gradient-to-r from-rose-400 to-rose-600" style={{width:(item.absent/max*100)+'%'}}/></div><p className="mt-1 text-[10px] font-semibold text-rose-700">{item.absent} absent</p></div></div></div>):<p className="py-5 text-center text-sm text-slate-400">No attendance data available yet.</p>}
+  </div>
+ </section>;
+}
 
 export default function AdminStudentsPage() {
   const [filterOpen, setFilterOpen] = useState(false);
@@ -304,7 +319,24 @@ export default function AdminStudentsPage() {
   };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [activeProfileTab, setActiveProfileTab] = useState<'Profile' | 'Documents' | 'Applications'>('Profile');
+  const [activeProfileTab, setActiveProfileTab] = useState<'Profile' | 'Documents' | 'Applications' | 'Attendance'>('Profile');
+  const [attendanceData,setAttendanceData]=useState<any>(null);
+  const [attendanceLoading,setAttendanceLoading]=useState(false);
+  const [attendanceError,setAttendanceError]=useState('');
+  const [attendanceDetailOpen,setAttendanceDetailOpen]=useState(false);
+
+  useEffect(()=>{
+    setAttendanceData(null);setAttendanceError('');setAttendanceDetailOpen(false);
+    if(!selectedStudent?.accountId||activeProfileTab!=='Attendance')return;
+    const controller=new AbortController();setAttendanceLoading(true);
+    fetch(apiBase+'/api/staff/students/'+encodeURIComponent(selectedStudent.accountId)+'/attendance',{headers:{Authorization:'Bearer '+sessionStorage.getItem('upec_admin_session')},signal:controller.signal})
+      .then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load attendance details.');return data;})
+      .then(data=>{if(!controller.signal.aborted)setAttendanceData(data);})
+      .catch(error=>{if(!controller.signal.aborted)setAttendanceError(error instanceof Error?error.message:'Unable to load attendance details.');})
+      .finally(()=>{if(!controller.signal.aborted)setAttendanceLoading(false);});
+    return()=>controller.abort();
+  },[selectedStudent?.accountId,activeProfileTab,detailReload]);
+
   const openStudent=(student:Student)=>{setSelectedStudent(student);setActiveProfileTab('Profile');setApplicationDetail(null);setDetailError('');setDocuments([]);setDocumentError('');};
   useEffect(()=>{
     const openPendingTarget=async()=>{
@@ -476,7 +508,7 @@ export default function AdminStudentsPage() {
           {detailError&&<p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm font-medium text-rose-800">{detailError}</p>}
         </section>
         <nav aria-label="Student profile sections" className="grid w-full shrink-0 grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 sm:flex sm:flex-wrap sm:gap-2 sm:p-2">
-          {(['Profile','Documents','Applications'] as const).map(tab=><button key={tab} type="button" onClick={()=>setActiveProfileTab(tab)} className={'min-h-10 min-w-0 rounded-lg px-2 py-2 text-xs font-bold sm:px-4 sm:text-sm '+(activeProfileTab===tab?'bg-[#111A43] text-white':'text-slate-600 hover:bg-slate-100')}>{tab}</button>)}
+          {(['Profile','Documents','Applications','Attendance'] as const).map(tab=><button key={tab} type="button" onClick={()=>setActiveProfileTab(tab)} className={'min-h-10 min-w-0 rounded-lg px-2 py-2 text-xs font-bold sm:px-4 sm:text-sm '+(activeProfileTab===tab?'bg-[#111A43] text-white':'text-slate-600 hover:bg-slate-100')}>{tab}</button>)}
         </nav>
         {activeProfileTab==='Profile'&&<div className="grid w-full min-w-0 grid-cols-1 gap-3 lg:gap-4 2xl:grid-cols-2">
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-4 text-base font-extrabold text-[#111A43]">Personal information</h3><dl className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 sm:gap-4">
@@ -505,6 +537,33 @@ export default function AdminStudentsPage() {
         </div>}
         {activeProfileTab==='Documents'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-base font-extrabold text-[#111A43]">Submitted documents</h3></div>{documentsLoading?<p className="text-sm text-slate-500">Loading documents…</p>:null}{documentError&&<p role="alert" className="mb-3 text-sm text-rose-700">{documentError}</p>}{documents.length===0&&!documentsLoading?<p className="text-sm text-slate-500">No submitted documents found for the latest application.</p>:null}<div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">{documents.map(doc=><article key={doc.id} className="rounded-xl border border-slate-200 p-4"><h4 className="font-bold text-[#111A43]">{doc.original_filename||doc.document_type}</h4><p className="mt-1 text-xs text-slate-500">{doc.document_type} · {doc.review_status}</p>{doc.review_note&&<p className="mt-2 text-sm text-slate-600">Review note: {doc.review_note}</p>}<div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>viewDocument(doc.id)} className="rounded-lg border px-3 py-2 text-sm font-semibold">View document</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'verified')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Verify</button><button type="button" disabled={documentSaving!==null} onClick={()=>reviewDocument(doc.id,'rejected')} className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Reject</button></div><textarea aria-label={'Review note for '+doc.original_filename} value={documentNote[doc.id]||''} onChange={event=>setDocumentNote(previous=>({...previous,[doc.id]:event.target.value}))} rows={2} placeholder="Add a review note; required when rejecting" className="mt-3 w-full rounded-lg border border-slate-300 p-2 text-sm"/></article>)}</div></section>}
         {activeProfileTab==='Applications'&&<section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-3 text-base font-extrabold text-[#111A43]">Programme applications</h3>{detailApplications.length?<div className="space-y-3">{detailApplications.map(app=><article key={app.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-[#111A43]">{app.programme||'Programme not specified'}</h4><p className="font-mono text-xs text-slate-500">{app.reference_number||'No reference assigned'} · {app.academic_session||'Session not specified'}</p></div>{getStatusBadge(applicationStatus(String(app.status||'')))}</div><p className="mt-2 text-xs text-slate-500">Submitted: {displayValue(app.submitted_at)}</p><div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">{Object.entries(app.form_data||{}).map(([key,value])=><div key={key}><p className="text-xs font-semibold uppercase text-slate-500">{key.replace(/([A-Z])/g,' $1').replace(/_/g,' ')}</p><p className="mt-1 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-6 text-slate-800">{displayValue(value)}</p></div>)}</div></article>)}</div>:<p className="text-sm text-slate-500">No programme applications have been submitted.</p>}</section>}
+        {activeProfileTab==='Attendance'&&<div className="w-full min-w-0 space-y-4">
+          <style>{'@keyframes attendanceAdminEnter{0%{transform:perspective(900px) rotateX(-18deg) translateY(14px) scale(.97);opacity:0}70%{transform:perspective(900px) rotateX(3deg) translateY(-1px);opacity:1}100%{transform:perspective(900px) rotateX(0) translateY(0);opacity:1}}.attendance-admin-enter{animation:attendanceAdminEnter .55s cubic-bezier(.2,.8,.2,1) both}'}</style>
+          {attendanceLoading&&!attendanceData&&<div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading this student’s attendance…</div>}
+          {attendanceError&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{attendanceError}<button type="button" onClick={()=>setDetailReload(value=>value+1)} className="ml-2 font-bold underline">Try again</button></div>}
+          {attendanceData?.eligible===false&&<div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">{attendanceData.message||'Attendance is available only for approved on-campus students.'}</div>}
+          {attendanceData?.eligible&&<>
+            {attendanceData.attendanceEnabled===false&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">Attendance check-in and automatic absence tracking are not active yet. The school’s verified location, geofence settings and attendance start date must be configured before attendance days begin counting.</div>}
+            {!attendanceDetailOpen?<div className="space-y-4 attendance-admin-enter">
+              <header className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#111A43] via-[#17285b] to-[#263e79] p-5 text-white shadow-md"><div className="flex items-center gap-3"><span className="rounded-xl bg-white/10 p-3"><CalendarDays size={23}/></span><div><p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#f0bb5b]">Student attendance</p><h3 className="mt-1 text-xl font-black">Daily attendance overview</h3></div></div><p className="mt-3 text-sm leading-6 text-blue-100">One check-in per day. Weekday absences are counted when no check-in is recorded; Saturdays are optional and Sundays are excluded.</p></header>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <article className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold text-slate-500">Present days</p><p className="mt-2 text-3xl font-black text-emerald-700">{attendanceData.metrics.present}</p><p className="mt-1 text-[10px] text-slate-400">Verified attendance</p></article>
+                <article className="rounded-2xl border border-rose-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold text-slate-500">Absent days</p><p className="mt-2 text-3xl font-black text-rose-700">{attendanceData.metrics.absent}</p><p className="mt-1 text-[10px] text-slate-400">Weekdays missed</p></article>
+                <button type="button" onClick={()=>setAttendanceDetailOpen(true)} className="col-span-2 flex min-h-[108px] items-center justify-between gap-3 rounded-2xl border border-[#dce4ef] bg-white p-4 text-left shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg sm:col-span-1"><span><span className="block text-xs font-bold text-[#111A43]">View full attendance details</span><span className="mt-1 block text-[10px] text-slate-500">Weekly, monthly and yearly charts</span></span><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eef2fc] text-[#111A43]"><BarChart3 size={21}/></span></button>
+              </div>
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2"><h4 className="font-extrabold text-[#111A43]">Today’s check-in</h4><span className="text-xs text-slate-500">{attendanceData.date}</span></div>{attendanceData.todayRecord?<div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold capitalize text-[#111A43]">{attendanceData.todayRecord.status==='late'?'Present · Late':'Present · Punctual'}</p><p className="mt-1 text-xs text-slate-500">Checked in {new Intl.DateTimeFormat('en-NG',{hour:'numeric',minute:'2-digit',timeZone:'Africa/Lagos'}).format(new Date(attendanceData.todayRecord.created_at))}</p></div><span className={'rounded-full px-3 py-1 text-[10px] font-bold '+(attendanceData.todayRecord.status==='late'?'bg-amber-50 text-amber-700':'bg-emerald-50 text-emerald-700')}>{attendanceData.todayRecord.status==='late'?'Late':'Punctual'}</span></div>:<p className="mt-2 text-sm text-slate-500">No check-in recorded today.</p>}</section>
+            </div>:<div className="space-y-4 attendance-admin-enter">
+              <button type="button" onClick={()=>setAttendanceDetailOpen(false)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-[#111A43] shadow-sm"><ArrowLeft size={17}/>Back to attendance</button>
+              <header className="rounded-2xl bg-gradient-to-br from-[#111A43] via-[#17285b] to-[#263e79] p-5 text-white shadow-md"><p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#f0bb5b]">Attendance insights</p><h3 className="mt-1 text-xl font-black">Full attendance details</h3><p className="mt-2 text-sm leading-6 text-blue-100">Present versus absent days, with punctuality and location-verified check-in history.</p></header>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-semibold text-emerald-800">Present days</p><p className="mt-1 text-2xl font-black text-emerald-800">{attendanceData.metrics.present}</p></div><div className="rounded-2xl border border-rose-100 bg-rose-50 p-4"><p className="text-xs font-semibold text-rose-800">Absent days</p><p className="mt-1 text-2xl font-black text-rose-800">{attendanceData.metrics.absent}</p></div><div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 sm:col-span-1"><p className="text-xs font-semibold text-slate-500">Punctuality</p><p className="mt-1 text-2xl font-black text-[#111A43]">{Math.max(0,attendanceData.metrics.present-attendanceData.metrics.late)}</p><p className="mt-1 text-[10px] text-slate-500">On-time check-ins · before 8:30 a.m.</p></div></div>
+              <AdminAttendanceChart title="Days present vs absent this week" subtitle="Monday to Saturday. Missed Saturdays are not counted absent." data={attendanceData.analytics.week}/>
+              <AdminAttendanceChart title="Days present vs absent this month" subtitle="Daily totals. Sundays are excluded." data={attendanceData.analytics.month}/>
+              <AdminAttendanceChart title="Days present vs absent this year" subtitle="Monthly totals for the current year." data={attendanceData.analytics.year}/>
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h4 className="font-extrabold text-[#111A43]">Attendance record history</h4><div className="mt-3 divide-y divide-slate-100">{attendanceData.history?.length?attendanceData.history.slice(0,50).map((row:any)=><div key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold text-[#111A43]">{new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeZone:'Africa/Lagos'}).format(new Date(row.attendance_date+'T12:00:00+01:00'))}</p><p className="mt-1 text-[10px] text-slate-500">{row.location_verified?'Location verified':'Location not verified'}{row.location_accuracy_m?' · Accuracy '+Math.round(row.location_accuracy_m)+'m':''}{['present','late'].includes(row.status)?' · '+new Intl.DateTimeFormat('en-NG',{hour:'numeric',minute:'2-digit',timeZone:'Africa/Lagos'}).format(new Date(row.created_at)):''}</p></div><span className={'rounded-full px-3 py-1 text-[10px] font-bold capitalize '+(row.status==='present'?'bg-emerald-50 text-emerald-700':row.status==='late'?'bg-amber-50 text-amber-700':row.status==='absent'?'bg-rose-50 text-rose-700':'bg-blue-50 text-blue-700')}>{row.status}</span></div>):<p className="py-5 text-center text-sm text-slate-400">No attendance records yet.</p>}</div></section>
+            </div>}
+          </>}
+        </div>}
+
 
       </div>
     );

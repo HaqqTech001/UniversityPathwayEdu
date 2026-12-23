@@ -221,6 +221,18 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const [studentAccess,setStudentAccess]=useState<'checking'|'approved'|'restricted'|'error'>('checking');
   const [accessRetry,setAccessRetry]=useState(0);
   const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
+  const restrictionModalOpen=protectedStudentTab && studentAccess!=='approved';
+  React.useEffect(()=>{
+    if(!restrictionModalOpen)return;
+    const previousBodyOverflow=document.body.style.overflow;
+    const previousRootOverflow=document.documentElement.style.overflow;
+    document.body.style.overflow='hidden';
+    document.documentElement.style.overflow='hidden';
+    return()=>{
+      document.body.style.overflow=previousBodyOverflow;
+      document.documentElement.style.overflow=previousRootOverflow;
+    };
+  },[restrictionModalOpen]);
   React.useEffect(()=>{const restricted=()=>setStudentAccess('restricted');window.addEventListener('upec:student-module-access-restricted',restricted);return()=>window.removeEventListener('upec:student-module-access-restricted',restricted);},[]);
   React.useEffect(()=>{
     if (!isAuthenticated || !currentUser?.id) { setStudentAccess('restricted'); return; }
@@ -394,17 +406,16 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
       <div className="relative min-h-full">
       {isAuthenticated && <PushNotifications />}
       {protectedStudentTab && studentAccess !== 'approved' ? (
-        <section className="absolute inset-0 z-30 flex min-h-[65vh] items-center justify-center overflow-hidden rounded-3xl bg-[#111A43]/20 p-4 backdrop-blur-md sm:p-8" aria-labelledby="student-access-title">
-          <div aria-hidden="true" className="pointer-events-none select-none space-y-4 blur-md opacity-60">
+        <section className="fixed inset-0 z-[70] grid place-items-center overflow-hidden overscroll-none bg-[#111A43]/20 p-3 backdrop-blur-md sm:p-6" aria-labelledby="student-access-title">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none space-y-4 overflow-hidden p-4 blur-md opacity-60 sm:p-8">
             <div className="h-12 rounded-xl bg-white"/><div className="grid gap-4 md:grid-cols-3"><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/><div className="h-36 rounded-2xl bg-white"/></div><div className="h-64 rounded-2xl bg-white"/>
           </div>
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900/20 p-4 backdrop-blur-[2px]">
-            <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="w-full max-w-lg rounded-3xl border border-white/80 bg-white p-6 text-center shadow-2xl sm:p-8">
+          <div className="pointer-events-none absolute inset-0 bg-slate-900/20 backdrop-blur-[2px]"/>
+          <div role="dialog" aria-modal="true" aria-labelledby="student-access-title" className="relative z-10 max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-white/80 bg-white p-5 text-center shadow-2xl sm:max-h-[calc(100dvh-3rem)] sm:p-8">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#111A43]/10 text-[#111A43]"><Lock size={26}/></div>
               <h2 id="student-access-title" className="mt-4 text-xl font-black text-[#111A43]">{studentAccess==='checking'?'Checking module access':!currentUser.profileCompleted?'Complete your profile':studentAccess==='error'?'Application not verified':'Submit application to access this module'}</h2>
               <p className="mt-2 text-sm leading-6 text-slate-600">{studentAccess==='checking'?'Please wait while we securely check your access.':!currentUser.profileCompleted?'Complete your profile before starting your programme application.':studentAccess==='error'?'Your application status could not be confirmed. Complete and submit your application for review to access this module.':'Submit your completed programme application. Access will be available once the Admissions team verifies and approves it.'}</p>
               {studentAccess==='checking' ? <div className="mx-auto mt-5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#C62839]"/></div> : <div className="mt-5 flex justify-center"><button type="button" onClick={()=>selectPortalTab(currentUser.profileCompleted?'applications':'profile')} className="rounded-xl bg-[#C62839] px-5 py-3 text-sm font-bold text-white">{currentUser.profileCompleted?'Complete / Submit Application':'Complete Profile'}</button></div>}
-            </div>
           </div>
         </section>
       ) : null}
