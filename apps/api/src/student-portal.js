@@ -88,14 +88,14 @@ router.get('/attendance',wrap(async(req,res)=>{
  const late=own.filter(row=>row.status==='late'&&countedDates.includes(row.attendance_date)).length;
  const [year,month]=date.split('-').map(Number);
  const monthStart=year+'-'+String(month).padStart(2,'0')+'-01',monthEnd=attendanceDateAtUTC(new Date(Date.UTC(year,month,0)));
- const monthDates=attendanceDateRange(monthStart,monthEnd).filter(day=>day<=date&&attendanceWeekday(day)!==7);
+ const monthDates=attendanceDateRange(monthStart,monthEnd).filter(day=>day>=calendarStart&&day<=date&&attendanceWeekday(day)!==7);
  const monthStats=attendanceCountsFor(monthDates,own,date).map(item=>({label:String(Number(item.date.slice(8,10))),present:item.present,absent:item.absent}));
  const mondayOffset=weekday===7?-6:1-weekday,weekStart=attendanceDateOffset(date,mondayOffset);
- const weekDates=attendanceDateRange(weekStart,attendanceDateOffset(weekStart,5)),weekLabels=['Mon','Tue','Wed','Thu','Fri','Sat'];
+ const weekDates=attendanceDateRange(weekStart,attendanceDateOffset(weekStart,5)).filter(day=>day>=calendarStart),weekLabels=['Mon','Tue','Wed','Thu','Fri','Sat'];
  const weekStats=attendanceCountsFor(weekDates,own,date).map((item,index)=>({label:weekLabels[index],present:item.present,absent:item.absent}));
  const yearStats=Array.from({length:12},(_,index)=>{
   const m=index+1,start=year+'-'+String(m).padStart(2,'0')+'-01',end=attendanceDateAtUTC(new Date(Date.UTC(year,m,0)));
-  const days=attendanceDateRange(start,end).filter(day=>day<=date&&attendanceWeekday(day)!==7),counts=attendanceCountsFor(days,own,date);
+  const days=attendanceDateRange(start,end).filter(day=>day>=calendarStart&&day<=date&&attendanceWeekday(day)!==7),counts=attendanceCountsFor(days,own,date);
   return {label:new Date(Date.UTC(year,index,1)).toLocaleDateString('en-NG',{month:'short',timeZone:'UTC'}),present:counts.reduce((sum,item)=>sum+item.present,0),absent:counts.reduce((sum,item)=>sum+item.absent,0)};
  });
  const nextAttendanceDate=attendanceDateOffset(date,weekday===6?2:1);
