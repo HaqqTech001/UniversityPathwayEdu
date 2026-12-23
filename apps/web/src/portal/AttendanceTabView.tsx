@@ -8,7 +8,7 @@ type AttendanceData={date:string;weekday:number;todayScheduled:boolean;todayReco
 const API=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const prettyDate=(value?:string|null)=>value?new Intl.DateTimeFormat('en-NG',{dateStyle:'medium',timeZone:'Africa/Lagos'}).format(new Date(value+'T12:00:00+01:00')):'Not available';
 const prettyTime=(value:string)=>value?new Intl.DateTimeFormat('en-NG',{hour:'numeric',minute:'2-digit',timeZone:'Africa/Lagos'}).format(new Date(value)):'';
-const returnMessage=(weekday:number)=>weekday===5?'Saturday check-in is optional. Enjoy your weekend and return on Monday.':weekday===6?'Sunday is a rest day. Come back on Monday for your next attendance.':weekday===7?'Sunday is a rest day. Attendance opens again on Monday.':'Great work showing up today. Come back tomorrow to take attendance again.';
+const returnMessage=(weekday:number)=>weekday===6?'Saturday check-in is optional. Enjoy your weekend and return on Monday.':weekday===7?'Sunday is a rest day. Attendance opens again on Monday.':'Great work showing up today. Come back tomorrow to take attendance again.';
 function AttendanceChart({title,subtitle,data}:{title:string;subtitle:string;data:AttendanceBucket[]}){
  const max=Math.max(1,...data.map(item=>Math.max(item.present,item.absent)));
  return <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
