@@ -1,4 +1,5 @@
 import {studentBachsPayments} from './bachs-payments.js';
+import {createStudentPaymentReceiptNumber} from './student-payment-receipt.js';
 import crypto from 'node:crypto';
 import utmeRoutes from './utme-routes.js';
 import guardianRoutes from './guardian-routes.js';
@@ -1020,29 +1021,77 @@ router.get('/applications/list',wrap(async(req,res)=>{
  if(error)throw error;res.json({applications:data||[]});
 }));
 router.get('/finance/payments',wrap(async(req,res)=>{
- // Fetch only invoices owned by the signed-in student before loading payment rows.
- const [monthlyBills,registrationBills]=await Promise.all([
-  db.from('upec_student_monthly_fees').select('id,programme_code,billing_month').eq('student_account_id',req.actor.sub).limit(300),
-  db.from('upec_registration_invoices').select('id,programme_code,academic_session').eq('student_account_id',req.actor.sub).limit(300)
+ // Fetch every invoice owned by the signed-in student; a fixed limit can hide older receipts.
+ const readInvoices=async(table,columns,orderColumn)=>{
+  const rows=[];
+  for(let offset=0;;offset+=1000){
+   const {data,error}=await db.from(table).select(columns).eq('student_account_id',req.actor.sub)
+    .order(orderColumn,{ascending:false}).order('id',{ascending:true}).range(offset,offset+999);
+   if(error)throw error;
+   const batch=data||[];rows.push(...batch);
+   if(batch.length<1000)break;
+  }
+  return rows;
+ };
+ const [m,g]=await Promise.all([
+  readInvoices('upec_student_monthly_fees','id,programme_code,billing_month','billing_month'),
+  readInvoices('upec_registration_invoices','id,programme_code,academic_session','created_at')
  ]);
- if(monthlyBills.error)throw monthlyBills.error;
- if(registrationBills.error)throw registrationBills.error;
- const m=monthlyBills.data||[],g=registrationBills.data||[];
+ // Read every ledger page so older receipts are never silently hidden by the 150-row cap.
+ const readLedger=async(table,invoiceIds)=>{
+  const rows=[];
+  // Keep IN filters bounded to avoid oversized PostgREST URLs for students with long histories.
+  for(let group=0;group<invoiceIds.length;group+=100){
+   const ids=invoiceIds.slice(group,group+100);
+   for(let offset=0;;offset+=1000){
+    const {data,error}=await db.from(table).select('id,invoice_id,amount_ngn,reference,recorded_at')
+     .in('invoice_id',ids).order('recorded_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
+    if(error)throw error;
+    const batch=data||[];rows.push(...batch);
+    if(batch.length<1000)break;
+   }
+  }
+  return rows;
+ };
  const [monthly,registration]=await Promise.all([
-  m.length?db.from('upec_fee_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').in('invoice_id',m.map(x=>x.id)).order('recorded_at',{ascending:false}).limit(150):Promise.resolve({data:[],error:null}),
-  g.length?db.from('upec_registration_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').in('invoice_id',g.map(x=>x.id)).order('recorded_at',{ascending:false}).limit(150):Promise.resolve({data:[],error:null})
+  readLedger('upec_fee_payments',m.map(x=>x.id)),
+  readLedger('upec_registration_payments',g.map(x=>x.id))
  ]);
- if(monthly.error)throw monthly.error;if(registration.error)throw registration.error;
  const monthMap=new Map(m.map(x=>[x.id,x])),regMap=new Map(g.map(x=>[x.id,x]));
+ const withReceiptNumber=(payment)=>({...payment,receipt_number:createStudentPaymentReceiptNumber(payment),receipt_status:'verified'});
  const payments=[
-  ...(monthly.data||[]).map(x=>({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
-  ...(registration.data||[]).map(x=>({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
- ].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)).slice(0,150);
+  ...monthly.map(x=>withReceiptNumber({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
+  ...registration.map(x=>withReceiptNumber({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
+ ].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)||String(b.id).localeCompare(String(a.id)));
  res.json({payments});
 }));
+router.get('/finance/payments/:id/verify',wrap(async(req,res)=>{
+ if(!validUuid(req.params.id))return res.status(400).json({error:'Invalid payment reference.'});
+ const [monthly,registration]=await Promise.all([
+  db.from('upec_fee_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').eq('id',req.params.id).maybeSingle(),
+  db.from('upec_registration_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').eq('id',req.params.id).maybeSingle()
+ ]);
+ if(monthly.error)throw monthly.error;
+ if(registration.error)throw registration.error;
+ const payment=monthly.data||registration.data;
+ const type=monthly.data?'monthly':'registration';
+ if(!payment|| (monthly.data&&registration.data))return res.status(404).json({verified:false,error:'Payment record not found.'});
+ const table=type==='monthly'?'upec_student_monthly_fees':'upec_registration_invoices';
+ const {data:invoice,error}=await db.from(table).select('id,student_account_id,programme_code').eq('id',payment.invoice_id).eq('student_account_id',req.actor.sub).maybeSingle();
+ if(error)throw error;
+ if(!invoice)return res.status(404).json({verified:false,error:'Payment record not found for this student.'});
+ const receiptNumber=createStudentPaymentReceiptNumber(payment);
+ res.json({verified:true,receipt_number:receiptNumber,payment:{id:payment.id,amount_ngn:payment.amount_ngn,reference:payment.reference,recorded_at:payment.recorded_at,type,programme_code:invoice.programme_code}});
+}));
 router.get('/finance/registration-invoices',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_registration_invoices').select('id,programme_code,academic_session,fee_amount_ngn,amount_paid_ngn,status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
- if(error)throw error;res.json({invoices:data||[]});
+ const invoices=[];
+ for(let offset=0;;offset+=1000){
+  const {data,error}=await db.from('upec_registration_invoices').select('id,programme_code,academic_session,fee_amount_ngn,amount_paid_ngn,status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).range(offset,offset+999);
+  if(error)throw error;
+  const batch=data||[];invoices.push(...batch);
+  if(batch.length<1000)break;
+ }
+ res.json({invoices});
 }));
 router.get('/finance/monthly-receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
@@ -1091,9 +1140,14 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
  res.status(201).json({receipt:data});
 }));
 router.get('/finance/monthly-fees',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).limit(60);
- if(error)throw error;
- res.json({fees:data||[]});
+ const fees=[];
+ for(let offset=0;;offset+=1000){
+  const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).range(offset,offset+999);
+  if(error)throw error;
+  const batch=data||[];fees.push(...batch);
+  if(batch.length<1000)break;
+ }
+ res.json({fees});
 }));
 router.get('/services',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_service_catalogue').select('code,name,description,allow_online,allow_physical,fee_ngn').eq('active',true).order('name');
