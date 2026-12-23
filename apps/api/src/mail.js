@@ -40,7 +40,8 @@ function buildBrandedEmail({ subject, text, html, origin, audience, securityCode
   const security = /verification|password|recovery|security|otp|code/i.test(subject)
     ? '<div style="margin-top:20px;padding:13px 15px;background:#FFF9ED;border-left:3px solid #D5A75B;color:#72521F;font-size:12px;line-height:1.7"><strong>Security reminder:</strong> Never share your password or verification code with anyone.</div>' : '';
   const preview = escapeHtml(String(text || subject).replace(/\s+/g, ' ').slice(0, 145));
-  const logoUrl = origin + '/images/pathway-logos/pathway-header.png';
+  // Email images must use the canonical public website origin, not PUBLIC_WEB_URL (which may point at the API host or a preview deployment).
+  const logoUrl = (process.env.EMAIL_LOGO_URL?.trim() || 'https://www.pathwayeduconsult.com/images/pathway-logos/pathway-header.png');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeHtml(subject) + '</title></head>' +
     '<body style="margin:0;padding:26px 12px;background:#F1F3F8;font-family:Arial,Helvetica,sans-serif;color:#27344b">' +
     '<div style="display:none;max-height:0;overflow:hidden;opacity:0">' + preview + '</div>' +
