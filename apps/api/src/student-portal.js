@@ -96,7 +96,7 @@ router.get('/attendance',wrap(async(req,res)=>{
  const monthStats=attendanceCountsFor(monthDates,own,date).map(item=>({label:String(Number(item.date.slice(8,10))),present:item.present,absent:item.absent}));
  const mondayOffset=weekday===7?-6:1-weekday,weekStart=attendanceDateOffset(date,mondayOffset);
  const weekDates=attendanceDateRange(weekStart,attendanceDateOffset(weekStart,5)).filter(day=>day>=calendarStart),weekLabels=['Mon','Tue','Wed','Thu','Fri','Sat'];
- const weekStats=attendanceCountsFor(weekDates,own,date).map((item,index)=>({label:weekLabels[index],present:item.present,absent:item.absent}));
+ const weekStats=attendanceCountsFor(weekDates,own,date).map(item=>({label:weekLabels[(attendanceWeekday(item.date)+6)%7],present:item.present,absent:item.absent}));
  const yearStats=Array.from({length:12},(_,index)=>{
   const m=index+1,start=year+'-'+String(m).padStart(2,'0')+'-01',end=attendanceDateAtUTC(new Date(Date.UTC(year,m,0)));
   const days=attendanceDateRange(start,end).filter(day=>day>=calendarStart&&day<=date&&attendanceWeekday(day)!==7),counts=attendanceCountsFor(days,own,date);
