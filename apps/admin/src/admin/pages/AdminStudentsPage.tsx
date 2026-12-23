@@ -262,6 +262,17 @@ export default function AdminStudentsPage() {
   const [documentReload,setDocumentReload]=useState(0);
   useEffect(()=>{const refresh=()=>{setReload(value=>value+1);if(selectedStudent){setDetailReload(value=>value+1);setDocumentReload(value=>value+1);}};window.addEventListener('upec-admin-refresh-active-module',refresh);return()=>window.removeEventListener('upec-admin-refresh-active-module',refresh);},[selectedStudent]);
   const apiBase=(import.meta.env.VITE_API_URL||'http://localhost:4000').replace(/\/$/,'');
+  const [subjectNameMap,setSubjectNameMap]=useState<Record<string,string>>({});
+  useEffect(()=>{
+    const controller=new AbortController();
+    const token=sessionStorage.getItem('upec_admin_session');
+    fetch(apiBase+'/api/staff/academic/catalogue',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+      .then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error||'Unable to load subject names.');return data;})
+      .then(data=>{if(!controller.signal.aborted)setSubjectNameMap(Object.fromEntries((data.subjects||[]).map((subject:any)=>[String(subject.id),String(subject.name||subject.code||subject.id)])));})
+      .catch(()=>{});
+    return()=>controller.abort();
+  },[]);
+
   useEffect(()=>{
     setDocuments([]);setDocumentError('');
     if(!selectedStudent?.applicationId)return;
@@ -437,6 +448,22 @@ export default function AdminStudentsPage() {
       .map(([key,entry])=>humanizeField(key)+': '+displayValue(entry)).join(' · ')||'Not provided yet';
     return String(value);
   };
+  const displaySubjects=(value:unknown):string=>{
+    const resolve=(item:any):string=>{
+      if(item===null||item===undefined||item==='')return '';
+      if(typeof item==='string')return subjectNameMap[item]||item;
+      if(typeof item==='object'){
+        const id=String(item.subject_id||item.subjectId||item.id||'');
+        const name=String(item.subject_name||item.subjectName||item.name||'');
+        if(name)return name;
+        if(id)return subjectNameMap[id]||id;
+        return Object.values(item).map(resolve).filter(Boolean).join(' · ');
+      }
+      return String(item);
+    };
+    if(Array.isArray(value))return value.map(resolve).filter(Boolean).join(', ')||'Not provided yet';
+    return resolve(value)||'Not provided yet';
+  };
   const detailApplications=applicationDetail?.applications||[];
   const currentApplication=detailApplications[0]||null;
   const profileDetails={...flattenProfile(asRecord(currentApplication?.form_data)),...flattenProfile(asRecord(applicationDetail?.biodata?.details))};
@@ -486,7 +513,7 @@ export default function AdminStudentsPage() {
           </dl></section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-4 text-base font-extrabold text-[#111A43]">Programme and registration</h3><dl className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 sm:gap-4">
             {[
-              ['Student ID',selectedStudent.studentId],['Programme',currentApplication?.programme||selectedStudent.programme],['Academic session',currentApplication?.academic_session||selectedStudent.year],['Application reference',currentApplication?.reference_number||selectedStudent.appId],['Application status',currentApplication?.status],['Submitted at',currentApplication?.submitted_at],['Coaching mode',profileValue(profileDetails,'coachingMode','coaching_mode','mode')],['Preferred session',profileValue(profileDetails,'preferredSession','preferred_session')],['Subjects',currentApplication?.subjects],['Biodata completed',applicationDetail?.biodata?.completed_at],['Last biodata update',applicationDetail?.biodata?.updated_at]
+              ['Student ID',selectedStudent.studentId],['Programme',currentApplication?.programme||selectedStudent.programme],['Academic session',currentApplication?.academic_session||selectedStudent.year],['Application reference',currentApplication?.reference_number||selectedStudent.appId],['Application status',currentApplication?.status],['Submitted at',currentApplication?.submitted_at],['Coaching mode',profileValue(profileDetails,'coachingMode','coaching_mode','mode')],['Preferred session',profileValue(profileDetails,'preferredSession','preferred_session')],['Subjects',displaySubjects(currentApplication?.subjects)],['Biodata completed',applicationDetail?.biodata?.completed_at],['Last biodata update',applicationDetail?.biodata?.updated_at]
             ].map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-0.5 break-words text-sm font-bold text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}
           </dl>
           <div className="mt-5 border-t border-slate-100 pt-4"><h4 className="mb-3 text-sm font-bold text-[#111A43]">Student editing permissions</h4>
