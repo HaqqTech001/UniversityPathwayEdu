@@ -1,3 +1,17 @@
+-- Extend the institution table before either directory snapshot inserts into the new fields.
+alter table public.upec_jamb_institutions
+ add column if not exists identity_source text not null default 'jamb_ibass'
+   check(identity_source in ('jamb_ibass','nuc_nus')),
+ add column if not exists external_source_id text,
+ add column if not exists ownership_type text
+   check(ownership_type is null or ownership_type in ('Federal','State','Private')),
+ add column if not exists official_website text,
+ add column if not exists jamb_listing_verified boolean not null default false;
+
+create unique index if not exists upec_jamb_institutions_source_id_uidx
+ on public.upec_jamb_institutions(identity_source,external_source_id)
+ where external_source_id is not null;
+
 -- Initial JAMB IBASS institution directory snapshot, pages 1–2 (40 institutions).
 -- This is intentionally a partial snapshot, not the full 86-page directory.
 -- Course names and admission requirements are not inferred from institution identity.
