@@ -1,5 +1,6 @@
 import {notifyPortal} from '../../components/PortalToasts';
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Search,
@@ -46,6 +47,14 @@ export default function LearningResourcesTabView({
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [showFilterPanel,setShowFilterPanel]=useState(false);
+  useEffect(()=>{
+    if(!showFilterPanel)return;
+    const previousOverflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape')setShowFilterPanel(false);};
+    window.addEventListener('keydown',onKeyDown);
+    return()=>{document.body.style.overflow=previousOverflow;window.removeEventListener('keydown',onKeyDown);};
+  },[showFilterPanel]);
   const [remoteResources, setRemoteResources] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError,setLoadError]=useState('');
@@ -131,8 +140,8 @@ export default function LearningResourcesTabView({
           <button type="button" onClick={()=>{setSubjectFilter('all');setTypeFilter('all');setSearchQuery('');}} className="text-[11px] font-bold text-[#c62839]">Clear all</button>
         </div>}
       </div>
-      {showFilterPanel&&<div role="presentation" className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/40 p-0 sm:items-center sm:p-4" onMouseDown={event=>{if(event.target===event.currentTarget)setShowFilterPanel(false);}}>
-        <section role="dialog" aria-modal="true" aria-labelledby="resource-filter-heading" className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-2xl">
+      {showFilterPanel&&createPortal(<div role="presentation" className="fixed inset-0 z-[9999] flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4" onMouseDown={event=>{if(event.target===event.currentTarget)setShowFilterPanel(false);}}>
+        <section role="dialog" aria-modal="true" aria-labelledby="resource-filter-heading" className="max-h-[calc(100dvh-0.75rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl border border-slate-200 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl">
           <div className="flex items-center justify-between gap-3">
             <div><h2 id="resource-filter-heading" className="text-base font-extrabold text-[#111A43]">Filter resources</h2><p className="mt-1 text-xs text-slate-500">Narrow the list by subject and material type.</p></div>
             <button type="button" onClick={()=>setShowFilterPanel(false)} aria-label="Close filters" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18}/></button>
@@ -159,7 +168,7 @@ export default function LearningResourcesTabView({
             <button type="button" onClick={()=>setShowFilterPanel(false)} className="rounded-xl bg-[#111A43] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#202d62]">Show {filteredResources.length} resources</button>
           </div>
         </section>
-      </div>}
+      </div>,document.body)}
 
       {/* Main Layout: Left (Featured & Grid), Right (Sidebar Widgets) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
