@@ -223,24 +223,48 @@ export default function StudentPortalPage({ onNavigate }: PageProps) {
   const protectedStudentTab=['documents','cbt','resources'].includes(dashboardTab);
   React.useEffect(()=>{const restricted=()=>setStudentAccess('restricted');window.addEventListener('upec:student-module-access-restricted',restricted);return()=>window.removeEventListener('upec:student-module-access-restricted',restricted);},[]);
   React.useEffect(()=>{
-    if (!protectedStudentTab) return;
     if (!isAuthenticated || !currentUser?.id) { setStudentAccess('restricted'); return; }
-    const token = getStudentToken();
-    if (!token) { setStudentAccess('error'); return; }
-    const controller = new AbortController();
-    setStudentAccess('checking');
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-    const base = apiUrl.endsWith('/') ? apiUrl.slice(0, -1) : apiUrl;
-    fetch(base + '/api/student/access', { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal })
-      .then(async response => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error('Access check failed');
-        return data;
-      })
-      .then(data => { if (!controller.signal.aborted) setStudentAccess(data.approved ? 'approved' : 'restricted'); })
-      .catch(() => { if (!controller.signal.aborted) setStudentAccess('error'); });
-    return () => controller.abort();
-  }, [protectedStudentTab, isAuthenticated, currentUser?.id, accessRetry]);
+    const token=getStudentToken();
+    if(!token){setStudentAccess('error');return;}
+    let cancelled=false;
+    const apiUrl=import.meta.env.VITE_API_URL||'http://localhost:4000';
+    const base=apiUrl.endsWith('/')?apiUrl.slice(0,-1):apiUrl;
+    const checkAccess=async()=>{
+      try{
+        const response=await fetch(base+'/api/student/access',{
+          headers:{Authorization:'Bearer '+token},
+          cache:'no-store'
+        });
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok){
+          // Preserve a previously confirmed approval during temporary API/auth/network failures.
+          if(!cancelled)setStudentAccess(current=>current==='approved'?'approved':'error');
+          return;
+        }
+        if(!cancelled)setStudentAccess(data.approved===true?'approved':'restricted');
+      }catch{
+        // A temporary network failure must not re-lock modules that were already confirmed as accessible.
+        if(!cancelled)setStudentAccess(current=>current==='approved'?'approved':'error');
+      }
+    };
+    void checkAccess();
+    const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void checkAccess();},20000);
+    const refresh=()=>void checkAccess();
+    window.addEventListener('focus',refresh);
+    window.addEventListener('upec:student-module-access-refresh',refresh);
+    window.addEventListener('upec:application-submitted',refresh);
+    window.addEventListener('upec:student-application-status-changed',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{
+      cancelled=true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus',refresh);
+      window.removeEventListener('upec:student-module-access-refresh',refresh);
+      window.removeEventListener('upec:application-submitted',refresh);
+      window.removeEventListener('upec:student-application-status-changed',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  },[protectedStudentTab,isAuthenticated,currentUser?.id,accessRetry]);
   React.useEffect(()=>{
     if(!isAuthenticated||!applicationId){setApplicationHistory([]);setHistoryError('');return;}
     const token=getStudentToken();

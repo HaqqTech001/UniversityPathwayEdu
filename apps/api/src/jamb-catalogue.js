@@ -122,6 +122,8 @@ export function buildStudentJambProgramme(programme,combinations=[]){
  const entryVerified=programme.entry_requirements_source_verified===true;
  return {
   id:programme.id,name:programme.programme_name,category:programme.programme_category,
+  programmeYear:programme.exam_year,programmeVerified:programme.source_verified===true,
+  sourceReference:programme.official_source_reference||null,
   entryRequirementsVerified:entryVerified,
   olevelRequirements:entryVerified?programme.olevel_requirements:null,
   directEntryRequirements:entryVerified?programme.direct_entry_requirements:null,

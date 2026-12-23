@@ -7,6 +7,7 @@ import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
 import {buildStudentJambProgramme} from './jamb-catalogue.js';
+import {searchJambIbassInstitutions,getJambIbassProgrammes,jambIbassProviderConfigured} from './jamb-ibass-provider.js';
 import {queueEmail,queuePush} from './notification-worker.js';
 const router=Router();
 router.use(requireRole('student'));
@@ -696,6 +697,32 @@ router.post('/conduct/acceptance',wrap(async(req,res)=>{
 // JAMB UTME eligibility is independent of UPEC programme subject selection (WAEC/IJMB).
 // Students only receive active, source-verified institution/course rules.
 // Student-facing JAMB directory exposes only independently verified institution and programme records.
+// Live JAMB IBASS discovery. Results are cached by the provider adapter; no data is written to student records.
+const jambIbassRequestCounts=new Map();
+const allowJambIbassLookup=accountId=>{
+ const now=Date.now(),recent=(jambIbassRequestCounts.get(accountId)||[]).filter(time=>now-time<60*1000);
+ if(recent.length>=20)return false;
+ recent.push(now);jambIbassRequestCounts.set(accountId,recent);return true;
+};
+router.get('/admissions/jamb/live-institutions',wrap(async(req,res)=>{
+ if(!jambIbassProviderConfigured())return res.status(503).json({code:'JAMB_DIRECTORY_NOT_CONFIGURED',error:'The full JAMB directory connection has not been configured yet.'});
+ if(!allowJambIbassLookup(req.actor.sub))return res.status(429).json({error:'You have searched the JAMB directory too many times. Please wait a minute.'});
+ const query=typeof req.query.query==='string'?req.query.query.trim():'';
+ const page=Number(req.query.page||1),typeId=req.query.typeId?Number(req.query.typeId):undefined;
+ if(query.length>100||!Number.isInteger(page)||page<1||page>100||(typeId!==undefined&&![1,2,4].includes(typeId)))return res.status(400).json({error:'Enter a valid institution search.'});
+ const result=await searchJambIbassInstitutions({query,page,typeId});
+ res.json({source:'JAMB IBASS',...result});
+}));
+router.get('/admissions/jamb/live-programmes',wrap(async(req,res)=>{
+ if(!jambIbassProviderConfigured())return res.status(503).json({code:'JAMB_DIRECTORY_NOT_CONFIGURED',error:'The full JAMB course directory connection has not been configured yet.'});
+ if(!allowJambIbassLookup(req.actor.sub))return res.status(429).json({error:'You have searched the JAMB directory too many times. Please wait a minute.'});
+ const institutionId=typeof req.query.institutionId==='string'?req.query.institutionId.trim():'';
+ const query=typeof req.query.query==='string'?req.query.query.trim():'';
+ const page=Number(req.query.page||1);
+ if(!/^\d{1,8}$/.test(institutionId)||query.length>100||!Number.isInteger(page)||page<1||page>100)return res.status(400).json({error:'Choose a valid institution and course search.'});
+ const result=await getJambIbassProgrammes({institutionId,query,page});
+ res.json({source:'JAMB IBASS',...result});
+}));
 router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
  const year=Number(req.query.year||2027);
  if(!Number.isInteger(year)||year<2026||year>2100)return res.status(400).json({error:'Choose a valid JAMB examination year.'});
@@ -703,18 +730,35 @@ router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
  const programmeId=typeof req.query.programmeId==='string'?req.query.programmeId.trim():'';
  if(institutionId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(institutionId))return res.status(400).json({error:'Choose a valid institution.'});
  if(programmeId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(programmeId))return res.status(400).json({error:'Choose a valid programme.'});
- let institutionQuery=db.from('upec_jamb_institutions').select('id,institution_name,institution_type,state_name').eq('active',true).eq('source_verified',true).order('institution_name').limit(2000);
+ let institutionQuery=db.from('upec_jamb_institutions').select('id,institution_name,institution_type,state_name,official_source_reference,identity_source,external_source_id,ownership_type,official_website,jamb_listing_verified').eq('active',true).eq('source_verified',true).order('institution_name').limit(2000);
  if(institutionId)institutionQuery=institutionQuery.eq('id',institutionId);
  const {data:institutions,error:institutionError}=await institutionQuery;
  if(institutionError)throw institutionError;
  if(institutionId&&!institutions?.length)return res.status(404).json({error:'Verified institution not found.'});
  if(!institutionId)return res.json({year,institutions:institutions||[],programmes:[]});
- let programmeQuery=db.from('upec_jamb_programmes').select('id,institution_id,exam_year,programme_name,programme_category,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified').eq('institution_id',institutionId).eq('exam_year',year).eq('active',true).eq('source_verified',true).order('programme_name').limit(5000);
+ let programmeQuery=db.from('upec_jamb_programmes').select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified').eq('institution_id',institutionId).eq('exam_year',year).eq('active',true).order('programme_name').limit(5000);
  if(programmeId)programmeQuery=programmeQuery.eq('id',programmeId);
- const {data:programmeRows,error:programmeError}=await programmeQuery;
+ const {data:exactYearRows,error:programmeError}=await programmeQuery;
  if(programmeError)throw programmeError;
- const programmes=programmeRows||[];
- if(programmeId&&!programmes.length)return res.status(404).json({error:'Verified programme not found for this institution and year.'});
+ let programmes=exactYearRows||[];
+ // When the requested session has not yet been loaded, show the latest brochure course names
+ // as unconfirmed discovery only. Never reuse its older UTME/O'Level rules for the selected year.
+ if(!programmes.length&&!programmeId){
+  const {data:discovered,error:discoveryError}=await db.from('upec_jamb_programmes')
+   .select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified')
+   .eq('institution_id',institutionId).eq('active',true).order('exam_year',{ascending:false}).order('programme_name').limit(5000);
+  if(discoveryError)throw discoveryError;
+  const latestYear=discovered?.[0]?.exam_year;
+  programmes=(discovered||[]).filter(row=>row.exam_year===latestYear).map(row=>({...row,source_verified:false,entry_requirements_source_verified:false}));
+ }
+ if(programmeId&&!programmes.length){
+  const {data:discovered,error:discoveryError}=await db.from('upec_jamb_programmes')
+   .select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified')
+   .eq('id',programmeId).eq('institution_id',institutionId).eq('active',true).maybeSingle();
+  if(discoveryError)throw discoveryError;
+  if(discovered)programmes=[{...discovered,source_verified:false,entry_requirements_source_verified:false}];
+ }
+ if(programmeId&&!programmes.length)return res.status(404).json({error:'This course is not listed for the selected institution.'});
  const ids=programmes.map(row=>row.id);
  let combinations=[];
  if(ids.length){
