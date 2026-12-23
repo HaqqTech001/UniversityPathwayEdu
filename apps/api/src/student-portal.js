@@ -1052,8 +1052,14 @@ router.get('/finance/payments',wrap(async(req,res)=>{
  res.json({payments});
 }));
 router.get('/finance/registration-invoices',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_registration_invoices').select('id,programme_code,academic_session,fee_amount_ngn,amount_paid_ngn,status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
- if(error)throw error;res.json({invoices:data||[]});
+ const invoices=[];
+ for(let offset=0;;offset+=1000){
+  const {data,error}=await db.from('upec_registration_invoices').select('id,programme_code,academic_session,fee_amount_ngn,amount_paid_ngn,status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).range(offset,offset+999);
+  if(error)throw error;
+  const batch=data||[];invoices.push(...batch);
+  if(batch.length<1000)break;
+ }
+ res.json({invoices});
 }));
 router.get('/finance/monthly-receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
@@ -1102,9 +1108,14 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
  res.status(201).json({receipt:data});
 }));
 router.get('/finance/monthly-fees',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).limit(60);
- if(error)throw error;
- res.json({fees:data||[]});
+ const fees=[];
+ for(let offset=0;;offset+=1000){
+  const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).range(offset,offset+999);
+  if(error)throw error;
+  const batch=data||[];fees.push(...batch);
+  if(batch.length<1000)break;
+ }
+ res.json({fees});
 }));
 router.get('/services',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_service_catalogue').select('code,name,description,allow_online,allow_physical,fee_ngn').eq('active',true).order('name');
