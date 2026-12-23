@@ -35,7 +35,12 @@ export default function StudentFeeStatement(){
  const printReceipt=(payment:Payment)=>{
   const invoice=entries.find(e=>e.id===payment.invoice_id);
   if(!invoice)return;
-  const paidToDate=payments.filter(p=>p.invoice_id===payment.invoice_id&&Date.parse(p.recorded_at)<=Date.parse(payment.recorded_at)).reduce((sum,p)=>sum+Number(p.amount_ngn),0);
+  // Use a stable secondary key when two ledger entries share a timestamp.
+  const paymentTime=Date.parse(payment.recorded_at);
+  const paidToDate=payments.filter(p=>p.invoice_id===payment.invoice_id&&(
+   Date.parse(p.recorded_at)<paymentTime||
+   (Date.parse(p.recorded_at)===paymentTime&&String(p.id).localeCompare(String(payment.id))<=0)
+  )).reduce((sum,p)=>sum+Number(p.amount_ngn),0);
   const balance=Math.max(0,invoice.charge-paidToDate);
   const recordedAt=new Date(payment.recorded_at);
   const studentName=currentUser?.fullName||'Student';
@@ -57,7 +62,7 @@ export default function StudentFeeStatement(){
    '<div class="section">SCHEDULE OF FEES PAYMENT DESCRIPTION</div><table class="fees"><thead><tr><th>Description</th><th>Amount (₦)</th></tr></thead><tbody><tr><td>'+escapeHtml(invoice.category==='Registration'?'Programme registration fee':'Monthly lesson fee')+' — '+escapeHtml(payment.period||invoice.period)+'</td><td>'+Number(payment.amount_ngn).toLocaleString('en-NG',{minimumFractionDigits:2})+'</td></tr></tbody></table>'+
    '<table class="totals"><tr><td>Total Amount Due</td><td>'+money(invoice.charge)+'</td></tr><tr><td>Amount Received (this receipt)</td><td>'+money(Number(payment.amount_ngn))+'</td></tr><tr><td>Balance Due after this payment</td><td>'+money(balance)+'</td></tr></table>'+
    '<div class="foot"><div><b>Received by</b><br>University Pathway Accounts Office<br><span class="paid">PAYMENT VERIFIED</span></div><div><b>Student signature</b><br>________________________</div></div>'+
-   '<p class="note">This digitally generated receipt confirms only the verified payment recorded above. Receipt authenticity can be checked using the receipt number and payment reference.</p></main><script>window.onload=function(){setTimeout(function(){window.print()},300)};</script></body></html>';
+   '<p class="note">This digitally generated receipt confirms only the verified payment recorded above. Keep the receipt number and payment reference for your records.</p></main><script>window.onload=function(){setTimeout(function(){window.print()},300)};</script></body></html>';
   const popup=window.open('','_blank');
   if(!popup){setError('Allow pop-ups for this site to print or save your receipt as PDF.');return;}
   popup.document.open();popup.document.write(html);popup.document.close();
