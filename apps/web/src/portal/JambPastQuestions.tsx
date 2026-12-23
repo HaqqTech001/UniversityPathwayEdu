@@ -87,7 +87,7 @@ export default function JambPastQuestions(){
   setEligibilityInstitution(institutionId);setEligibilityProgramme('');setEligibilityProgrammeSearch('');setEligibilityProgrammes([]);setEligibilityResult(null);setEligibilityChecked(false);setEligibilityError('');
   if(!institutionId)return;
   setEligibilityDirectoryLoading(true);
-  try{const result=await loadEligibilityDirectory(eligibilityYear,institutionId);setEligibilityLiveInstitution(eligibilityInstitutions.find(row=>row.id===institutionId)||null);setEligibilityProgrammes(Array.isArray(result.programmes)?result.programmes:[]);setEligibilityProgrammePage(Number(result.pagination?.currentPage)||1);setEligibilityProgrammeLastPage(Number(result.pagination?.lastPage)||1);}
+  try{const result=await loadEligibilityDirectory(eligibilityYear,institutionId);setEligibilityLiveInstitution(eligibilityInstitutions.find(row=>String(row.id)===String(institutionId))||null);setEligibilityProgrammes(Array.isArray(result.programmes)?result.programmes:[]);setEligibilityProgrammePage(Number(result.pagination?.currentPage)||1);setEligibilityProgrammeLastPage(Number(result.pagination?.lastPage)||1);}
   catch(err){setEligibilityError(err instanceof Error?err.message:'Unable to load verified programmes.');}
   finally{setEligibilityDirectoryLoading(false);}
  };
