@@ -719,7 +719,7 @@ router.get('/admissions/jamb/live-programmes',wrap(async(req,res)=>{
  const institutionId=typeof req.query.institutionId==='string'?req.query.institutionId.trim():'';
  const query=typeof req.query.query==='string'?req.query.query.trim():'';
  const page=Number(req.query.page||1);
- if(!/^\\d{1,8}$/.test(institutionId)||query.length>100||!Number.isInteger(page)||page<1||page>100)return res.status(400).json({error:'Choose a valid institution and course search.'});
+ if(!/^\d{1,8}$/.test(institutionId)||query.length>100||!Number.isInteger(page)||page<1||page>100)return res.status(400).json({error:'Choose a valid institution and course search.'});
  const result=await getJambIbassProgrammes({institutionId,query,page});
  res.json({source:'JAMB IBASS',...result});
 }));
