@@ -58,7 +58,7 @@ export default function StudentFeeStatement(){
    '<table class="totals"><tr><td>Total Amount Due</td><td>'+money(invoice.charge)+'</td></tr><tr><td>Amount Received (this receipt)</td><td>'+money(Number(payment.amount_ngn))+'</td></tr><tr><td>Balance Due after this payment</td><td>'+money(balance)+'</td></tr></table>'+
    '<div class="foot"><div><b>Received by</b><br>University Pathway Accounts Office<br><span class="paid">PAYMENT VERIFIED</span></div><div><b>Student signature</b><br>________________________</div></div>'+
    '<p class="note">This digitally generated receipt confirms only the verified payment recorded above. Receipt authenticity can be checked using the receipt number and payment reference.</p></main><script>window.onload=function(){setTimeout(function(){window.print()},300)};</script></body></html>';
-  const popup=window.open('','_blank','noopener,noreferrer');
+  const popup=window.open('','_blank');
   if(!popup){setError('Allow pop-ups for this site to print or save your receipt as PDF.');return;}
   popup.document.open();popup.document.write(html);popup.document.close();
  };
