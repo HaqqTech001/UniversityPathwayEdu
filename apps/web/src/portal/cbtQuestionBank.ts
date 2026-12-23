@@ -7,6 +7,7 @@ export interface CbtQuestion {
   options: string[];
   answer: number; // 0=A, 1=B, 2=C, 3=D
   explanation: string;
+  solutionSteps?: string[];
 }
 
 // Original UPEC practice questions. These are not official JAMB past questions.

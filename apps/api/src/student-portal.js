@@ -538,15 +538,19 @@ router.get('/notifications',wrap(async(req,res)=>{
  const enrolments=await db.from('local_student_applications').select('programme').eq('account_id',req.actor.sub).eq('status','approved');
  if(enrolments.error)throw enrolments.error;
  const programmeCodes=[...new Set((enrolments.data||[]).map(a=>a.programme))];
- const feeRates=programmeCodes.length?await db.from('upec_programme_fee_rates').select('id,programme_code,monthly_amount_ngn,effective_month,created_at').in('programme_code',programmeCodes).order('created_at',{ascending:false}).limit(80):{data:[],error:null};
+ const [feeRates,studentFeeScopes]=await Promise.all([
+  programmeCodes.length?db.from('upec_programme_fee_rates').select('id,programme_code,monthly_amount_ngn,effective_month,delivery_mode,study_track,created_at').in('programme_code',programmeCodes).order('effective_month',{ascending:false}).limit(120):Promise.resolve({data:[],error:null}),
+  db.from('upec_student_monthly_fees').select('programme_code,delivery_mode,study_track,billing_month').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).limit(100)
+ ]);
  if(feeRates.error)throw feeRates.error;
+ if(studentFeeScopes.error)throw studentFeeScopes.error;
  const reviews=ids.length?await db.from('local_application_reviews').select('id,application_id,new_status,created_at').in('application_id',ids).order('created_at',{ascending:false}).limit(100):{data:[],error:null};
  if(reviews.error)throw reviews.error;
  const appById=new Map((applications.data||[]).map(a=>[a.id,a]));
  const assigned=new Set((eligible.data||[]).map(a=>a.assessment_id));
  const read=new Set((reads.data||[]).map(a=>a.notification_key));
  const now=Date.now();
- const pendingFees=await db.from('upec_student_monthly_fees').select('id,programme_code,due_on,amount_due_ngn,amount_paid_ngn').eq('student_account_id',req.actor.sub).in('status',['unpaid','partial']).not('due_on','is',null).limit(100);
+ const pendingFees=await db.from('upec_student_monthly_fees').select('id,programme_code,delivery_mode,study_track,due_on,amount_due_ngn,amount_paid_ngn').eq('student_account_id',req.actor.sub).in('status',['unpaid','partial']).not('due_on','is',null).limit(100);
  if(pendingFees.error)throw pendingFees.error;
  const todayParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(new Date());
  const datePart=t=>todayParts.find(p=>p.type===t)?.value;
@@ -554,19 +558,21 @@ router.get('/notifications',wrap(async(req,res)=>{
  const dayShift=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
  const dueEvents=(pendingFees.data||[]).filter(f=>Number(f.amount_due_ngn)>Number(f.amount_paid_ngn)).flatMap(f=>{
   const days=[7,3,0,-3].filter(n=>f.due_on===dayShift(today,n));
-  return days.map(n=>({key:'payment:'+f.id+':'+n,title:n===-3?'Lesson fee overdue by 3 days':n===0?'Lesson fee due today':'Lesson fee due in '+n+' days',body:'Programme: '+f.programme_code+'. Outstanding balance: ₦'+(Number(f.amount_due_ngn)-Number(f.amount_paid_ngn)).toLocaleString('en-NG')+'. Due date: '+f.due_on+'. If you have paid, contact Accounts to verify your record.',createdAt:new Date().toISOString(),type:'fees'}));
+  return days.map(n=>{const mode=f.delivery_mode==='after_school'?'After-school':f.delivery_mode==='full_time'?'Regular':'Standard';return {key:'payment:'+f.id+':'+n,title:mode+' lesson fee '+(n===-3?'overdue by 3 days':n===0?'due today':'due in '+n+' days'),body:'Programme: '+f.programme_code+'. Fee category: '+mode+'. Outstanding balance: ₦'+(Number(f.amount_due_ngn)-Number(f.amount_paid_ngn)).toLocaleString('en-NG')+'. Due date: '+f.due_on+'. If you have paid, contact Accounts to verify your record.',createdAt:new Date().toISOString(),type:'fees',targetTab:'payments'};});
  });
- const feeEvents=(feeRates.data||[]).map(rate=>({key:'fee:'+rate.id,title:'Monthly lesson fee update — '+rate.programme_code,body:'New monthly rate: ₦'+Number(rate.monthly_amount_ngn).toLocaleString('en-NG')+'. Effective from '+rate.effective_month+'. Contact our Accounts Office for details. Existing bills are unchanged.',createdAt:rate.created_at,type:'fees'}));
+ const latestFeeScope=new Map();
+ for(const invoice of studentFeeScopes.data||[]){const scopeKey=[invoice.programme_code,invoice.delivery_mode||'all',invoice.study_track||'all'].join('|');if(!latestFeeScope.has(scopeKey))latestFeeScope.set(scopeKey,invoice);}
+ const feeEvents=(feeRates.data||[]).filter(rate=>{const scopeKey=[rate.programme_code,rate.delivery_mode||'all',rate.study_track||'all'].join('|');const invoice=latestFeeScope.get(scopeKey);return Boolean(invoice)&&String(invoice.billing_month)<=String(rate.effective_month);}).map(rate=>({key:'fee:'+rate.id,title:'Monthly lesson fee update — '+rate.programme_code+' · '+(rate.delivery_mode==='after_school'?'After-school':rate.delivery_mode==='full_time'?'Regular':'Standard'),body:'Your '+(rate.delivery_mode==='after_school'?'after-school':rate.delivery_mode==='full_time'?'regular':'standard')+' monthly lesson fee for '+rate.programme_code+' is ₦'+Number(rate.monthly_amount_ngn).toLocaleString('en-NG')+'. Effective from '+rate.effective_month+'. This is the fee category recorded on your monthly invoice.',createdAt:rate.created_at,type:'fees',targetTab:'payments'}));
  const cbtMessages=await db.from('upec_cbt_student_notifications').select('notification_key,title,body,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(50);
  if(cbtMessages.error)throw cbtMessages.error;
  const events=[
-  ...(cbtMessages.data||[]).map(n=>({key:n.notification_key,title:n.title,body:n.body,createdAt:n.created_at,type:'examination'})),
+  ...(cbtMessages.data||[]).map(n=>({key:n.notification_key,title:n.title,body:n.body,createdAt:n.created_at,type:'examination',targetTab:'cbt'})),
   ...dueEvents,
   ...feeEvents,
-  ...(notices.data||[]).map(n=>({key:'notice:'+n.id,title:n.title,body:n.body,createdAt:n.published_at,type:'notice'})),
-  ...(registrationReceipts.data||[]).map(r=>({key:'registration-receipt:'+r.id,title:r.review_status==='approved'?'Your registration payment was approved':r.review_status==='rejected'?'Your registration receipt was not accepted':'Registration receipt received',body:r.review_status==='approved'?'Your payment of ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+' has been approved. Bank reference: '+r.bank_reference+'. View your payment history for the receipt.':r.review_status==='rejected'?'Your receipt for ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+' was not accepted. Reason: '+(r.rejection_reason||'Please contact Accounts for help.')+'. You can submit a new receipt.':'We have received your registration payment receipt for ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+'. Reference: '+r.bank_reference+'. We will let you know when it has been checked.',createdAt:r.reviewed_at||r.created_at,type:'fees'})), 
-  ...(reviews.data||[]).map(v=>({key:'review:'+v.id,title:'Application status: '+v.new_status.replaceAll('_',' '),body:'Reference '+appById.get(v.application_id)?.reference_number+' has an update. View your application for details.',createdAt:v.created_at,type:'application'})),
-  ...(noExamTables?[]:(exams.data||[])).filter(e=>(!e.restricted||assigned.has(e.id))&&Date.parse(e.opens_at)>=now&&Date.parse(e.opens_at)<=now+48*3600000).map(e=>({key:'exam:'+e.id+':'+Date.parse(e.opens_at),title:'Upcoming assessment: '+e.title,body:'Scheduled to open '+new Date(e.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Check your CBT page for availability.',createdAt:e.opens_at,type:'examination'}))
+  ...(notices.data||[]).map(n=>({key:'notice:'+n.id,title:n.title,body:n.body,createdAt:n.published_at,type:'notice',targetTab:'notices'})),
+  ...(registrationReceipts.data||[]).map(r=>({key:'registration-receipt:'+r.id,title:r.review_status==='approved'?'Your registration payment was approved':r.review_status==='rejected'?'Your registration receipt was not accepted':'Registration receipt received',body:r.review_status==='approved'?'Your payment of ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+' has been approved. Bank reference: '+r.bank_reference+'. View your payment history for the receipt.':r.review_status==='rejected'?'Your receipt for ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+' was not accepted. Reason: '+(r.rejection_reason||'Please contact Accounts for help.')+'. You can submit a new receipt.':'We have received your registration payment receipt for ₦'+Number(r.transfer_amount_ngn).toLocaleString('en-NG')+'. Reference: '+r.bank_reference+'. We will let you know when it has been checked.',createdAt:r.reviewed_at||r.created_at,type:'fees',targetTab:'payments'})), 
+  ...(reviews.data||[]).map(v=>({key:'review:'+v.id,title:'Application status: '+v.new_status.replaceAll('_',' '),body:'Reference '+appById.get(v.application_id)?.reference_number+' has an update. View your application for details.',createdAt:v.created_at,type:'application',targetTab:'applications'})),
+  ...(noExamTables?[]:(exams.data||[])).filter(e=>(!e.restricted||assigned.has(e.id))&&Date.parse(e.opens_at)>=now&&Date.parse(e.opens_at)<=now+48*3600000).map(e=>({key:'exam:'+e.id+':'+Date.parse(e.opens_at),title:'Upcoming assessment: '+e.title,body:'Scheduled to open '+new Date(e.opens_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})+'. Check your CBT page for availability.',createdAt:e.opens_at,type:'examination',targetTab:'cbt'}))
  ];
  events.sort((a,b)=>Date.parse(b.createdAt||'')-Date.parse(a.createdAt||''));
  res.json({notifications:events.slice(0,100).map(e=>({...e,read:read.has(e.key)}))});
@@ -602,10 +608,12 @@ router.post('/notifications/read',wrap(async(req,res)=>{
   const date=new Date(local+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+Number(key.split(':')[2]));
   if(date.toISOString().slice(0,10)!==invoice.data.due_on)return res.status(404).json({error:'Reminder is not active.'});
  }else if(type==='fee'){
-  const rate=await db.from('upec_programme_fee_rates').select('programme_code').eq('id',id).maybeSingle();
+  const rate=await db.from('upec_programme_fee_rates').select('programme_code,delivery_mode,study_track,effective_month').eq('id',id).maybeSingle();
   if(rate.error)throw rate.error;if(!rate.data)return res.status(404).json({error:'Notification unavailable.'});
   const enrolled=await db.from('local_student_applications').select('id').eq('account_id',req.actor.sub).eq('programme',rate.data.programme_code).eq('status','approved').limit(1);
   if(enrolled.error)throw enrolled.error;if(!enrolled.data?.length)return res.status(404).json({error:'Notification unavailable.'});
+  const invoice=await db.from('upec_student_monthly_fees').select('id').eq('student_account_id',req.actor.sub).eq('programme_code',rate.data.programme_code).eq('delivery_mode',rate.data.delivery_mode||'all').eq('study_track',rate.data.study_track||'all').lte('billing_month',rate.data.effective_month).limit(1);
+  if(invoice.error)throw invoice.error;if(!invoice.data?.length)return res.status(404).json({error:'Notification unavailable.'});
  }else{
   const exam=await db.from('upec_assessments').select('id,opens_at,restricted').eq('id',id).eq('status','published').maybeSingle();
   if(exam.error)throw exam.error;

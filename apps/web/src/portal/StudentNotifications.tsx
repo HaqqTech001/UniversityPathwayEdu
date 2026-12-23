@@ -1,13 +1,13 @@
 import {useEffect,useMemo,useState} from 'react';
 import {
-  Bell, Check, CheckCheck, Clock3, CreditCard, FileText, GraduationCap,
+  Bell, CheckCheck, Clock3, CreditCard, FileText, GraduationCap,
   Inbox, RefreshCw, Search, Sparkles, CalendarDays, CircleDot
 } from 'lucide-react';
 import {getStudentToken,useAuth} from '../context/AuthContext';
 import {browserPushStatus,enableBrowserPush,isBrowserPushConfigured} from '../lib/onesignal';
 import {upecAuthApi} from '../lib/upecAuthApi';
 
-type Item={key:string;title:string;body:string;createdAt:string;type:string;read:boolean};
+type Item={key:string;title:string;body:string;createdAt:string;type:string;read:boolean;targetTab?:string};
 type Filter='all'|'unread'|'notice'|'application'|'examination'|'fees';
 
 const filters:{id:Filter;label:string}[]=[
@@ -89,16 +89,22 @@ export default function StudentNotifications(){
     });
   },[items,filter,query]);
 
-  const mark=async(item:Item)=>{
-    if(item.read||workingKey)return;
-    const token=getStudentToken();if(!token)return;
-    setWorkingKey(item.key);setError('');
-    try{
-      await upecAuthApi.markNotificationRead(token,item.key);
-      setItems(current=>current.map(n=>n.key===item.key?{...n,read:true}:n));
-      window.dispatchEvent(new Event('upec-notifications-changed'));
-    }catch(e){setError(e instanceof Error?e.message:'Unable to update this notification.');}
-    finally{setWorkingKey('');}
+  const openNotification=async(item:Item)=>{
+    if(workingKey)return;
+    const target=item.targetTab||(item.type==='fees'?'payments':item.type==='examination'?'cbt':item.type==='application'?'applications':item.type==='notice'?'notices':'overview');
+    // Navigate to the relevant portal module first, then persist the read receipt.
+    window.location.hash=target;
+    const token=getStudentToken();
+    if(!item.read&&token){
+      setWorkingKey(item.key);
+      try{
+        await upecAuthApi.markNotificationRead(token,item.key);
+        setItems(current=>current.map(n=>n.key===item.key?{...n,read:true}:n));
+        window.dispatchEvent(new Event('upec-notifications-changed'));
+      }catch{
+        window.dispatchEvent(new Event('upec:student-notifications-refresh-request'));
+      }finally{setWorkingKey('');}
+    }
   };
 
   const markAll=async()=>{
@@ -204,23 +210,24 @@ export default function StudentNotifications(){
       :<ul className="divide-y divide-slate-100">
         {visible.map(item=>{
           const meta=category(item.type);const Icon=meta.icon;
-          return <li key={item.key} className={'group relative px-4 py-5 transition hover:bg-slate-50/80 sm:px-6 '+(!item.read?'bg-[#fffafb]':'')}>
-            {!item.read&&<span className="absolute bottom-5 left-0 top-5 w-1 rounded-r-full bg-[#c62839]"/>}
-            <div className="flex gap-3.5 sm:gap-4">
+          return <li key={item.key} className={'relative transition hover:bg-slate-50/80 '+(!item.read?'bg-[#fffafb]':'')}>
+            {!item.read&&<span className="absolute bottom-4 left-0 top-4 w-1 rounded-r-full bg-[#c62839]"/>}
+            <button type="button" onClick={()=>void openNotification(item)} disabled={Boolean(workingKey)} aria-label={item.title+' — open related portal section and mark as read'} className="flex w-full gap-3.5 px-4 py-5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#c62839] disabled:cursor-wait disabled:opacity-70 sm:gap-4 sm:px-6">
               <div className={'mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 '+meta.style}><Icon size={19}/></div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={'inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset '+meta.style}>{meta.label}</span>
                   {!item.read&&<span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#c62839]"><span className="h-1.5 w-1.5 rounded-full bg-[#c62839]"/>New</span>}
+                  {workingKey===item.key&&<span className="text-[10px] font-semibold text-slate-400">Opening…</span>}
                 </div>
                 <h4 className={'mt-2 text-sm leading-5 text-[#111a43] sm:text-[15px] '+(!item.read?'font-bold':'font-semibold')}>{item.title}</h4>
                 <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.body}</p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5 text-xs text-slate-400"><CalendarDays size={13}/>{dateLabel(item.createdAt)}</span>
-                  {!item.read?<button type="button" onClick={()=>void mark(item)} disabled={workingKey===item.key||Boolean(workingKey)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#c62839] transition hover:bg-rose-50 disabled:opacity-50"><Check size={14}/>{workingKey===item.key?'Saving…':'Mark as read'}</button>:<span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400"><Check size={13}/> Read</span>}
+                  <span className={'inline-flex items-center gap-1 text-xs font-semibold '+(!item.read?'text-[#c62839]':'text-slate-400')}>{item.read?'Read · Open section':'Open section · Mark as read'} <span aria-hidden="true">→</span></span>
                 </div>
               </div>
-            </div>
+            </button>
           </li>;
         })}
       </ul>}
