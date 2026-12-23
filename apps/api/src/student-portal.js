@@ -1021,10 +1021,11 @@ router.get('/applications/list',wrap(async(req,res)=>{
 }));
 router.get('/finance/payments',wrap(async(req,res)=>{
  // Fetch every invoice owned by the signed-in student; a fixed limit can hide older receipts.
- const readInvoices=async(table,columns)=>{
+ const readInvoices=async(table,columns,orderColumn)=>{
   const rows=[];
   for(let offset=0;;offset+=1000){
-   const {data,error}=await db.from(table).select(columns).eq('student_account_id',req.actor.sub).range(offset,offset+999);
+   const {data,error}=await db.from(table).select(columns).eq('student_account_id',req.actor.sub)
+    .order(orderColumn,{ascending:false}).order('id',{ascending:true}).range(offset,offset+999);
    if(error)throw error;
    const batch=data||[];rows.push(...batch);
    if(batch.length<1000)break;
@@ -1032,8 +1033,8 @@ router.get('/finance/payments',wrap(async(req,res)=>{
   return rows;
  };
  const [m,g]=await Promise.all([
-  readInvoices('upec_student_monthly_fees','id,programme_code,billing_month'),
-  readInvoices('upec_registration_invoices','id,programme_code,academic_session')
+  readInvoices('upec_student_monthly_fees','id,programme_code,billing_month','billing_month'),
+  readInvoices('upec_registration_invoices','id,programme_code,academic_session','created_at')
  ]);
  // Read every ledger page so older receipts are never silently hidden by the 150-row cap.
  const readLedger=async(table,invoiceIds)=>{
