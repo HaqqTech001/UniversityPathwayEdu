@@ -549,7 +549,7 @@ router.get('/notifications',wrap(async(req,res)=>{
  const assigned=new Set((eligible.data||[]).map(a=>a.assessment_id));
  const read=new Set((reads.data||[]).map(a=>a.notification_key));
  const now=Date.now();
- const pendingFees=await db.from('upec_student_monthly_fees').select('id,programme_code,due_on,amount_due_ngn,amount_paid_ngn').eq('student_account_id',req.actor.sub).in('status',['unpaid','partial']).not('due_on','is',null).limit(100);
+ const pendingFees=await db.from('upec_student_monthly_fees').select('id,programme_code,delivery_mode,study_track,due_on,amount_due_ngn,amount_paid_ngn').eq('student_account_id',req.actor.sub).in('status',['unpaid','partial']).not('due_on','is',null).limit(100);
  if(pendingFees.error)throw pendingFees.error;
  const todayParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(new Date());
  const datePart=t=>todayParts.find(p=>p.type===t)?.value;
@@ -557,7 +557,7 @@ router.get('/notifications',wrap(async(req,res)=>{
  const dayShift=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
  const dueEvents=(pendingFees.data||[]).filter(f=>Number(f.amount_due_ngn)>Number(f.amount_paid_ngn)).flatMap(f=>{
   const days=[7,3,0,-3].filter(n=>f.due_on===dayShift(today,n));
-  return days.map(n=>({key:'payment:'+f.id+':'+n,title:n===-3?'Lesson fee overdue by 3 days':n===0?'Lesson fee due today':'Lesson fee due in '+n+' days',body:'Programme: '+f.programme_code+'. Outstanding balance: ₦'+(Number(f.amount_due_ngn)-Number(f.amount_paid_ngn)).toLocaleString('en-NG')+'. Due date: '+f.due_on+'. If you have paid, contact Accounts to verify your record.',createdAt:new Date().toISOString(),type:'fees',targetTab:'payments'}));
+  return days.map(n=>{const mode=f.delivery_mode==='after_school'?'After-school':f.delivery_mode==='full_time'?'Regular':'Standard';return {key:'payment:'+f.id+':'+n,title:mode+' lesson fee '+(n===-3?'overdue by 3 days':n===0?'due today':'due in '+n+' days'),body:'Programme: '+f.programme_code+'. Fee category: '+mode+'. Outstanding balance: ₦'+(Number(f.amount_due_ngn)-Number(f.amount_paid_ngn)).toLocaleString('en-NG')+'. Due date: '+f.due_on+'. If you have paid, contact Accounts to verify your record.',createdAt:new Date().toISOString(),type:'fees',targetTab:'payments'};});
  });
  const latestFeeScope=new Map();
  for(const invoice of studentFeeScopes.data||[]){const scopeKey=[invoice.programme_code,invoice.delivery_mode||'all',invoice.study_track||'all'].join('|');if(!latestFeeScope.has(scopeKey))latestFeeScope.set(scopeKey,invoice);}
@@ -607,10 +607,12 @@ router.post('/notifications/read',wrap(async(req,res)=>{
   const date=new Date(local+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+Number(key.split(':')[2]));
   if(date.toISOString().slice(0,10)!==invoice.data.due_on)return res.status(404).json({error:'Reminder is not active.'});
  }else if(type==='fee'){
-  const rate=await db.from('upec_programme_fee_rates').select('programme_code').eq('id',id).maybeSingle();
+  const rate=await db.from('upec_programme_fee_rates').select('programme_code,delivery_mode,study_track,effective_month').eq('id',id).maybeSingle();
   if(rate.error)throw rate.error;if(!rate.data)return res.status(404).json({error:'Notification unavailable.'});
   const enrolled=await db.from('local_student_applications').select('id').eq('account_id',req.actor.sub).eq('programme',rate.data.programme_code).eq('status','approved').limit(1);
   if(enrolled.error)throw enrolled.error;if(!enrolled.data?.length)return res.status(404).json({error:'Notification unavailable.'});
+  const invoice=await db.from('upec_student_monthly_fees').select('id').eq('student_account_id',req.actor.sub).eq('programme_code',rate.data.programme_code).eq('delivery_mode',rate.data.delivery_mode||'all').eq('study_track',rate.data.study_track||'all').lte('billing_month',rate.data.effective_month).limit(1);
+  if(invoice.error)throw invoice.error;if(!invoice.data?.length)return res.status(404).json({error:'Notification unavailable.'});
  }else{
   const exam=await db.from('upec_assessments').select('id,opens_at,restricted').eq('id',id).eq('status','published').maybeSingle();
   if(exam.error)throw exam.error;
