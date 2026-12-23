@@ -66,7 +66,7 @@ router.get('/attendance',wrap(async(req,res)=>{
  const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
  const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
  const configuredStart=process.env.ATTENDANCE_START_DATE?.trim()||'';
- const validStart=/^\\d{4}-\\d{2}-\\d{2}$/.test(configuredStart)&&!Number.isNaN(Date.parse(configuredStart+'T00:00:00Z'));
+ const validStart=/^\d{4}-\d{2}-\d{2}$/.test(configuredStart)&&!Number.isNaN(Date.parse(configuredStart+'T00:00:00Z'));
  const trackingStart=validStart?configuredStart:null;
  const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&locationConfigured&&trackingStart!==null;
  const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):date;
