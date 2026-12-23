@@ -1,4 +1,5 @@
 import {studentBachsPayments} from './bachs-payments.js';
+import {createStudentPaymentReceiptNumber} from './student-payment-receipt.js';
 import crypto from 'node:crypto';
 import utmeRoutes from './utme-routes.js';
 import guardianRoutes from './guardian-routes.js';
@@ -1057,11 +1058,7 @@ router.get('/finance/payments',wrap(async(req,res)=>{
   readLedger('upec_registration_payments',g.map(x=>x.id))
  ]);
  const monthMap=new Map(m.map(x=>[x.id,x])),regMap=new Map(g.map(x=>[x.id,x]));
- const withReceiptNumber=(payment)=>{
-  const date=new Date(payment.recorded_at);
-  const datePart=Number.isNaN(date.getTime())?'UNDATED':date.toISOString().slice(0,10).replace(/-/g,'');
-  return {...payment,receipt_number:'UPR-'+datePart+'-'+String(payment.id).replace(/-/g,'').slice(0,8).toUpperCase(),receipt_status:'verified'};
- };
+ const withReceiptNumber=(payment)=>({...payment,receipt_number:createStudentPaymentReceiptNumber(payment),receipt_status:'verified'});
  const payments=[
   ...monthly.map(x=>withReceiptNumber({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
   ...registration.map(x=>withReceiptNumber({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
@@ -1083,9 +1080,7 @@ router.get('/finance/payments/:id/verify',wrap(async(req,res)=>{
  const {data:invoice,error}=await db.from(table).select('id,student_account_id,programme_code').eq('id',payment.invoice_id).eq('student_account_id',req.actor.sub).maybeSingle();
  if(error)throw error;
  if(!invoice)return res.status(404).json({verified:false,error:'Payment record not found for this student.'});
- const date=new Date(payment.recorded_at);
- const datePart=Number.isNaN(date.getTime())?'UNDATED':date.toISOString().slice(0,10).replace(/-/g,'');
- const receiptNumber='UPR-'+datePart+'-'+String(payment.id).replace(/-/g,'').slice(0,8).toUpperCase();
+ const receiptNumber=createStudentPaymentReceiptNumber(payment);
  res.json({verified:true,receipt_number:receiptNumber,payment:{id:payment.id,amount_ngn:payment.amount_ngn,reference:payment.reference,recorded_at:payment.recorded_at,type,programme_code:invoice.programme_code}});
 }));
 router.get('/finance/registration-invoices',wrap(async(req,res)=>{
