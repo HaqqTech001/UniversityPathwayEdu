@@ -703,13 +703,13 @@ router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
  const programmeId=typeof req.query.programmeId==='string'?req.query.programmeId.trim():'';
  if(institutionId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(institutionId))return res.status(400).json({error:'Choose a valid institution.'});
  if(programmeId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(programmeId))return res.status(400).json({error:'Choose a valid programme.'});
- let institutionQuery=db.from('upec_jamb_institutions').select('id,institution_name,institution_type,state_name').eq('active',true).eq('source_verified',true).order('institution_name').limit(2000);
+ let institutionQuery=db.from('upec_jamb_institutions').select('id,institution_name,institution_type,state_name,official_source_reference').eq('active',true).eq('source_verified',true).order('institution_name').limit(2000);
  if(institutionId)institutionQuery=institutionQuery.eq('id',institutionId);
  const {data:institutions,error:institutionError}=await institutionQuery;
  if(institutionError)throw institutionError;
  if(institutionId&&!institutions?.length)return res.status(404).json({error:'Verified institution not found.'});
  if(!institutionId)return res.json({year,institutions:institutions||[],programmes:[]});
- let programmeQuery=db.from('upec_jamb_programmes').select('id,institution_id,exam_year,programme_name,programme_category,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified').eq('institution_id',institutionId).eq('exam_year',year).eq('active',true).eq('source_verified',true).order('programme_name').limit(5000);
+ let programmeQuery=db.from('upec_jamb_programmes').select('id,institution_id,exam_year,programme_name,programme_category,official_source_reference,source_verified,olevel_requirements,direct_entry_requirements,entry_requirements_source_verified').eq('institution_id',institutionId).eq('exam_year',year).eq('active',true).order('programme_name').limit(5000);
  if(programmeId)programmeQuery=programmeQuery.eq('id',programmeId);
  const {data:programmeRows,error:programmeError}=await programmeQuery;
  if(programmeError)throw programmeError;
