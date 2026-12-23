@@ -309,7 +309,9 @@ export default function CbtExamWizard() {
             const options=['a','b','c','d'].map(k=>raw.options?.[k]??raw.options?.[k.toUpperCase()]);
             const answer='abcd'.indexOf(String(raw.correctAnswer||'').toLowerCase());
             if(!raw.id||!String(raw.text||raw.questionHtml||'').trim()||options.some(v=>typeof v!=='string'||!v.trim())||answer<0)return null;
-            return {id:String(raw.id),subject,topic:'Historical UTME '+historicalYear,prompt:String(raw.text||raw.questionHtml),options:options as string[],answer,explanation:'This provider tier does not include worked solutions.'} as CbtQuestion;
+            const explanation=String(raw.explanation||raw.solution||raw.rationale||raw.answerExplanation||'').trim();
+            const solutionSteps=Array.isArray(raw.solutionSteps)?raw.solutionSteps.map((step:any)=>String(step).trim()).filter(Boolean):[];
+            return {id:String(raw.id),subject,topic:'Historical UTME '+historicalYear,prompt:String(raw.text||raw.questionHtml),options:options as string[],answer,explanation, ...(solutionSteps.length?{solutionSteps}: {})} as CbtQuestion;
           }).filter((q:CbtQuestion|null):q is CbtQuestion=>q!==null);
           const distinct=[...new Map(items.map(q=>[q.id,q])).values()];
           const required=historicalLength==='full'?(subject==='Use of English'?60:40):5;
@@ -1445,9 +1447,10 @@ export default function CbtExamWizard() {
                   </div>
                 </div>
 
-                <div className="mt-3 p-3 rounded-xl bg-white/80 border border-slate-200/80 text-xs text-slate-600 leading-relaxed">
-                  <strong className="text-[#0b1a42] block text-[11px] mb-0.5">Solution Rationale:</strong>
-                  <span>{q.explanation}</span>
+                <div className="mt-3 rounded-xl border border-slate-200 bg-white/80 p-3 text-xs leading-relaxed text-slate-600">
+                  <strong className="mb-1 block text-[11px] text-[#0b1a42]">Solution &amp; Explanation</strong>
+                  {q.explanation?.trim()?<p className="whitespace-pre-wrap">{q.explanation}</p>:<p className="text-amber-700">A worked explanation has not been provided for this question yet. The correct answer is shown above; this item needs an educator-verified solution before it can be used as a fully explained revision question.</p>}
+                  {q.solutionSteps?.length>0&&<ol className="mt-2 list-decimal space-y-1 pl-5">{q.solutionSteps.map((step:string,stepIndex:number)=><li key={stepIndex}>{step}</li>)}</ol>}
                 </div>
               </article>
             );
