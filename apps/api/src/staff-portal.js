@@ -464,13 +464,14 @@ router.post('/finance/programme-rates',permit('finance.manage'),wrap(async(req,r
     if(!account.email||!account.verified_at)continue;
     const previousRates=await db.from('upec_programme_fee_rates').select('monthly_amount_ngn').eq('programme_code',data.programme_code).eq('delivery_mode',data.delivery_mode).eq('study_track',data.study_track).lt('effective_month',data.effective_month).order('effective_month',{ascending:false}).limit(1);
     if(previousRates.error)throw previousRates.error;
-    const letter=studentLessonFeeChangeEmail({name:account.full_name,studentName:account.full_name||'Student',programme:data.programme_code,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
+    const letter=studentLessonFeeChangeEmail({name:account.full_name,studentName:account.full_name||'Student',programme:data.programme_code,deliveryMode:data.delivery_mode,studyTrack:data.study_track,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
     await queueEmail({key:'lesson-rate-student:'+data.id+':'+account.id,to:account.email,...letter});
+    await queuePush({key:'lesson-rate-push:'+data.id+':'+account.id,to:account.id,title:'Monthly lesson fee updated',body:'Your '+(data.delivery_mode==='after_school'?'after-school':data.delivery_mode==='full_time'?'regular':'standard')+' lesson fee for '+data.programme_code+' has changed to '+new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(Number(data.monthly_amount_ngn))+', effective '+data.effective_month+'. Open Payments for details.',url:'/student/portal#payments',data:{type:'fees',feeRateId:data.id,deliveryMode:data.delivery_mode,studyTrack:data.study_track}});
     queued++;
     const guardian=await db.from('upec_guardian_contacts').select('guardian_name,email,verified_at').eq('student_account_id',account.id).maybeSingle();
     if(guardian.error)throw guardian.error;
     if(guardian.data?.verified_at&&guardian.data.email){
-     const parentLetter=lessonFeeChangeEmail({guardianName:guardian.data.guardian_name,studentName:account.full_name||'Student',programme:data.programme_code,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
+     const parentLetter=lessonFeeChangeEmail({guardianName:guardian.data.guardian_name,studentName:account.full_name||'Student',programme:data.programme_code,deliveryMode:data.delivery_mode,studyTrack:data.study_track,oldAmount:previousRates.data?.[0]?.monthly_amount_ngn??null,newAmount:data.monthly_amount_ngn,effectiveMonth:data.effective_month});
      await queueEmail({key:'lesson-rate-guardian:'+data.id+':'+account.id,to:guardian.data.email,...parentLetter});
      queued++;
     }
