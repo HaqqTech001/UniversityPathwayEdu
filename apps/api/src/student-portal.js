@@ -1028,16 +1028,27 @@ router.get('/finance/payments',wrap(async(req,res)=>{
  if(monthlyBills.error)throw monthlyBills.error;
  if(registrationBills.error)throw registrationBills.error;
  const m=monthlyBills.data||[],g=registrationBills.data||[];
+ // Read every ledger page so older receipts are never silently hidden by the 150-row cap.
+ const readLedger=async(table,invoiceIds)=>{
+  const rows=[];if(!invoiceIds.length)return rows;
+  for(let offset=0;;offset+=1000){
+   const {data,error}=await db.from(table).select('id,invoice_id,amount_ngn,reference,recorded_at')
+    .in('invoice_id',invoiceIds).order('recorded_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
+   if(error)throw error;
+   const batch=data||[];rows.push(...batch);
+   if(batch.length<1000)break;
+  }
+  return rows;
+ };
  const [monthly,registration]=await Promise.all([
-  m.length?db.from('upec_fee_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').in('invoice_id',m.map(x=>x.id)).order('recorded_at',{ascending:false}).limit(150):Promise.resolve({data:[],error:null}),
-  g.length?db.from('upec_registration_payments').select('id,invoice_id,amount_ngn,reference,recorded_at').in('invoice_id',g.map(x=>x.id)).order('recorded_at',{ascending:false}).limit(150):Promise.resolve({data:[],error:null})
+  readLedger('upec_fee_payments',m.map(x=>x.id)),
+  readLedger('upec_registration_payments',g.map(x=>x.id))
  ]);
- if(monthly.error)throw monthly.error;if(registration.error)throw registration.error;
  const monthMap=new Map(m.map(x=>[x.id,x])),regMap=new Map(g.map(x=>[x.id,x]));
  const payments=[
-  ...(monthly.data||[]).map(x=>({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
-  ...(registration.data||[]).map(x=>({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
- ].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)).slice(0,150);
+  ...monthly.map(x=>({...x,type:'monthly',programme_code:monthMap.get(x.invoice_id)?.programme_code,period:monthMap.get(x.invoice_id)?.billing_month})),
+  ...registration.map(x=>({...x,type:'registration',programme_code:regMap.get(x.invoice_id)?.programme_code,period:regMap.get(x.invoice_id)?.academic_session}))
+ ].sort((a,b)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)||String(b.id).localeCompare(String(a.id)));
  res.json({payments});
 }));
 router.get('/finance/registration-invoices',wrap(async(req,res)=>{
