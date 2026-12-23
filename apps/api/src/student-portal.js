@@ -62,8 +62,16 @@ router.get('/attendance',wrap(async(req,res)=>{
  const {data:records,error:recordsError}=await db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',req.actor.sub).order('attendance_date',{ascending:false}).limit(20000);
  if(recordsError)throw recordsError;
  const own=records||[];
+ const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
+ const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
+ const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
+ const configuredStart=process.env.ATTENDANCE_START_DATE?.trim()||'';
+ const validStart=/^\\d{4}-\\d{2}-\\d{2}$/.test(configuredStart)&&!Number.isNaN(Date.parse(configuredStart+'T00:00:00Z'));
+ const trackingStart=validStart?configuredStart:null;
+ const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&locationConfigured&&trackingStart!==null;
  const earliest=schedule.approvedSince?String(schedule.approvedSince).slice(0,10):date;
- const weekdaysToClose=attendanceDateRange(earliest,attendanceDateOffset(date,-1)).filter(day=>{const d=attendanceWeekday(day);return d>=1&&d<=5&&!own.some(row=>row.attendance_date===day);});
+ const attendanceStart=trackingStart&&trackingStart>earliest?trackingStart:earliest;
+ const weekdaysToClose=attendanceEnabled&&trackingStart?attendanceDateRange(attendanceStart,attendanceDateOffset(date,-1)).filter(day=>{const d=attendanceWeekday(day);return d>=1&&d<=5&&!own.some(row=>row.attendance_date===day);}):[];
  if(weekdaysToClose.length&&schedule.programmeIds[0]){
   const absenceRows=weekdaysToClose.map(day=>({class_id:null,programme_id:schedule.programmeIds[0],learning_mode:'physical',student_id:req.actor.sub,attendance_date:day,status:'absent',notes:'Automatically marked absent because no attendance check-in was recorded before the day ended.'}));
   const inserted=await db.from('upec_academic_attendance').insert(absenceRows).select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode');
@@ -76,11 +84,7 @@ router.get('/attendance',wrap(async(req,res)=>{
   }
  }
  const todayRecord=own.find(row=>row.attendance_date===date)||null;
- const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
- const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50);
- const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
- const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&locationConfigured;
- const calendarStart=earliest<=date?earliest:date;
+ const calendarStart=attendanceEnabled&&trackingStart?(attendanceStart<=date?attendanceStart:date):date;
  const allDates=attendanceDateRange(calendarStart,date);
  const countedDates=allDates.filter(day=>attendanceWeekday(day)>=1&&attendanceWeekday(day)<=6);
  const effective=attendanceCountsFor(countedDates,own,date);
