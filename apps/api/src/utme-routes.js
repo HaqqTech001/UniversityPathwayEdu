@@ -272,6 +272,13 @@ router.post('/sessions',async(req,res)=>{
   const mode=body.mode==='revision'?'revision':'practice';
   const timed=body.timed===true;
   const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
+  if(exam==='utme'){
+   if(year!==2026)return res.status(400).json({error:'JAMB practice is fixed to the 2026 question year.'});
+   if(selectedSubjects.length!==4||!selectedSubjects.includes('english'))return res.status(400).json({error:'JAMB practice requires Use of English and exactly three other subjects.'});
+   if(!timed||durationMinutes!==120)return res.status(400).json({error:'JAMB practice uses the full 180-question, 120-minute simulation.'});
+  }else if(selectedSubjects.length!==1){
+   return res.status(400).json({error:'Select exactly one subject for this examination.'});
+  }
   let questionCount=Number(body.questionCount);
   if(timed&&durationMinutes!==null){
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
@@ -283,8 +290,7 @@ router.post('/sessions',async(req,res)=>{
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
   const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*90):null;
-  const perSubject=Math.floor(questionCount/selectedSubjects.length),remainder=questionCount%selectedSubjects.length;
-  const requested=selectedSubjects.map((subject,index)=>({subject,count:perSubject+(index<remainder?1:0)})).filter(row=>row.count>0);
+  const requested=exam==='utme'?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40})):selectedSubjects.map(subject=>({subject,count:questionCount}));
   const providerState=providerStatus();
   if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
   const fetched=await Promise.all(requested.map(async row=>({
