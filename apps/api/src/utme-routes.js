@@ -250,13 +250,13 @@ const loadOwnedPracticeSession=async(id,studentId)=>{
  if(error)throw error;
  return data;
 };
-const finalizePracticeSession=async(session,status='submitted')=>{
+const finalizePracticeSession=async(session,status='submitted',exitReason='submitted')=>{
  const answers=session.answers&&typeof session.answers==='object'?session.answers:{};
  const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
  const scoreSummary=practiceScore(snapshot,answers);
  const submittedAt=new Date().toISOString();
  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
-  status,paused_at:null,score_summary:scoreSummary,submitted_at:submittedAt,
+  status,paused_at:null,score_summary:scoreSummary,submitted_at:submittedAt,exit_reason:exitReason,
   last_saved_at:submittedAt,updated_at:submittedAt
  }).eq('id',session.id).eq('student_account_id',session.student_account_id).in('status',['active','paused']).select('*').maybeSingle();
  if(error)throw error;
