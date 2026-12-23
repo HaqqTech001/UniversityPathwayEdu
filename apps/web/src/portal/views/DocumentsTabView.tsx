@@ -19,6 +19,7 @@ import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
 import { notifyPortal } from '../../components/PortalToasts';
 import ApplicationDocuments from '../ApplicationDocuments';
+import DeferredSubjectSelection from '../DeferredSubjectSelection';
 
 interface DocumentsTabViewProps {
   currentUser: StudentUser;
@@ -153,6 +154,7 @@ export default function DocumentsTabView({
         <div><p className="text-[11px] font-bold uppercase tracking-wider text-[#c62839]">Linked application</p><h2 className="mt-1 text-lg font-extrabold text-[#111A43]">{linkedApplication.programme||'Programme application'}</h2><p className="mt-1 text-xs text-slate-500">Documents and subject selection for this application.</p></div>
         <button type="button" onClick={()=>{window.sessionStorage.removeItem('upec:documents:linked-application');setLinkedApplication(null);}} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-[#111A43]">All documents</button>
       </div>
+      <DeferredSubjectSelection applicationId={linkedApplication.id} programme={linkedApplication.programme} onSaved={()=>window.dispatchEvent(new Event('upec:application-documents-updated'))}/>
       <ApplicationDocuments applicationId={linkedApplication.id}/>
     </section>;
   }
