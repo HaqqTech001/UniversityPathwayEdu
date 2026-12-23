@@ -55,10 +55,10 @@ const normalizeSdashQuestion=q=>({
  solutionSteps:q.solution_steps||q.worked_solution||q.solution||'',
  imageUrl:q.image||q.imageUrl||null,
  examType:q.examtype||'UTME',
- examYear:q.examyear||null,
+ examYear:q.examyear??q.examYear??q.exam_year??q.year??null,
  sourceProvider:'SdashAPI'
 });
-const normalizeAlocQuestion=q=>({...q,id:String(q.id),sourceProvider:'ALOC Station'});
+const normalizeAlocQuestion=q=>({...q,id:String(q.id),examYear:q.examYear??q.examyear??q.exam_year??q.year??null,sourceProvider:'ALOC Station'});
 
 async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
  if(provider==='aloc'){
@@ -163,6 +163,8 @@ const practiceOptions=value=>{
  return result;
 };
 const practiceCanonicalQuestion=(question,subject,year)=>{
+ const providerYear=Number(question.examYear??question.examyear??question.exam_year??question.year);
+ if(!Number.isInteger(providerYear)||providerYear!==Number(year))return null;
  const prompt=String(question.text??question.question??question.questionHtml??question.prompt??'').trim();
  const options=practiceOptions(question.options??question.option??question.answers);
  const correctAnswer=practiceAnswer(question.correctAnswer??question.answer??question.correct_answer??question.correct_option??question.correctOption);
@@ -250,13 +252,13 @@ const loadOwnedPracticeSession=async(id,studentId)=>{
  if(error)throw error;
  return data;
 };
-const finalizePracticeSession=async(session,status='submitted')=>{
+const finalizePracticeSession=async(session,status='submitted',exitReason='submitted')=>{
  const answers=session.answers&&typeof session.answers==='object'?session.answers:{};
  const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
  const scoreSummary=practiceScore(snapshot,answers);
  const submittedAt=new Date().toISOString();
  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
-  status,paused_at:null,score_summary:scoreSummary,submitted_at:submittedAt,
+  status,paused_at:null,score_summary:scoreSummary,submitted_at:submittedAt,exit_reason:exitReason,
   last_saved_at:submittedAt,updated_at:submittedAt
  }).eq('id',session.id).eq('student_account_id',session.student_account_id).in('status',['active','paused']).select('*').maybeSingle();
  if(error)throw error;
