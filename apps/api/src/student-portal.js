@@ -7,6 +7,7 @@ import {Router} from 'express';
 import {supabaseAdmin as db} from './db.js';
 import {requireRole} from './security.js';
 import {buildStudentJambProgramme} from './jamb-catalogue.js';
+import {searchJambIbassInstitutions,getJambIbassProgrammes,jambIbassProviderConfigured} from './jamb-ibass-provider.js';
 import {queueEmail,queuePush} from './notification-worker.js';
 const router=Router();
 router.use(requireRole('student'));
@@ -696,6 +697,32 @@ router.post('/conduct/acceptance',wrap(async(req,res)=>{
 // JAMB UTME eligibility is independent of UPEC programme subject selection (WAEC/IJMB).
 // Students only receive active, source-verified institution/course rules.
 // Student-facing JAMB directory exposes only independently verified institution and programme records.
+// Live JAMB IBASS discovery. Results are cached by the provider adapter; no data is written to student records.
+const jambIbassRequestCounts=new Map();
+const allowJambIbassLookup=accountId=>{
+ const now=Date.now(),recent=(jambIbassRequestCounts.get(accountId)||[]).filter(time=>now-time<60*1000);
+ if(recent.length>=20)return false;
+ recent.push(now);jambIbassRequestCounts.set(accountId,recent);return true;
+};
+router.get('/admissions/jamb/live-institutions',wrap(async(req,res)=>{
+ if(!jambIbassProviderConfigured())return res.status(503).json({code:'JAMB_DIRECTORY_NOT_CONFIGURED',error:'The full JAMB directory connection has not been configured yet.'});
+ if(!allowJambIbassLookup(req.actor.sub))return res.status(429).json({error:'You have searched the JAMB directory too many times. Please wait a minute.'});
+ const query=typeof req.query.query==='string'?req.query.query.trim():'';
+ const page=Number(req.query.page||1),typeId=req.query.typeId?Number(req.query.typeId):undefined;
+ if(query.length>100||!Number.isInteger(page)||page<1||page>100||(typeId!==undefined&&![1,2,4].includes(typeId)))return res.status(400).json({error:'Enter a valid institution search.'});
+ const result=await searchJambIbassInstitutions({query,page,typeId});
+ res.json({source:'JAMB IBASS',...result});
+}));
+router.get('/admissions/jamb/live-programmes',wrap(async(req,res)=>{
+ if(!jambIbassProviderConfigured())return res.status(503).json({code:'JAMB_DIRECTORY_NOT_CONFIGURED',error:'The full JAMB course directory connection has not been configured yet.'});
+ if(!allowJambIbassLookup(req.actor.sub))return res.status(429).json({error:'You have searched the JAMB directory too many times. Please wait a minute.'});
+ const institutionId=typeof req.query.institutionId==='string'?req.query.institutionId.trim():'';
+ const query=typeof req.query.query==='string'?req.query.query.trim():'';
+ const page=Number(req.query.page||1);
+ if(!/^\\d{1,8}$/.test(institutionId)||query.length>100||!Number.isInteger(page)||page<1||page>100)return res.status(400).json({error:'Choose a valid institution and course search.'});
+ const result=await getJambIbassProgrammes({institutionId,query,page});
+ res.json({source:'JAMB IBASS',...result});
+}));
 router.get('/admissions/jamb/directory',wrap(async(req,res)=>{
  const year=Number(req.query.year||2027);
  if(!Number.isInteger(year)||year<2026||year>2100)return res.status(400).json({error:'Choose a valid JAMB examination year.'});
