@@ -288,7 +288,7 @@ router.get('/students/:id/attendance',permit('applications.read'),wrap(async(req
  const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
  const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50),configuredStart=process.env.ATTENDANCE_START_DATE?.trim()||'';
  const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
- const validStart=/^\\d{4}-\\d{2}-\\d{2}$/.test(configuredStart)&&!Number.isNaN(Date.parse(configuredStart+'T00:00:00Z'));
+ const validStart=/^\d{4}-\d{2}-\d{2}$/.test(configuredStart)&&!Number.isNaN(Date.parse(configuredStart+'T00:00:00Z'));
  const attendanceEnabled=process.env.ATTENDANCE_GEOFENCE_ENABLED==='true'&&locationConfigured&&validStart;
  const start=attendanceEnabled?(configuredStart>approvedSince?configuredStart:approvedSince):today;
  const eligibleDays=attendanceEnabled?attendanceDateList(start,today).filter(day=>{const d=attendanceWeekdayFor(day);return d>=1&&d<=6;}):[];
