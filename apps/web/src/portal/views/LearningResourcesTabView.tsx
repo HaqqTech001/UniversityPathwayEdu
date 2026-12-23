@@ -15,6 +15,7 @@ import {
   Calendar,
   Layers,
   HelpCircle,
+  X,
 } from 'lucide-react';
 import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
@@ -44,7 +45,7 @@ export default function LearningResourcesTabView({
   const [searchQuery, setSearchQuery] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
-  const [levelFilter, setLevelFilter] = useState('all');
+  const [showFilterPanel,setShowFilterPanel]=useState(false);
   const [remoteResources, setRemoteResources] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError,setLoadError]=useState('');
@@ -97,67 +98,68 @@ export default function LearningResourcesTabView({
       </div>
 
       {loadError&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{loadError}</p>}
-      {/* Search & Filter Bar (Matching Mockup) */}
-      <div className="bg-white rounded-2xl border border-[#dce5f0] p-4 sm:p-5 shadow-xs space-y-3">
-        <div className="relative">
-          <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search study notes, video tutorials, revision modules, topics..."
-            className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 text-xs font-semibold text-[#111A43] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#111A43]"
-          />
+      {/* Compact search row; filters open only when requested. */}
+      <div className="rounded-2xl border border-[#dce5f0] bg-white p-3 shadow-xs sm:p-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search learning resources</span>
+            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search resources or topics"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm font-medium text-[#111A43] placeholder:text-slate-400 focus:border-[#111A43] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#111A43]/10"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowFilterPanel(true)}
+            aria-haspopup="dialog"
+            aria-expanded={showFilterPanel}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#111A43] transition hover:border-[#111A43]/40 hover:bg-slate-50 sm:px-4"
+          >
+            <Filter size={16} />
+            <span className="hidden xs:inline">Filters</span>
+            {(subjectFilter!=='all'||typeFilter!=='all')&&<span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#c62839] px-1 text-[10px] text-white">{Number(subjectFilter!=='all')+Number(typeFilter!=='all')}</span>}
+          </button>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Subject</label>
-            <select
-              value={subjectFilter}
-              onChange={(e) => setSubjectFilter(e.target.value)}
-              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs font-bold text-[#111A43] bg-slate-50"
-            >
-              <option value="all">All Subjects</option>
-              <option value="English">Use of English</option>
-              <option value="Biology">Biology</option>
-              <option value="Chemistry">Chemistry</option>
-              <option value="Physics">Physics</option>
-              <option value="Mathematics">Mathematics</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Material Type</label>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs font-bold text-[#111A43] bg-slate-50"
-            >
-              <option value="all">All Material Types</option>
-              <option value="pdf">PDF Study Notes</option>
-              <option value="video">Video Masterclasses</option>
-              <option value="handbook">Formula Handbooks</option>
-              <option value="past_questions">Past Questions</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Academic Level</label>
-            <select
-              value={levelFilter}
-              onChange={(e) => setLevelFilter(e.target.value)}
-              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs font-bold text-[#111A43] bg-slate-50"
-            >
-              <option value="all">All Programmes &amp; Levels</option>
-              <option value="ijmb">IJMB 'A' Level</option>
-              <option value="jupeb">JUPEB Foundation</option>
-              <option value="utme">UTME / JAMB</option>
-              <option value="remedial">O'Level Remedial</option>
-            </select>
-          </div>
-        </div>
+        {(subjectFilter!=='all'||typeFilter!=='all'||searchQuery.trim())&&<div className="mt-2 flex flex-wrap items-center gap-2">
+          {subjectFilter!=='all'&&<button type="button" onClick={()=>setSubjectFilter('all')} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Subject: {subjectFilter} ×</button>}
+          {typeFilter!=='all'&&<button type="button" onClick={()=>setTypeFilter('all')} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Type: {typeFilter.replaceAll('_',' ')} ×</button>}
+          {searchQuery.trim()&&<button type="button" onClick={()=>setSearchQuery('')} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Search: {searchQuery} ×</button>}
+          <button type="button" onClick={()=>{setSubjectFilter('all');setTypeFilter('all');setSearchQuery('');}} className="text-[11px] font-bold text-[#c62839]">Clear all</button>
+        </div>}
       </div>
+      {showFilterPanel&&<div role="presentation" className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/40 p-0 sm:items-center sm:p-4" onMouseDown={event=>{if(event.target===event.currentTarget)setShowFilterPanel(false);}}>
+        <section role="dialog" aria-modal="true" aria-labelledby="resource-filter-heading" className="w-full max-w-lg rounded-t-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:rounded-2xl">
+          <div className="flex items-center justify-between gap-3">
+            <div><h2 id="resource-filter-heading" className="text-base font-extrabold text-[#111A43]">Filter resources</h2><p className="mt-1 text-xs text-slate-500">Narrow the list by subject and material type.</p></div>
+            <button type="button" onClick={()=>setShowFilterPanel(false)} aria-label="Close filters" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={18}/></button>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-bold text-slate-600">Subject
+              <select value={subjectFilter} onChange={e=>setSubjectFilter(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold text-[#111A43]">
+                <option value="all">All subjects</option>
+                {Object.keys(subjectCounts).sort().map(subject=><option key={subject} value={subject}>{subject}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs font-bold text-slate-600">Material type
+              <select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold text-[#111A43]">
+                <option value="all">All material types</option>
+                <option value="pdf">PDF study notes</option>
+                <option value="video">Video masterclasses</option>
+                <option value="handbook">Formula handbooks</option>
+                <option value="past_questions">Past questions</option>
+              </select>
+            </label>
+          </div>
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <button type="button" onClick={()=>{setSubjectFilter('all');setTypeFilter('all');}} className="rounded-xl px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100">Reset filters</button>
+            <button type="button" onClick={()=>setShowFilterPanel(false)} className="rounded-xl bg-[#111A43] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#202d62]">Show {filteredResources.length} resources</button>
+          </div>
+        </section>
+      </div>}
 
       {/* Main Layout: Left (Featured & Grid), Right (Sidebar Widgets) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
