@@ -537,8 +537,12 @@ router.get('/notifications',wrap(async(req,res)=>{
  const enrolments=await db.from('local_student_applications').select('programme').eq('account_id',req.actor.sub).eq('status','approved');
  if(enrolments.error)throw enrolments.error;
  const programmeCodes=[...new Set((enrolments.data||[]).map(a=>a.programme))];
- const feeRates=programmeCodes.length?await db.from('upec_programme_fee_rates').select('id,programme_code,monthly_amount_ngn,effective_month,created_at').in('programme_code',programmeCodes).order('created_at',{ascending:false}).limit(80):{data:[],error:null};
+ const [feeRates,studentFeeScopes]=await Promise.all([
+  programmeCodes.length?db.from('upec_programme_fee_rates').select('id,programme_code,monthly_amount_ngn,effective_month,delivery_mode,study_track,created_at').in('programme_code',programmeCodes).order('effective_month',{ascending:false}).limit(120):Promise.resolve({data:[],error:null}),
+  db.from('upec_student_monthly_fees').select('programme_code,delivery_mode,study_track,billing_month').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).limit(100)
+ ]);
  if(feeRates.error)throw feeRates.error;
+ if(studentFeeScopes.error)throw studentFeeScopes.error;
  const reviews=ids.length?await db.from('local_application_reviews').select('id,application_id,new_status,created_at').in('application_id',ids).order('created_at',{ascending:false}).limit(100):{data:[],error:null};
  if(reviews.error)throw reviews.error;
  const appById=new Map((applications.data||[]).map(a=>[a.id,a]));
@@ -555,7 +559,9 @@ router.get('/notifications',wrap(async(req,res)=>{
   const days=[7,3,0,-3].filter(n=>f.due_on===dayShift(today,n));
   return days.map(n=>({key:'payment:'+f.id+':'+n,title:n===-3?'Lesson fee overdue by 3 days':n===0?'Lesson fee due today':'Lesson fee due in '+n+' days',body:'Programme: '+f.programme_code+'. Outstanding balance: ₦'+(Number(f.amount_due_ngn)-Number(f.amount_paid_ngn)).toLocaleString('en-NG')+'. Due date: '+f.due_on+'. If you have paid, contact Accounts to verify your record.',createdAt:new Date().toISOString(),type:'fees',targetTab:'payments'}));
  });
- const feeEvents=(feeRates.data||[]).map(rate=>({key:'fee:'+rate.id,title:'Monthly lesson fee update — '+rate.programme_code,body:'New monthly rate: ₦'+Number(rate.monthly_amount_ngn).toLocaleString('en-NG')+'. Effective from '+rate.effective_month+'. Contact our Accounts Office for details. Existing bills are unchanged.',createdAt:rate.created_at,type:'fees',targetTab:'payments'}));
+ const latestFeeScope=new Map();
+ for(const invoice of studentFeeScopes.data||[]){const scopeKey=[invoice.programme_code,invoice.delivery_mode||'all',invoice.study_track||'all'].join('|');if(!latestFeeScope.has(scopeKey))latestFeeScope.set(scopeKey,invoice);}
+ const feeEvents=(feeRates.data||[]).filter(rate=>{const scopeKey=[rate.programme_code,rate.delivery_mode||'all',rate.study_track||'all'].join('|');const invoice=latestFeeScope.get(scopeKey);return Boolean(invoice)&&String(rate.effective_month)<=String(invoice.billing_month);}).map(rate=>({key:'fee:'+rate.id,title:'Monthly lesson fee update — '+rate.programme_code+' · '+(rate.delivery_mode==='after_school'?'After-school':rate.delivery_mode==='full_time'?'Regular':'Standard'),body:'Your '+(rate.delivery_mode==='after_school'?'after-school':rate.delivery_mode==='full_time'?'regular':'standard')+' monthly lesson fee for '+rate.programme_code+' is ₦'+Number(rate.monthly_amount_ngn).toLocaleString('en-NG')+'. Effective from '+rate.effective_month+'. This is the fee category recorded on your monthly invoice.',createdAt:rate.created_at,type:'fees',targetTab:'payments'}));
  const cbtMessages=await db.from('upec_cbt_student_notifications').select('notification_key,title,body,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(50);
  if(cbtMessages.error)throw cbtMessages.error;
  const events=[
