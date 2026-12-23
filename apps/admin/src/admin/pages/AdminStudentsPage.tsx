@@ -319,7 +319,7 @@ export default function AdminStudentsPage() {
   };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [activeProfileTab, setActiveProfileTab] = useState<'Profile' | 'Documents' | 'Applications'>('Profile');
+  const [activeProfileTab, setActiveProfileTab] = useState<'Profile' | 'Documents' | 'Applications' | 'Attendance'>('Profile');
   const [attendanceData,setAttendanceData]=useState<any>(null);
   const [attendanceLoading,setAttendanceLoading]=useState(false);
   const [attendanceError,setAttendanceError]=useState('');
