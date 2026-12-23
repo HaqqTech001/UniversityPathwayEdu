@@ -1,13 +1,13 @@
 export const moneyNGN=value=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(Number(value));
 const monthLabel=value=>new Date(value+'T12:00:00Z').toLocaleDateString('en-NG',{month:'long',year:'numeric',timeZone:'UTC'});
-function compose({name,studentName,programme,oldAmount,newAmount,effectiveMonth,guardian}){
+function compose({name,studentName,programme,deliveryMode='all',studyTrack='all',oldAmount,newAmount,effectiveMonth,guardian}){
  const subject='Important Notice: Monthly Lesson Fee Adjustment — '+programme;
  const greeting=name?'Dear '+name+',':guardian?'Dear Parent/Guardian,':'Dear Student,';
  const introduction=guardian
  ?'We hope this message finds you and your family well. The management of University Pathway Educational Consult is writing to formally notify you of an adjustment to the monthly lesson fees for your ward, '+studentName+'.'
  :'We hope this message finds you well. The management of University Pathway Educational Consult is writing to inform you of an adjustment to the monthly lesson fees for your registered programme.';
  const lines=[greeting,'','NOTICE OF MONTHLY LESSON FEE ADJUSTMENT','',introduction,'',
- 'Student: '+studentName,'Registered programme: '+programme,
+ 'Student: '+studentName,'Registered programme: '+programme,'Lesson schedule: '+(deliveryMode==='after_school'?'After-school':deliveryMode==='full_time'?'Regular/full-time':'All schedules'),'Study track: '+(studyTrack==='science'?'Science':studyTrack==='arts'?'Arts':studyTrack==='social_science'?'Social Science':'All tracks'),
  'Previous monthly lesson fee: '+(oldAmount===null?'Not previously set':moneyNGN(oldAmount)),
  'Revised monthly lesson fee: '+moneyNGN(newAmount),
  'Effective from: '+monthLabel(effectiveMonth),'',
