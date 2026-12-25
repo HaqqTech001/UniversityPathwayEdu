@@ -11,6 +11,37 @@ const ALOC_BASE='https://dev.aloc.com.ng/api/v1';
 const SDASH_BASE='https://www.sdashapi.com/api';
 const subjects=new Set(['english','use-of-english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science']);
 const sdashSubjectAliases={'use-of-english':'english','literature-in-english':'englishlit','agricultural-science':'agriculture','crs':'crk','irs':'irk'};
+const alocSubjectAliases={
+ 'use-of-english':['english','english-language','use-of-english'],
+ 'agricultural-science':['agricultural-science','agriculture'],
+ 'literature-in-english':['literature-in-english','english-literature'],
+ 'crs':['crs','christian-religious-studies','christian-religious-knowledge'],
+ 'irs':['irs','islamic-religious-studies','islamic-religious-knowledge']
+};
+let alocSubjectCatalog={expiresAt:0,subjects:[]};
+let alocSubjectCatalogPromise=null;
+const normalizeSubjectToken=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+async function getAlocSubjectCatalog(){
+ if(alocSubjectCatalog.expiresAt>Date.now()&&alocSubjectCatalog.subjects.length)return alocSubjectCatalog.subjects;
+ if(alocSubjectCatalogPromise)return alocSubjectCatalogPromise;
+ alocSubjectCatalogPromise=(async()=>{
+  const result=await requestAloc('/subjects');
+  if(result.unconfigured)return [];
+  const rows=asArray(result.data);
+  alocSubjectCatalog={subjects:rows,expiresAt:Date.now()+10*60*1000};
+  return rows;
+ })();
+ try{return await alocSubjectCatalogPromise;}finally{alocSubjectCatalogPromise=null;}
+}
+async function resolveAlocSubject(subject){
+ const rows=await getAlocSubjectCatalog();
+ const aliases=[subject,...(alocSubjectAliases[subject]||[])].map(normalizeSubjectToken);
+ const match=rows.find(row=>{
+  const candidates=[row.name,row.displayName,row.code,...(Array.isArray(row.aliases)?row.aliases:[])].map(normalizeSubjectToken);
+  return candidates.some(candidate=>candidate&&aliases.includes(candidate));
+ });
+ return match?(match.name||match.code||null):null;
+}
 const timeoutMs=10000;
 const YEAR_MIN=1990;
 const YEAR_MAX=2030;
@@ -101,7 +132,9 @@ const normalizeAlocQuestion=q=>({...q,id:String(q.id),sourceProvider:'ALOC Stati
 async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
  if(provider==='aloc'){
   const exam=reqExam.aloc;
-  const result=await requestAloc('/questions?subject='+encodeURIComponent(subject)+'&examType='+encodeURIComponent(exam)+'&year='+year+'&limit='+Math.min(15,limit)+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+  const alocSubject=await resolveAlocSubject(subject);
+  if(!alocSubject)return {unsupportedSubject:true,questions:[],pagination:null};
+  const result=await requestAloc('/questions?subject='+encodeURIComponent(alocSubject)+'&examType='+encodeURIComponent(exam)+'&year='+year+'&limit='+Math.min(15,limit)+(cursor?'&cursor='+encodeURIComponent(cursor):''));
   if(result.unconfigured)return result;
   return {provider:'ALOC Station',questions:asArray(result.data).map(normalizeAlocQuestion),pagination:result.pagination||null};
  }
@@ -126,8 +159,8 @@ router.get('/utme/subjects',async(_req,res)=>{
  const status=providerStatus();
  try{
   if(status.aloc.configured){
-   const result=await requestAloc('/subjects');
-   return res.json({provider:'ALOC Station',subjects:Array.isArray(result.data)?result.data:[],source:'provider-catalogue'});
+   const subjects=await getAlocSubjectCatalog();
+   if(subjects.length)return res.json({provider:'ALOC Station',subjects,source:'provider-catalogue'});
   }
   if(status.sdashapi.configured){
    const result=await requestSdash('/v1/subjects');
@@ -146,8 +179,11 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
  // remain selectable; question retrieval separately uses provider fallback.
  if(status.aloc.configured){
   try{
-   const result=await requestAloc('/subjects/'+encodeURIComponent(subject)+'/years');
-   if(!result.unconfigured)sources.push({provider:'ALOC Station',years:asArray(result.data)});
+   const alocSubject=await resolveAlocSubject(subject);
+   if(alocSubject){
+    const result=await requestAloc('/subjects/'+encodeURIComponent(alocSubject)+'/years');
+    if(!result.unconfigured)sources.push({provider:'ALOC Station',years:asArray(result.data)});
+   }
   }catch(error){errors.push({provider:'ALOC Station',status:error.status||502});}
  }
  if(status.sdashapi.configured){
@@ -204,7 +240,7 @@ router.get('/utme/questions',async(req,res)=>{
   if(!status[provider].configured)continue;
   try{
    const result=await fetchQuestions(provider,subject,year,limit,cursor,reqExam);
-   if(result.unconfigured||result.unsupportedCursor)continue;
+   if(result.unconfigured||result.unsupportedCursor||result.unsupportedSubject)continue;
    if(!result.questions.length){lastError=new Error('No questions returned by '+result.provider);continue;}
    const deduplicated=deduplicateQuestions(result.questions);
    if(!deduplicated.questions.length){lastError=new Error('No unique questions returned by '+result.provider);continue;}
