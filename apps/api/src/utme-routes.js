@@ -371,9 +371,14 @@ router.post('/sessions',async(req,res)=>{
   const requested=exam==='utme'?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40})):selectedSubjects.map(subject=>({subject,count:questionCount}));
   const providerState=providerStatus();
   if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
-  const fetched=await Promise.all(requested.map(async row=>({
-   ...row,questions:await fetchPracticeSubjectQuestions({subject:row.subject,year,exam,needed:row.count})
-  })));
+  // Keep provider traffic sequential across subjects. A full UTME paper can
+  // require several paginated ALOC calls per subject; parallel fan-out was
+  // triggering provider 429s and then making every subject appear unavailable.
+  const fetched=[];
+  for(const row of requested){
+   const questions=await fetchPracticeSubjectQuestions({subject:row.subject,year,exam,needed:row.count});
+   fetched.push({...row,questions});
+  }
   const allQuestions=fetched.flatMap(row=>row.questions);
   const unique=deduplicateQuestions(allQuestions).questions;
   const {data:used,error:usageError}=await db.from('upec_cbt_question_usage')
