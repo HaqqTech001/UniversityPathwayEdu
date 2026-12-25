@@ -3,6 +3,7 @@ import {Award,BookOpenCheck,CalendarClock,Pause,Play,ShieldCheck} from 'lucide-r
 import {getStudentToken} from '../../context/AuthContext';
 import type {StudentUser} from '../../context/AuthContext';
 import {upecAuthApi} from '../../lib/upecAuthApi';
+import {notifyPortal} from '../../components/PortalToasts';
 import InstitutionalAssessments from '../InstitutionalAssessments';
 
 type PracticeQuestion={id:string;subject:string;prompt:string;options:Record<string,string>;imageUrl?:string|null};
@@ -39,6 +40,7 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
  const [history,setHistory]=useState<HistoryItem[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
+ const reportError=useCallback((message:string)=>{setError(message);notifyPortal('error',message);},[]);
  const applicationForm=currentUser.application?.formData||{};
  const [department,setDepartment]=useState(()=>normaliseDepartment(applicationForm.utmeDepartment||applicationForm.ssceDepartment||applicationForm.ijmbDepartment));
  const [exam,setExam]=useState('utme');
@@ -101,25 +103,26 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
  };
  const token=()=>{const value=getStudentToken();if(!value)throw new Error('Please sign in again.');return value;};
  const refreshHistory=useCallback(async()=>{const data=await upecAuthApi.cbtPracticeHistory(token());setHistory(data.sessions||[]);},[]);
- useEffect(()=>{let alive=true;setLoading(true);refreshHistory().catch(e=>{if(alive)setError(e.message||'Practice history is unavailable.');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[refreshHistory]);
+ useEffect(()=>{let alive=true;setLoading(true);refreshHistory().catch(e=>{if(alive)reportError(e.message||'Practice history is unavailable.');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[refreshHistory,reportError]);
+ useEffect(()=>{if(yearsError)notifyPortal('error',yearsError);},[yearsError]);
  useEffect(()=>{if(!session?.timed||!session.deadlineAt)return;const tick=()=>setRemaining(Math.max(0,Math.ceil((Date.parse(session.deadlineAt!)-Date.now())/1000)));tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer);},[session?.id,session?.deadlineAt,session?.timed]);
  const requiredSubjectCount=exam==='utme'?4:1;
  const maxSubjectCount=requiredSubjectCount;
  const start=async()=>{
-  if(selectedSubjects.length!==requiredSubjectCount||exam==='utme'&&!selectedSubjects.includes('english')){setError(exam==='utme'?'Choose Use of English and exactly three other subjects for JAMB.':'Choose exactly one subject for this examination.');return;}
-  if(exam==='utme'&&(!Number.isInteger(year)||!availableYears.includes(year))){setError('Choose a year listed in the historical question catalogue.');return;}
-  if(exam!=='utme'&&questionCount<1){setError('Choose at least one question.');return;}
+  if(selectedSubjects.length!==requiredSubjectCount||exam==='utme'&&!selectedSubjects.includes('english')){reportError(exam==='utme'?'Choose Use of English and exactly three other subjects for JAMB.':'Choose exactly one subject for this examination.');return;}
+  if(exam==='utme'&&(!Number.isInteger(year)||!availableYears.includes(year))){reportError('Choose a year listed in the historical question catalogue.');return;}
+  if(exam!=='utme'&&questionCount<1){reportError('Choose at least one question.');return;}
   setCreating(true);setError('');
   try{const data=await upecAuthApi.cbtCreatePractice(token(),{subjects:selectedSubjects,exam,year,mode,timed:exam==='utme'?true:timed,durationMinutes:exam==='utme'?120:timed?duration:undefined,questionCount:exam==='utme'?180:timed?undefined:questionCount});setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');}
-  catch(e){setError(e instanceof Error?e.message:'Unable to start practice.');}
+  catch(e){reportError(e instanceof Error?e.message:'Unable to start practice.');}
   finally{setCreating(false);}
  };
- const restore=async(id:string)=>{setError('');try{const data=await upecAuthApi.cbtGetPractice(token(),id);if(['submitted','expired'].includes(data.session.status)){setResult(data.session);setSession(null);}else{setSession(data.session);setActiveIndex(data.session.currentQuestionIndex||0);if(data.session.status==='paused'){const resumed=await upecAuthApi.cbtResumePractice(token(),id);setSession((current:PracticeSession|null)=>current?{...current,status:'active',deadlineAt:resumed.session.deadlineAt}:current);}}}catch(e){setError(e instanceof Error?e.message:'Unable to restore this session.');}};
- const persist=(questionId:string,answer:string|null,index:number)=>{if(!session)return Promise.resolve();const sessionId=session.id;const payload={questionId,answer,currentQuestionIndex:index};const operation=saveQueue.current.catch(()=>{}).then(async()=>{setSaving(true);setSaveState('Saving…');try{await retrySave(sessionId,payload);failedSaves.current=false;setSaveState('All changes saved');}catch(e){failedSaves.current=true;setSaveState('Not saved — reconnecting');setError(e instanceof Error?e.message:'Your answer could not be saved. Please retry before submitting.');throw e;}finally{setSaving(false);}});saveQueue.current=operation;operation.catch(()=>{});return operation;};
+ const restore=async(id:string)=>{setError('');try{const data=await upecAuthApi.cbtGetPractice(token(),id);if(['submitted','expired'].includes(data.session.status)){setResult(data.session);setSession(null);}else{setSession(data.session);setActiveIndex(data.session.currentQuestionIndex||0);if(data.session.status==='paused'){const resumed=await upecAuthApi.cbtResumePractice(token(),id);setSession((current:PracticeSession|null)=>current?{...current,status:'active',deadlineAt:resumed.session.deadlineAt}:current);}}}catch(e){reportError(e instanceof Error?e.message:'Unable to restore this session.');}};
+ const persist=(questionId:string,answer:string|null,index:number)=>{if(!session)return Promise.resolve();const sessionId=session.id;const payload={questionId,answer,currentQuestionIndex:index};const operation=saveQueue.current.catch(()=>{}).then(async()=>{setSaving(true);setSaveState('Saving…');try{await retrySave(sessionId,payload);failedSaves.current=false;setSaveState('All changes saved');}catch(e){failedSaves.current=true;setSaveState('Not saved — reconnecting');reportError(e instanceof Error?e.message:'Your answer could not be saved. Please retry before submitting.');throw e;}finally{setSaving(false);}});saveQueue.current=operation;operation.catch(()=>{});return operation;};
  const choose=(answer:string)=>{if(!session)return;const q=session.questions[activeIndex];const next={...session,answers:{...session.answers,[q.id]:answer}};setSession(next);void persist(q.id,answer,activeIndex);};
  const navigate=(index:number)=>{if(!session||index<0||index>=session.questions.length)return;setActiveIndex(index);const q=session.questions[index];void persist(q.id,session.answers[q.id]||null,index);};
- const pause=async()=>{if(!session)return;try{await saveQueue.current;if(failedSaves.current)throw new Error('Some answers are not saved yet. Reconnect and try again.');await upecAuthApi.cbtPausePractice(token(),session.id);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not pause practice.');}};
- const submit=async()=>{if(!session||submitting)return;setSubmitting(true);setError('');try{await saveQueue.current;if(failedSaves.current)throw new Error('Some answers are not saved yet. Reconnect before submitting so your latest answers are not lost.');const data=await upecAuthApi.cbtSubmitPractice(token(),session.id);setResult(data.session);setSession(null);await refreshHistory();}catch(e){setError(e instanceof Error?e.message:'Could not submit practice.');}finally{setSubmitting(false);}};
+ const pause=async()=>{if(!session)return;try{await saveQueue.current;if(failedSaves.current)throw new Error('Some answers are not saved yet. Reconnect and try again.');await upecAuthApi.cbtPausePractice(token(),session.id);setSession(null);await refreshHistory();}catch(e){reportError(e instanceof Error?e.message:'Could not pause practice.');}};
+ const submit=async()=>{if(!session||submitting)return;setSubmitting(true);setError('');try{await saveQueue.current;if(failedSaves.current)throw new Error('Some answers are not saved yet. Reconnect before submitting so your latest answers are not lost.');const data=await upecAuthApi.cbtSubmitPractice(token(),session.id);setResult(data.session);setSession(null);await refreshHistory();}catch(e){reportError(e instanceof Error?e.message:'Could not submit practice.');}finally{setSubmitting(false);}};
  useEffect(()=>{if(session?.timed&&remaining===0&&!timerSubmitted.current){timerSubmitted.current=true;void submit();}if(!session)timerSubmitted.current=false;},[session?.id,remaining]);
  useEffect(()=>{
   if(!session)return;
