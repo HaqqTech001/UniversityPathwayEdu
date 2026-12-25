@@ -8,7 +8,7 @@ const router=Router();
 router.use(requireRole('student'));
 
 const ALOC_BASE='https://dev.aloc.com.ng/api/v1';
-const SDASH_BASE='https://sdashapi.com/api/v1';
+const SDASH_BASE='https://www.sdashapi.com/api/v1';
 const subjects=new Set(['english','use-of-english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science']);
 const sdashSubjectAliases={'use-of-english':'english','literature-in-english':'englishlit','agricultural-science':'agriculture','crs':'crk','irs':'irk'};
 const timeoutMs=10000;
@@ -106,11 +106,18 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
   return {provider:'ALOC Station',questions:asArray(result.data).map(normalizeAlocQuestion),pagination:result.pagination||null};
  }
  if(provider==='sdashapi'){
-  if(cursor)return {unsupportedCursor:true};
+  // SdashAPI uses 1-indexed page pagination, not opaque cursors. This matters
+  // for a full JAMB paper: English needs 60 questions, beyond one 50-item page.
+  const page=cursor?Math.max(1,Number.parseInt(cursor,10)||1):1;
   const sdashSubject=sdashSubjectAliases[subject]||subject;
-  const result=await requestSdash('/q?subject='+encodeURIComponent(sdashSubject)+'&type='+encodeURIComponent(reqExam.sdash)+'&year='+year+'&limit='+Math.min(50,limit));
+  const result=await requestSdash('/q?subject='+encodeURIComponent(sdashSubject)+'&type='+encodeURIComponent(reqExam.sdash)+'&year='+year+'&limit='+Math.min(50,limit)+'&page='+page+'&sort=year&order=desc');
   if(result.unconfigured)return result;
-  return {provider:'SdashAPI',questions:asArray(result.data).map(normalizeSdashQuestion),pagination:null};
+  const pagination=result.pagination||null;
+  return {
+   provider:'SdashAPI',
+   questions:asArray(result.data).map(normalizeSdashQuestion),
+   pagination:pagination?{...pagination,nextCursor:pagination.has_more?String((Number(pagination.current_page)||page)+1):null}:null
+  };
  }
  return {unconfigured:true};
 }
@@ -257,7 +264,7 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
     if(result.unconfigured||result.unsupportedCursor||!result.questions?.length)break;
     providerQuestions.push(...result.questions);
     cursor=typeof result.pagination?.nextCursor==='string'?result.pagination.nextCursor:'';
-    if(provider!=='aloc'||!cursor)break;
+    if(!cursor)break;
    }
    collected.push(...providerQuestions);
   }catch(error){
