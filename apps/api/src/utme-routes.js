@@ -398,11 +398,22 @@ router.post('/sessions',async(req,res)=>{
   res.status(201).json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,questionCount:session.question_count,currentQuestionIndex:0,answers:{},subjectProgress:session.subject_progress,questions:selected.map(publicPracticeQuestion)}});
  }catch(error){
   console.error('CBT practice session creation failed:',error.message,JSON.stringify(error.providerErrors||[]));
-  if(error.code==='QUESTION_PROVIDER_UNAVAILABLE')return res.status(502).json({
-   code:error.code,
-   error:'The configured question providers could not supply questions for '+requested.map(row=>row.subject).join(', ')+'. Please try again later or choose another available year.',
-   providerErrors:error.providerErrors||[]
-  });
+  if(error.code==='QUESTION_PROVIDER_UNAVAILABLE'){
+   const providerErrors=Array.isArray(error.providerErrors)?error.providerErrors:[];
+   const providerSummary=providerErrors.map(item=>{
+    const provider=item.provider==='aloc'?'ALOC Station':item.provider==='sdashapi'?'SdashAPI':String(item.provider||'Question provider');
+    const status=Number(item.status)||502;
+    const reason=status===403?'access or account restriction':status===404?'no matching questions or endpoint not found':status===401?'authentication was rejected':status===402?'insufficient provider credits or plan access':status===429?'provider rate limit reached':'provider request failed';
+    return provider+': HTTP '+status+' ('+reason+')';
+   });
+   return res.status(502).json({
+    code:error.code,
+    error:providerSummary.length
+     ?'The question banks did not return questions for this selection. '+providerSummary.join('; ')+'. Check the selected year/subject and provider account access.'
+     :'The question banks could not return questions for this selection. Please try another available year.',
+    providerErrors
+   });
+  }
   res.status(error.status||503).json({error:error.status?error.message:'Could not start practice right now. Please try again.'});
  }
 });
