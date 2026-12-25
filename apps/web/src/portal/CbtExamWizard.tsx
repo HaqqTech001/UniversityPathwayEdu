@@ -71,7 +71,9 @@ export default function CbtExamWizard() {
 
   // Setup options
   const [examType, setExamType] = useState('JAMB (UTME)');
-  const [practiceMode, setPracticeMode] = useState<'timed' | 'untimed' | 'speed'>('timed');
+  const [practiceMode, setPracticeMode] = useState<'timed' | 'untimed'>('timed');
+  const [practiceQuestionCount, setPracticeQuestionCount] = useState(20);
+  const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes / 1.5));
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([
     'Use of English',
     'Biology',
@@ -349,7 +351,7 @@ export default function CbtExamWizard() {
     setExamQuestions(questions.map(q=>shufflePracticeOptions(q)));
     setActiveSubject(selectedSubjects[0]||'Use of English');
     setCurrentQuestionIndex(0);setAnswers({});setFlagged([]);
-    const totalSecs=questionSource==='aloc'&&historicalLength==='full'?120*60:practiceMode==='speed'?selectedSubjects.length*2*60:durationMinutes*60;
+    const totalSecs=questionSource==='aloc'&&historicalLength==='full'?120*60:durationMinutes*60;
     deadlineRef.current=practiceMode==='untimed'&&!(questionSource==='aloc'&&historicalLength==='full')?null:Date.now()+totalSecs*1000;
     activeExamOwnerRef.current=ownerId;
     submittingRef.current=false;
@@ -496,7 +498,7 @@ export default function CbtExamWizard() {
     const attempt: ExamAttemptRecord = {
       id: `ATT-${Date.now()}`,
       examType: questionSource==='aloc'?(historicalLength==='full'?'Full-length UTME-style historical mock (':'JAMB historical practice (')+historicalYear+', third-party)':examType+' · Original practice',
-      mode: questionSource==='aloc'&&historicalLength==='full'?'Timed full mock':practiceMode === 'timed' ? 'Timed Exam' : practiceMode === 'speed' ? 'Speed Drill' : 'Topic Practice',
+      mode: questionSource==='aloc'&&historicalLength==='full'?'Timed full mock':practiceMode === 'timed' ? 'Timed Exam' : 'Untimed Practice',
       subjects: selectedSubjects,
       score: scaledScore,
       totalScore: 100,
@@ -585,19 +587,13 @@ export default function CbtExamWizard() {
               <label className="block text-xs font-bold text-[#0b1a42] uppercase tracking-wider mb-2">
                 2. Practice Mode
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
                   {
                     id: 'timed',
                     title: 'Timed Simulation',
                     desc: 'Countdown timer with automatic submission and scoring.',
                     icon: Clock,
-                  },
-                  {
-                    id: 'speed',
-                    title: 'Speed Drill',
-                    desc: 'Accelerated 2 mins/subject drill for rapid accuracy.',
-                    icon: Zap,
                   },
                   {
                     id: 'untimed',
@@ -612,7 +608,7 @@ export default function CbtExamWizard() {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setPracticeMode(m.id as any)}
+                      onClick={() => setPracticeMode(m.id as 'timed' | 'untimed')}
                       className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
                         active
                           ? 'border-[#c62839] bg-red-50/50 shadow-sm'
@@ -700,6 +696,18 @@ export default function CbtExamWizard() {
               </div>
             )}
 
+            {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
+              <p className="text-xs text-slate-600">The system calculates approximately <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per 1.5 minutes. The question mix is selected by the system.</p>
+            )}
+            {practiceMode === 'untimed' && !(questionSource==='aloc'&&historicalLength==='full') && (
+              <div>
+                <label className="block text-xs font-bold text-[#0b1a42] uppercase tracking-wider mb-2">4. Questions per subject</label>
+                <select value={practiceQuestionCount} onChange={e=>setPracticeQuestionCount(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-[#111A43]">
+                  {[5,10,15,20,30,40,50].map(count=><option key={count} value={count}>{count} questions</option>)}
+                </select>
+                <p className="mt-2 text-xs text-slate-600">No countdown or expiry. Work through your selected questions at your own pace.</p>
+              </div>
+            )}
             {/* Launch Button */}
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4">
               <div className="text-xs text-slate-500">
