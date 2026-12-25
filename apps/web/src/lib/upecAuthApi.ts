@@ -6,8 +6,15 @@ type LoginResult = { token: string; user: AuthUser };
 
 export class UpecApiError extends Error {constructor(message:string,public status:number,public code?:string,public email?:string,public retryAfterSeconds?:number){super(message);this.name='UpecApiError';}}
 function friendlyError(message: unknown, status: number, code?: string): string {
- if(code==='QUESTION_PROVIDER_UNAVAILABLE')return 'The question-bank services are temporarily unavailable. This is not necessarily an issue with your internet connection. Please try again shortly or choose another available year.';
  const raw = typeof message === 'string' ? message.trim() : '';
+ // Provider diagnostics are deliberately sanitised by the API (provider name,
+ // HTTP status and allow-listed message only). Preserve them for students so a
+ // provider outage is not misleadingly presented as an internet failure.
+ if(code==='QUESTION_PROVIDER_UNAVAILABLE'){
+  return raw&&raw.length<=320
+   ? raw+' This is a question-bank service issue, not necessarily your internet connection.'
+   : 'The question banks could not return questions for this selection. This is not necessarily an internet connection problem.';
+ }
  if (!raw) {
   const fallback:Record<number,string>={400:'Please check your details and try again.',401:'Your session has expired. Please sign in again.',403:'You do not have permission to do this.',404:'We could not find what you are looking for.',409:'This has already been added.',422:'Please check your details and try again.',429:'Please wait a moment and try again.',500:'Something went wrong. Please try again.',502:'We could not complete that request. Please try again.',503:'We are having trouble right now. Please try again.'};
   return fallback[status] || 'We could not complete that request. Please try again.';
