@@ -345,7 +345,6 @@ export default function CbtExamWizard() {
     }
     if(!questions.length){setProviderError('No practice questions are available.');return;}
     if(questionSource==='aloc'&&historicalLength!=='full'&&questions.length<requestedQuestionsPerSubject*selectedSubjects.length){setProviderError('The selected year does not have enough valid questions for the requested count. Try another year or a smaller question count.');return;}
-    // Discard the previous recoverable paper only after a valid new paper has loaded.
     setExamQuestions(questions.map(q=>shufflePracticeOptions(q)));
     setActiveSubject(selectedSubjects[0]||'Use of English');
     setCurrentQuestionIndex(0);setAnswers({});setFlagged([]);
@@ -358,9 +357,6 @@ export default function CbtExamWizard() {
 
   // Keep the current submission function available to the interval after answer changes.
   useEffect(()=>{submitLatestRef.current=handleForceSubmit;});
-  useEffect(()=>{
-    if(stage!=='exam'||questionSource!=='sample'||!ownerId||activeExamOwnerRef.current!==ownerId)return;
-  },[stage,questionSource,examQuestions,answers,flagged,selectedSubjects,activeSubject,currentQuestionIndex,practiceMode,durationMinutes]);
   // Deadline-based timer also counts time while the browser tab is inactive.
   useEffect(() => {
     if(stage!=='exam'||deadlineRef.current===null)return;
