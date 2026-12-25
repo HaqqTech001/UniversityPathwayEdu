@@ -66,8 +66,6 @@ export const upecAuthApi = {
   cbtCreatePractice:(token:string,payload:{subjects:string[];exam:string;year:number;mode:'practice'|'revision';timed:boolean;durationMinutes?:number;questionCount?:number})=>authorized<{session:any}>('/api/student/practice/sessions',token,'POST',payload),
   cbtSavePractice:(token:string,id:string,payload:{questionId:string;answer:string|null;currentQuestionIndex:number})=>authorized<{saved:boolean;savedAt:string;answers:Record<string,string>}>('/api/student/practice/sessions/'+encodeURIComponent(id)+'/save',token,'PUT',payload),
   cbtGetPractice:(token:string,id:string)=>authorized<{session:any}>('/api/student/practice/sessions/'+encodeURIComponent(id),token),
-  cbtPausePractice:(token:string,id:string)=>authorized<{session:any}>('/api/student/practice/sessions/'+encodeURIComponent(id)+'/pause',token,'POST',{}),
-  cbtResumePractice:(token:string,id:string)=>authorized<{session:any}>('/api/student/practice/sessions/'+encodeURIComponent(id)+'/resume',token,'POST',{}),
   cbtSubmitPractice:(token:string,id:string)=>authorized<{session:any}>('/api/student/practice/sessions/'+encodeURIComponent(id)+'/submit',token,'POST',{}),
   utmePracticeQuestions: (token:string,subject:string,year:number,cursor?:string,limit?:number) => authorized<{provider:string;questions:any[];pagination:any}>('/api/student/practice/utme/questions?subject='+encodeURIComponent(subject)+'&year='+year+(cursor?'&cursor='+encodeURIComponent(cursor):'')+(limit?'&limit='+limit:''),token),
   utmeProviderStatus: (token:string) => authorized<{provider:string;configured:boolean;officialJambApi:boolean}>('/api/student/practice/utme/provider-status',token),
