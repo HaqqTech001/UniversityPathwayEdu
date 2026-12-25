@@ -136,9 +136,15 @@ export default function CbtExamWizard() {
         successfulCatalogues++;
         result.value.forEach(year => available.add(year));
       });
-      // Use the union, not the intersection: one subject/provider having a
-      // different archive must not hide 2026 from the year selector.
-      const sortedYears = [...available].sort((a, b) => b - a);
+      // A combined JAMB paper needs the selected year to exist for every
+      // selected subject. A union can advertise a year that one subject cannot serve.
+      const perSubjectYears = results
+        .filter((result): result is PromiseFulfilledResult<number[]> => result.status === 'fulfilled')
+        .map(result => new Set(result.value));
+      const commonYears = perSubjectYears.length === selectedSubjects.length
+        ? [...perSubjectYears[0]].filter(year => perSubjectYears.every(years => years.has(year)))
+        : [];
+      const sortedYears = commonYears.sort((a, b) => b - a);
       setHistoricalYears(sortedYears);
       setHistoricalYear(previous => sortedYears.includes(previous) ? previous : sortedYears.includes(2026) ? 2026 : sortedYears[0] || 0);
       if (!sortedYears.length) {
