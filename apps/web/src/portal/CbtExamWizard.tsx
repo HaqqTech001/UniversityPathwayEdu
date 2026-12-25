@@ -70,7 +70,8 @@ export default function CbtExamWizard() {
   // Setup options
   const [examType, setExamType] = useState('JAMB (UTME)');
   const [practiceMode, setPracticeMode] = useState<'timed' | 'untimed'>('timed');
-  const [practiceQuestionCount, setPracticeQuestionCount] = useState(20);
+  const [practiceQuestionCount, setPracticeQuestionCount] = useState(5);
+  const [practiceDifficulty, setPracticeDifficulty] = useState<'mixed' | 'easy' | 'medium' | 'hard'>('mixed');
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([
     'Use of English',
     'Biology',
@@ -85,6 +86,9 @@ export default function CbtExamWizard() {
   const [providerLoading,setProviderLoading]=useState(false);
   const [providerError,setProviderError]=useState('');
   const [durationMinutes, setDurationMinutes] = useState(15); // 15 mins for realistic mini-mock
+  const difficultyFilteredBank = CBT_QUESTION_BANK.filter(q => practiceDifficulty === 'mixed' || q.difficulty === practiceDifficulty);
+  const availablePerSelectedSubject = selectedSubjects.map(subject => questionSource === 'sample' ? difficultyFilteredBank.filter(q => q.subject === subject).length : Infinity);
+  const maxQuestionsPerSubject = Math.min(...availablePerSelectedSubject, 50);
   const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes / 1.5));
   const requestedQuestionsPerSubject = practiceMode === 'timed' ? timedQuestionsPerSubject : practiceQuestionCount;
   useEffect(() => {
@@ -252,7 +256,7 @@ export default function CbtExamWizard() {
     'Arabic', 'Hausa', 'Igbo', 'Yoruba', 'Music', 'Fine Arts', 'Home Economics',
     'Physical and Health Education',
   ];
-  const subjectsWithQuestions = new Set(CBT_QUESTION_BANK.map(question => question.subject));
+  const subjectsWithQuestions = new Set(difficultyFilteredBank.map(question => question.subject));
   const unavailableSubjects = selectedSubjects.filter(subject => !subjectsWithQuestions.has(subject));
   const isUtme = examType === 'JAMB (UTME)' || examType === 'Post-UTME Drills';
   const requiredSubjectCount = isUtme ? 4 : 1;
@@ -314,11 +318,13 @@ export default function CbtExamWizard() {
             const answer='abcd'.indexOf(String(raw.correctAnswer||'').toLowerCase());
             if(!raw.id||!String(raw.text||raw.questionHtml||'').trim()||options.some(v=>typeof v!=='string'||!v.trim())||answer<0)return null;
             const explanation=String(raw.explanation||raw.explanationHtml||raw.solution||raw.solutionText||raw.solution_text||raw.solutionExplanation||raw.answerExplanation||raw.answer_explanation||raw.rationale||raw.workedSolution||raw.worked_solution||'').trim();
+            const rawDifficulty=String(raw.difficulty||raw.metadata?.difficulty||'').toLowerCase();
+            const difficulty=['easy','medium','hard'].includes(rawDifficulty)?rawDifficulty as 'easy'|'medium'|'hard':undefined;
             const rawSteps=raw.solutionSteps||raw.solution_steps;
             const solutionSteps=Array.isArray(rawSteps)?rawSteps.map((step:any)=>String(step).trim()).filter(Boolean):typeof rawSteps==='string'?rawSteps.split(/\\r?\\n/).map((step:string)=>step.trim()).filter(Boolean):[];
-            return {id:String(raw.id),subject,topic:'Historical UTME '+historicalYear,prompt:String(raw.text||raw.questionHtml),options:options as string[],answer,explanation, ...(solutionSteps.length?{solutionSteps}: {})} as CbtQuestion;
+            return {id:String(raw.id),subject,topic:'Historical UTME '+historicalYear,prompt:String(raw.text||raw.questionHtml),options:options as string[],answer,explanation,difficulty, ...(solutionSteps.length?{solutionSteps}: {})} as CbtQuestion;
           }).filter((q:CbtQuestion|null):q is CbtQuestion=>q!==null);
-          const distinct=[...new Map(items.map(q=>[q.id,q])).values()];
+          const distinct=[...new Map(items.map(q=>[q.id,q])).values()].filter(q=>practiceDifficulty==='mixed'||q.difficulty===practiceDifficulty);
           const withoutSolutions=distinct.filter(q=>!q.explanation?.trim()&&!q.solutionSteps?.length);
           if(withoutSolutions.length)throw Error(subject+' has '+withoutSolutions.length+' question(s) without an educator/provider-supplied solution. These cannot be included in a correction-ready paper yet.');
           const required=targetForSubject;
@@ -337,11 +343,11 @@ export default function CbtExamWizard() {
     }else{
       const shortages:string[]=[];
       questions=selectedSubjects.flatMap(subject=>{
-        const pool=CBT_QUESTION_BANK.filter(q=>q.subject===subject);
+        const pool=difficultyFilteredBank.filter(q=>q.subject===subject);
         if(pool.length<requestedQuestionsPerSubject)shortages.push(subject+' ('+pool.length+' available)');
         return shuffledPracticePool(pool,Math.min(requestedQuestionsPerSubject,pool.length));
       });
-      if(shortages.length)setProviderError('The original sample bank currently has fewer questions than requested for: '+shortages.join(', ')+'. The session will use the available questions only.');
+      if(shortages.length){setProviderError('Not enough questions at the selected difficulty for: '+shortages.join(', ')+'. Choose a smaller count, another difficulty, or the historical question source.');return;}
     }
     if(!questions.length){setProviderError('No practice questions are available.');return;}
     if(questionSource==='aloc'&&historicalLength!=='full'&&questions.length<requestedQuestionsPerSubject*selectedSubjects.length){setProviderError('The selected year does not have enough valid questions for the requested count. Try another year or a smaller question count.');return;}
@@ -670,7 +676,7 @@ export default function CbtExamWizard() {
                   4. Session Time Duration
                 </label>
                 <div className="flex items-center gap-3">
-                  {[10, 15, 20, 30].map((mins) => (
+                  {[3, 5, 8, 10, 15, 20, 30].filter(mins => questionSource==='aloc' || Math.floor(mins/1.5)<=maxQuestionsPerSubject).map((mins) => (
                     <button
                       key={mins}
                       type="button"
@@ -689,17 +695,24 @@ export default function CbtExamWizard() {
             )}
 
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
-              <p className="text-xs text-slate-600">The system calculates <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per 1.5 minutes. The question mix is selected by the system. Current original bank availability is {selectedSubjects.map(subject=>subject+': '+CBT_QUESTION_BANK.filter(q=>q.subject===subject).length).join(' · ')}.</p>
+              <p className="text-xs text-slate-600">The system calculates <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per 1.5 minutes. The question mix is selected by the system. {questionSource==='sample'?'Available at this difficulty: '+selectedSubjects.map(subject=>subject+': '+difficultyFilteredBank.filter(q=>q.subject===subject).length).join(' · '):'Historical question availability is checked when you start.'}</p>
             )}
             {practiceMode === 'untimed' && !(questionSource==='aloc'&&historicalLength==='full') && (
               <div>
                 <label className="block text-xs font-bold text-[#0b1a42] uppercase tracking-wider mb-2">4. Questions per subject</label>
                 <select value={practiceQuestionCount} onChange={e=>setPracticeQuestionCount(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-[#111A43]">
-                  {[5,10,15,20,30,40,50].map(count=><option key={count} value={count}>{count} questions</option>)}
+                  {[1,2,3,4,5,10,15,20,30,40,50].filter(count=>questionSource==='aloc'||count<=maxQuestionsPerSubject).map(count=><option key={count} value={count}>{count} questions</option>)}
                 </select>
-                <p className="mt-2 text-xs text-slate-600">No countdown or expiry. Work through your selected questions at your own pace. Current original bank availability: {selectedSubjects.map(subject=>subject+': '+CBT_QUESTION_BANK.filter(q=>q.subject===subject).length).join(' · ')}.</p>
+                <p className="mt-2 text-xs text-slate-600">No countdown or expiry. Work through your selected questions at your own pace. {questionSource==='sample'?'Available at this difficulty: '+selectedSubjects.map(subject=>subject+': '+difficultyFilteredBank.filter(q=>q.subject===subject).length).join(' · '):'Historical question availability is checked when you start.'}</p>
               </div>
             )}
+            <div>
+              <label className="block text-xs font-bold text-[#0b1a42] uppercase tracking-wider mb-2">4. Question Difficulty</label>
+              <select value={practiceDifficulty} onChange={e=>setPracticeDifficulty(e.target.value as 'mixed'|'easy'|'medium'|'hard')} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-[#111A43]">
+                <option value="mixed">Mixed difficulty</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+              </select>
+              <p className="mt-2 text-xs text-slate-600">Difficulty is applied to questions with an actual provider or question-bank rating. Mixed includes all rated and unrated questions.</p>
+            </div>
             {/* Launch Button */}
             <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4">
               <div className="text-xs text-slate-500">
