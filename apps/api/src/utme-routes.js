@@ -222,14 +222,24 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
     if(provider!=='aloc'||!cursor)break;
    }
    collected.push(...providerQuestions);
-  }catch(error){providerErrors.push({provider,message:error.message});}
+  }catch(error){
+   // Keep provider diagnostics useful without ever logging credentials, headers or URLs.
+   providerErrors.push({
+    provider,
+    status:Number.isInteger(error?.status)?error.status:null,
+    category:error?.name==='AbortError'?'timeout':Number.isInteger(error?.status)?'http_error':'network_or_response_error'
+   });
+  }
  }
  const canonical=deduplicateQuestions(collected).questions
   .map(question=>practiceCanonicalQuestion(question,subject,year))
   .filter(Boolean);
  if(!canonical.length&&providerErrors.length){
   const error=new Error('All configured question providers failed for '+subject+'.');
-  error.providerErrors=providerErrors;throw error;
+  error.code='QUESTION_PROVIDER_UNAVAILABLE';
+  error.status=502;
+  error.providerErrors=providerErrors;
+  throw error;
  }
  return canonical;
 };
@@ -368,7 +378,15 @@ router.post('/sessions',async(req,res)=>{
    }
   }
   res.status(201).json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,questionCount:session.question_count,currentQuestionIndex:0,answers:{},subjectProgress:session.subject_progress,questions:selected.map(publicPracticeQuestion)}});
- }catch(error){console.error('CBT practice session creation failed:',error.message);res.status(error.status||503).json({error:error.status?error.message:'Could not start practice right now. Please try again.'});}
+ }catch(error){
+  console.error('CBT practice session creation failed:',error.message,JSON.stringify(error.providerErrors||[]));
+  if(error.code==='QUESTION_PROVIDER_UNAVAILABLE')return res.status(502).json({
+   code:error.code,
+   error:'The configured question providers could not supply questions for '+selectedSubjects.join(', ')+'. Check the provider connection or choose another year.',
+   providerErrors:error.providerErrors||[]
+  });
+  res.status(error.status||503).json({error:error.status?error.message:'Could not start practice right now. Please try again.'});
+ }
 });
 router.get('/sessions',async(req,res)=>{
  try{
