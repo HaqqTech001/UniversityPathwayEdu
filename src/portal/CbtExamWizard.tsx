@@ -79,7 +79,10 @@ export default function CbtExamWizard() {
     'Physics',
   ]);
   const [questionSource,setQuestionSource]=useState<'sample'|'aloc'>('sample');
-  const [historicalYear,setHistoricalYear]=useState(2025);
+  const [historicalYear,setHistoricalYear]=useState(2026);
+  const [availableYears,setAvailableYears]=useState<number[]>([]);
+  const [yearsLoading,setYearsLoading]=useState(false);
+  const [yearsError,setYearsError]=useState('');
   const [historicalLength,setHistoricalLength]=useState<'drill'|'full'>('drill');
   const [providerLoading,setProviderLoading]=useState(false);
   const [providerError,setProviderError]=useState('');
@@ -189,7 +192,76 @@ export default function CbtExamWizard() {
   const subjectsWithQuestions = new Set(CBT_QUESTION_BANK.map(question => question.subject));
   const providerExamLabel = 'UTME';
   const unavailableSubjects = selectedSubjects.filter(subject => !subjectsWithQuestions.has(subject));
-  const canStartExam = selectedSubjects.length === 4 && (questionSource==='aloc'||unavailableSubjects.length===0) && !providerLoading;
+
+  // Historical years come from the same per-subject provider catalogue used by
+  // the former historical practice view. Combine coverage across selected
+  // subjects/providers so one provider cannot hide a year another supplies.
+  useEffect(()=>{
+    if(questionSource!=='aloc'){
+      setAvailableYears([]);
+      setYearsError('');
+      setYearsLoading(false);
+      return;
+    }
+    let active=true;
+    const token=getStudentToken();
+    if(!token){
+      setAvailableYears([]);
+      setYearsError('Please sign in again to check available historical years.');
+      return;
+    }
+    const aliases:Record<string,string>={
+      'Use of English':'english',
+      'Agricultural Science':'agricultural-science',
+      'Literature in English':'literature-in-english',
+      'Christian Religious Studies':'crs',
+      'Islamic Religious Studies':'irs'
+    };
+    setYearsLoading(true);
+    setYearsError('');
+    Promise.all(selectedSubjects.map(subject=>{
+      const code=aliases[subject]||subject.toLowerCase().replace(/\\s+/g,'-');
+      return upecAuthApi.utmePracticeYears(token,code);
+    }))
+      .then(results=>{
+        if(!active)return;
+        const years=new Set<number>();
+        results.forEach(result=>{
+          (Array.isArray(result.years)?result.years:[]).forEach((entry:any)=>{
+            const row=typeof entry==='number'?{year:entry}:entry;
+            const year=Number(row?.year);
+            if(!Number.isInteger(year)||year<1990||year>2026)return;
+            const examTypes=Array.isArray(row?.examTypes)?row.examTypes.map((value:any)=>String(value).toLowerCase()):[];
+            const breakdown=row?.breakdown&&typeof row.breakdown==='object'?row.breakdown:{};
+            const hasJamb=examTypes.includes('jamb')||examTypes.includes('utme')||
+              Number(breakdown.jamb)>0||Number(breakdown.utme)>0;
+            // Some provider catalogues return a plain year list with no
+            // exam metadata; those years remain selectable and are verified
+            // by the question request before a paper can start.
+            if(examTypes.length||Object.keys(breakdown).length){
+              if(!hasJamb)return;
+            }
+            years.add(year);
+          });
+        });
+        const sorted=[...years].sort((a,b)=>b-a);
+        setAvailableYears(sorted);
+        setHistoricalYear(current=>sorted.includes(current)?current:(sorted.includes(2026)?2026:(sorted[0]??2026)));
+        if(!sorted.length)setYearsError('No historical JAMB years were returned for the selected subjects. Try another subject combination.');
+      })
+      .catch(()=>{
+        if(active){
+          setAvailableYears([]);
+          setYearsError('Could not load historical years. Please try again.');
+        }
+      })
+      .finally(()=>{if(active)setYearsLoading(false);});
+    return()=>{active=false;};
+  },[questionSource,selectedSubjects.join('|')]);
+
+  const canStartExam = selectedSubjects.length === 4 &&
+    (questionSource==='aloc'?(availableYears.includes(historicalYear)&&!yearsLoading):(unavailableSubjects.length===0)) &&
+    !providerLoading;
 
   // Filter current subject's questions
   const currentSubjectQuestions = examQuestions.filter(
@@ -237,7 +309,7 @@ export default function CbtExamWizard() {
   // Start Exam Handler
   const handleStartExam = async () => {
     if (!canStartExam) return;
-    if(questionSource==='aloc'&&(!Number.isInteger(historicalYear)||historicalYear<1990||historicalYear>2030)){setProviderError('Select a valid historical question year.');return;}
+    if(questionSource==='aloc'&&(!Number.isInteger(historicalYear)||historicalYear<1990||historicalYear>2026)){setProviderError('Select a valid historical question year.');return;}
     setProviderError('');
     let questions:CbtQuestion[]=[];
     if(questionSource==='aloc'){
@@ -606,7 +678,7 @@ export default function CbtExamWizard() {
             </div>
 
             {recoverable&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4"><h3 className="font-bold text-[#111A43]">Resume saved sample practice?</h3><p className="mt-2 text-sm">A previous sample practice session was saved on this browser. The original deadline still applies.</p><div className="mt-3 flex gap-3"><button type="button" onClick={resumeSample} className="rounded-lg bg-[#111A43] px-4 py-2 font-bold text-white">Resume practice</button><button type="button" onClick={()=>{clearSampleSession(ownerId);setRecoverable(null);}} className="rounded-lg border border-slate-300 px-4 py-2">Discard</button></div></div>}
-            <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Practice question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original sample questions</option><option value="aloc">ALOC historical JAMB questions (provider required)</option></select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold">Historical question year<input className="mt-2 block w-full rounded-lg border border-slate-300 p-3" type="number" min="1990" max="2030" value={historicalYear} onChange={e=>setHistoricalYear(Number(e.target.value))}/></label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Short historical practice drill</option><option value="full">Full UTME-style mock · 180 questions · 120 minutes</option></select></label><p className="text-xs text-amber-900">{historicalLength==='full'?'Requires 60 unique, valid English questions and 40 for each other subject. No paper starts if the provider has insufficient coverage. Fixed 120-minute timer. This is practice, not an official JAMB exam.':'Short practice drill using historical questions. Counts vary by provider availability; this is not a full UTME paper.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
+            <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Practice question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original sample questions</option><option value="aloc">Historical JAMB questions (provider required)</option></select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold text-[#111A43]">Historical question year<select className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-3" value={availableYears.includes(historicalYear)?String(historicalYear):""} disabled={yearsLoading||availableYears.length===0} onChange={e=>setHistoricalYear(Number(e.target.value))}><option value="" disabled>{yearsLoading?"Loading available years…":"Select an available year"}</option>{availableYears.map(year=><option key={year} value={year}>{year}</option>)}</select>{yearsLoading&&<span className="mt-1 block text-xs font-normal text-slate-500">Checking years for your selected subjects…</span>}{yearsError&&<span role="status" className="mt-1 block text-xs font-normal text-amber-800">{yearsError}</span>}</label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Short historical practice drill</option><option value="full">Full UTME-style mock · 180 questions · 120 minutes</option></select></label><p className="text-xs text-amber-900">{historicalLength==='full'?'Requires 60 unique, valid English questions and 40 for each other subject. No paper starts if the provider has insufficient coverage. Fixed 120-minute timer. This is practice, not an official JAMB exam.':'Short practice drill using historical questions. Counts vary by provider availability; this is not a full UTME paper.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
             {/* 4. Duration Setting for Timed Mode */}
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
               <div>
