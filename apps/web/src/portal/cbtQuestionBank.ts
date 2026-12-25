@@ -8,6 +8,7 @@ export interface CbtQuestion {
   answer: number; // 0=A, 1=B, 2=C, 3=D
   explanation: string;
   solutionSteps?: string[];
+  difficulty?: 'easy' | 'medium' | 'hard';
 }
 
 // Original UPEC practice questions. These are not official JAMB past questions.
@@ -23,7 +24,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
   {"id":"eco-03","subject":"Economics","topic":"Inflation","prompt":"A sustained rise in the general price level is called:","options":["Deflation","Inflation","Recession","Depreciation"],"answer":1,"explanation":"Inflation refers to a sustained increase in the overall price level."},
   // 1. USE OF ENGLISH (Compulsory)
   {
-    id: 'eng-01',
+    id: 'eng-01', difficulty: 'medium',
     subject: 'Use of English',
     topic: 'Comprehension & Vocabulary',
     passage:
@@ -41,7 +42,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'The author explicitly states that technological integration has become an "indispensable vehicle for equitable human capital development."',
   },
   {
-    id: 'eng-02',
+    id: 'eng-02', difficulty: 'easy',
     subject: 'Use of English',
     topic: 'Lexis & Structure',
     prompt:
@@ -52,7 +53,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       '“Concise” means expressing much in few words; brief and to the point without sacrificing clarity.',
   },
   {
-    id: 'eng-03',
+    id: 'eng-03', difficulty: 'medium',
     subject: 'Use of English',
     topic: 'Subject-Verb Concord',
     prompt: 'Choose the sentence that demonstrates correct grammatical concord:',
@@ -67,7 +68,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'In a correlative construction with “neither... nor”, the verb agrees in number with the closer subject (“the tutors” is plural, requiring “are”).',
   },
   {
-    id: 'eng-04',
+    id: 'eng-04', difficulty: 'medium',
     subject: 'Use of English',
     topic: 'Antonyms',
     prompt:
@@ -78,7 +79,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       '“Meticulous” means showing great attention to detail. Its direct opposite is “slipshod” (careless or untidy).',
   },
   {
-    id: 'eng-05',
+    id: 'eng-05', difficulty: 'easy',
     subject: 'Use of English',
     topic: 'Oral Forms',
     prompt: 'Identify the word with the same vowel sound as in "seat":',
@@ -90,7 +91,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
 
   // 2. MATHEMATICS
   {
-    id: 'math-01',
+    id: 'math-01', difficulty: 'medium',
     subject: 'Mathematics',
     topic: 'Algebra & Linear Equations',
     prompt: 'Solve for x in the equation: 4x - 7 = 2x + 9.',
@@ -100,7 +101,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Subtract 2x from both sides: 2x - 7 = 9. Add 7: 2x = 16. Divide by 2: x = 8.',
   },
   {
-    id: 'math-02',
+    id: 'math-02', difficulty: 'easy',
     subject: 'Mathematics',
     topic: 'Quadratic Equations',
     prompt: 'What are the roots of the quadratic equation: x² - 5x + 6 = 0?',
@@ -110,7 +111,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Factoring gives (x - 2)(x - 3) = 0. Therefore, the roots are x = 2 and x = 3.',
   },
   {
-    id: 'math-03',
+    id: 'math-03', difficulty: 'medium',
     subject: 'Mathematics',
     topic: 'Logarithms & Indices',
     prompt: 'Evaluate log₁₀(1000) - log₁₀(10):',
@@ -120,7 +121,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'log₁₀(1000) = 3 and log₁₀(10) = 1. Therefore, 3 - 1 = 2 (or log₁₀(1000/10) = log₁₀(100) = 2).',
   },
   {
-    id: 'math-04',
+    id: 'math-04', difficulty: 'hard',
     subject: 'Mathematics',
     topic: 'Trigonometry',
     prompt: 'In a right-angled triangle, if sin θ = 3/5, what is the value of cos θ (where 0° < θ < 90°)?',
@@ -130,7 +131,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'By Pythagoras: adjacent² = 5² - 3² = 25 - 9 = 16. Adjacent = 4. Hence, cos θ = adjacent / hypotenuse = 4/5.',
   },
   {
-    id: 'math-05',
+    id: 'math-05', difficulty: 'medium',
     subject: 'Mathematics',
     topic: 'Statistics & Probability',
     prompt: 'A fair six-sided die is rolled once. What is the probability of obtaining a prime number?',
@@ -142,7 +143,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
 
   // 3. BIOLOGY
   {
-    id: 'bio-01',
+    id: 'bio-01', difficulty: 'easy',
     subject: 'Biology',
     topic: 'Cell Biology',
     prompt: 'Which cellular organelle is responsible for generating adenosine triphosphate (ATP) during aerobic cellular respiration?',
@@ -152,7 +153,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Mitochondria are the powerhouses of eukaryotic cells where the Krebs cycle and oxidative phosphorylation take place to yield ATP.',
   },
   {
-    id: 'bio-02',
+    id: 'bio-02', difficulty: 'medium',
     subject: 'Biology',
     topic: 'Genetics',
     prompt: 'If a pure-breeding tall pea plant (TT) is crossed with a pure-breeding short pea plant (tt), what is the phenotypic ratio in the F1 generation?',
@@ -162,7 +163,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'All offspring in the F1 generation possess the genotype Tt. Because tallness (T) is dominant, 100% of the F1 generation are tall.',
   },
   {
-    id: 'bio-03',
+    id: 'bio-03', difficulty: 'easy',
     subject: 'Biology',
     topic: 'Ecology & Nutrient Cycles',
     prompt: 'Which group of organisms plays the primary ecological role in returning nitrates to atmospheric nitrogen gas?',
@@ -172,7 +173,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Denitrifying bacteria (e.g., Pseudomonas) convert nitrates (NO₃⁻) into nitrogen gas (N₂), completing the nitrogen cycle.',
   },
   {
-    id: 'bio-04',
+    id: 'bio-04', difficulty: 'medium',
     subject: 'Biology',
     topic: 'Human Physiology',
     prompt: 'Which hormone is secreted by the beta cells of the islets of Langerhans in the pancreas to lower blood glucose concentration?',
@@ -182,7 +183,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Insulin is produced by pancreatic beta cells and stimulates cellular uptake and glycogenesis to decrease blood sugar levels.',
   },
   {
-    id: 'bio-05',
+    id: 'bio-05', difficulty: 'hard',
     subject: 'Biology',
     topic: 'Plant Nutrition',
     prompt: 'What tissue in vascular plants is specialized for the bidirectional translocation of manufactured sucrose and amino acids?',
@@ -194,7 +195,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
 
   // 4. CHEMISTRY
   {
-    id: 'chem-01',
+    id: 'chem-01', difficulty: 'easy',
     subject: 'Chemistry',
     topic: 'Gas Laws',
     prompt: 'According to Boyle’s Law, how does the volume of a given mass of gas change when the pressure is tripled at constant temperature?',
@@ -204,7 +205,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Boyle’s Law states that P₁V₁ = P₂V₂. If pressure is tripled (P₂ = 3P₁), volume decreases to V₁/3.',
   },
   {
-    id: 'chem-02',
+    id: 'chem-02', difficulty: 'medium',
     subject: 'Chemistry',
     topic: 'Periodic Table & Atomic Structure',
     prompt: 'What is the electronic configuration of an element with atomic number 17 (Chlorine)?',
@@ -214,7 +215,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Chlorine has 17 electrons: 1s² 2s² 2p⁶ 3s² 3p⁵ (Group 7, Period 3 halogen).',
   },
   {
-    id: 'chem-03',
+    id: 'chem-03', difficulty: 'medium',
     subject: 'Chemistry',
     topic: 'Acids, Bases & Salts',
     prompt: 'What is the pH of a 0.01 mol/dm³ solution of hydrochloric acid (HCl)?',
@@ -224,7 +225,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'HCl is a strong monoprotic acid: [H⁺] = 0.01 M = 10⁻² M. pH = -log₁₀[H⁺] = -log₁₀(10⁻²) = 2.',
   },
   {
-    id: 'chem-04',
+    id: 'chem-04', difficulty: 'hard',
     subject: 'Chemistry',
     topic: 'Organic Chemistry',
     prompt: 'Which homologous series has the general molecular formula CₙH₂ₙ₊₂?',
@@ -234,7 +235,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Alkanes are saturated hydrocarbons with the general formula CₙH₂ₙ₊₂ (e.g., Methane CH₄, Ethane C₂H₆).',
   },
   {
-    id: 'chem-05',
+    id: 'chem-05', difficulty: 'medium',
     subject: 'Chemistry',
     topic: 'Electrochemistry',
     prompt: 'During the electrolysis of dilute copper(II) sulfate using inert carbon electrodes, what gas is liberated at the anode?',
@@ -246,7 +247,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
 
   // 5. PHYSICS
   {
-    id: 'phy-01',
+    id: 'phy-01', difficulty: 'easy',
     subject: 'Physics',
     topic: 'Mechanics',
     prompt: 'A vehicle accelerates uniformly from rest at 2.5 m/s² for 10 seconds. What is the total distance covered?',
@@ -256,7 +257,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Using s = ut + 0.5at²: since u = 0, s = 0.5 × 2.5 × 10² = 0.5 × 2.5 × 100 = 125 meters.',
   },
   {
-    id: 'phy-02',
+    id: 'phy-02', difficulty: 'medium',
     subject: 'Physics',
     topic: 'Optics',
     prompt: 'What type of lens is prescribed by an ophthalmologist to correct myopia (short-sightedness)?',
@@ -266,7 +267,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'A concave (diverging) lens diverges light rays before entering the eye, shifting the focused image backward onto the retina.',
   },
   {
-    id: 'phy-03',
+    id: 'phy-03', difficulty: 'medium',
     subject: 'Physics',
     topic: 'Electricity & Magnetism',
     prompt: 'Three resistors of resistances 2Ω, 3Ω, and 6Ω are connected in parallel. What is their equivalent resistance?',
@@ -276,7 +277,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       '1/R = 1/2 + 1/3 + 1/6 = 3/6 + 2/6 + 1/6 = 6/6 = 1. Therefore, R = 1Ω.',
   },
   {
-    id: 'phy-04',
+    id: 'phy-04', difficulty: 'hard',
     subject: 'Physics',
     topic: 'Thermal Physics',
     prompt: 'The specific latent heat of vaporization of water is substantially greater than its specific latent heat of fusion because:',
@@ -291,7 +292,7 @@ export const CBT_QUESTION_BANK: CbtQuestion[] = [
       'Vaporization requires complete separation of molecules against attractive hydrogen bonds, requiring vastly more energy than merely loosening the solid crystal lattice.',
   },
   {
-    id: 'phy-05',
+    id: 'phy-05', difficulty: 'medium',
     subject: 'Physics',
     topic: 'Waves & Sound',
     prompt: 'What is the speed of a sound wave with a frequency of 256 Hz and a wavelength of 1.3 meters in air?',
