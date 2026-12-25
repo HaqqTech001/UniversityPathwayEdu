@@ -79,7 +79,7 @@ export default function CbtExamWizard() {
     'Physics',
   ]);
   const [questionSource,setQuestionSource]=useState<'sample'|'aloc'>('sample');
-  const [historicalYear,setHistoricalYear]=useState(2025);
+  const [historicalYear,setHistoricalYear]=useState(2026);
   const [historicalYears,setHistoricalYears]=useState<number[]>([]);
   const [historicalYearsLoading,setHistoricalYearsLoading]=useState(false);
   const [historicalLength,setHistoricalLength]=useState<'drill'|'full'>('drill');
@@ -105,26 +105,39 @@ export default function CbtExamWizard() {
     const base = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\\/$/, '');
     setHistoricalYearsLoading(true);
     setHistoricalYears([]);
-    Promise.all(selectedSubjects.map(async subject => {
-      const code = aliases[subject] || subject.toLowerCase().replaceAll(' ', '-');
+    Promise.allSettled(selectedSubjects.map(async subject => {
+      const code = aliases[subject] || subject.toLowerCase().replace(/\s+/g, '-');
       const response = await fetch(base + '/api/student/practice/utme/subjects/' + encodeURIComponent(code) + '/years', {
         headers: { Authorization: 'Bearer ' + token },
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to load available question years.');
       return (Array.isArray(data.years) ? data.years : [])
-        .map((row: any) => Number(typeof row === 'number' || typeof row === 'string' ? row : row?.year))
-        .filter((value: number) => Number.isInteger(value));
-    })).then(yearLists => {
+        .map((row: any) => typeof row === 'number' || typeof row === 'string' ? Number(row) : Number(row?.year))
+        .filter((value: number) => Number.isInteger(value) && value >= 1990 && value <= 2026);
+    })).then(results => {
       if (!active) return;
-      const commonYears = yearLists.length
-        ? yearLists[0].filter((year: number) => yearLists.every((list: number[]) => list.includes(year)))
-        : [];
-      const sortedYears = [...new Set(commonYears)].sort((a, b) => b - a);
+      const available = new Set<number>();
+      let successfulCatalogues = 0;
+      results.forEach(result => {
+        if (result.status !== 'fulfilled') return;
+        successfulCatalogues++;
+        result.value.forEach(year => available.add(year));
+      });
+      // Use the union, not the intersection: one subject/provider having a
+      // different archive must not hide 2026 from the year selector.
+      const sortedYears = [...available].sort((a, b) => b - a);
       setHistoricalYears(sortedYears);
-      setHistoricalYear(previous => sortedYears.includes(previous) ? previous : sortedYears[0] || 0);
-      if (!sortedYears.length) setProviderError('No common past-question years are available for the selected subjects. Try another subject combination.');
-      else setProviderError('');
+      setHistoricalYear(previous => sortedYears.includes(previous) ? previous : sortedYears.includes(2026) ? 2026 : sortedYears[0] || 0);
+      if (!sortedYears.length) {
+        setProviderError(successfulCatalogues
+          ? 'No historical JAMB years were returned for the selected subjects.'
+          : 'Unable to check historical years from the configured providers. Please try again.');
+      } else if (successfulCatalogues < selectedSubjects.length) {
+        setProviderError('Some subject year lists could not be checked. The listed years are available in at least one selected subject; each subject will be checked when you start practice.');
+      } else {
+        setProviderError('');
+      }
     }).catch(error => {
       if (active) {
         setHistoricalYears([]);
