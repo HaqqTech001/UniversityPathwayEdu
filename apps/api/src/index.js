@@ -27,7 +27,19 @@ const localWebOrigins=['http://localhost:5173','http://localhost:5174','http://1
 // Allow development clients on the local LAN only in development, for tablet testing.
 const isDev=process.env.NODE_ENV!=='production';
 const isPrivateLanOrigin=(origin)=>{try{const u=new URL(origin);return u.protocol==='http:'&&['3000','3100','5173','5174'].includes(u.port)&&(/^(10|127)\./.test(u.hostname)||/^192\.168\./.test(u.hostname)||/^172\.(1[6-9]|2[0-9]|3[01])\./.test(u.hostname));}catch{return false;}};
-const allowedWebOrigins=new Set([...localWebOrigins,...(process.env.WEB_ORIGINS||'').split(',').map(origin=>origin.trim()).filter(Boolean)]);
+const productionWebOrigins=[
+ 'https://universitypathwayedu-web-live.onrender.com',
+ 'https://pathwayeduconsult.com',
+ 'https://www.pathwayeduconsult.com'
+];
+const allowedWebOrigins=new Set([
+ ...localWebOrigins,
+ ...productionWebOrigins,
+ process.env.PUBLIC_WEB_URL,
+ process.env.STUDENT_APP_URL,
+ process.env.ADMIN_APP_URL,
+ ...(process.env.WEB_ORIGINS||'').split(',')
+].map(origin=>String(origin||'').trim().replace(/\\/+$/,'')).filter(Boolean));
 app.use((req,res,next)=>{
  const origin=req.headers.origin;
  if(!origin)return req.method==='OPTIONS'?res.sendStatus(204):next();
