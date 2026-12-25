@@ -343,9 +343,9 @@ const finalizePracticeSession=async(session,status='submitted')=>{
  const scoreSummary=practiceScore(snapshot,answers);
  const submittedAt=new Date().toISOString();
  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
-  status,paused_at:null,score_summary:scoreSummary,submitted_at:submittedAt,
+  status,score_summary:scoreSummary,submitted_at:submittedAt,
   last_saved_at:submittedAt,updated_at:submittedAt
- }).eq('id',session.id).eq('student_account_id',session.student_account_id).in('status',['active','paused']).select('*').maybeSingle();
+ }).eq('id',session.id).eq('student_account_id',session.student_account_id).eq('status','active').select('*').maybeSingle();
  if(error)throw error;
  return data||{...session,status,score_summary:scoreSummary,submitted_at:submittedAt};
 };
@@ -469,14 +469,15 @@ router.get('/sessions/:id',async(req,res)=>{
   if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
   let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
   if(!session)return res.status(404).json({error:'Practice session not found.'});
-  if(session.timed&&session.status==='active'&&Date.parse(session.deadline_at)<=Date.now()){
+  if(session.status!=='active')return res.status(409).json({error:'This practice session is no longer active. Start a new practice session.'});
+  if(session.timed&&Date.parse(session.deadline_at)<=Date.now()){
    session=await finalizePracticeSession(session,'expired');
    await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   }
   if(['submitted','expired'].includes(session.status)){
    return res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
   }
-  res.json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,pausedAt:session.paused_at,questionCount:session.question_count,currentQuestionIndex:session.current_question_index,answers:session.answers,subjectProgress:session.subject_progress,questions:session.question_snapshot.map(publicPracticeQuestion),lastSavedAt:session.last_saved_at}});
+  res.json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,questionCount:session.question_count,currentQuestionIndex:session.current_question_index,answers:session.answers,subjectProgress:session.subject_progress,questions:session.question_snapshot.map(publicPracticeQuestion),lastSavedAt:session.last_saved_at}});
  }catch(error){res.status(503).json({error:'Could not restore this practice session right now.'});}
 });
 router.put('/sessions/:id/save',async(req,res)=>{
@@ -500,44 +501,12 @@ router.put('/sessions/:id/save',async(req,res)=>{
   res.json({saved:true,savedAt:data.savedAt,answers:data.answers});
  }catch(error){console.error('Practice autosave failed:',error.message);res.status(503).json({error:'Your answer could not be saved. Please keep this page open and reconnect.'});}
 });
-router.post('/sessions/:id/pause',async(req,res)=>{
- try{
-  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
-  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
-  if(!session)return res.status(404).json({error:'Practice session not found.'});
-  if(session.status!=='active')return res.status(409).json({error:'Only an active practice session can be paused.'});
-  const now=new Date().toISOString();
-  const {data,error}=await db.from('upec_cbt_practice_sessions').update({status:'paused',paused_at:now,last_saved_at:now,updated_at:now})
-   .eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active').select('id,status,paused_at,deadline_at').maybeSingle();
-  if(error)throw error;
-  if(!data)return res.status(409).json({error:'This session has already changed. Refresh to continue.'});
-  res.json({session:{id:data.id,status:data.status,pausedAt:data.paused_at,deadlineAt:data.deadline_at}});
- }catch(error){res.status(503).json({error:'Could not pause this practice session.'});}
-});
-router.post('/sessions/:id/resume',async(req,res)=>{
- try{
-  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
-  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
-  if(!session)return res.status(404).json({error:'Practice session not found.'});
-  if(session.status!=='paused'||!session.paused_at)return res.status(409).json({error:'This practice session is not paused.'});
-  const now=Date.now(),pausedSeconds=Math.max(0,Math.floor((now-Date.parse(session.paused_at))/1000));
-  const deadlineAt=session.timed?new Date(Date.parse(session.deadline_at)+pausedSeconds*1000).toISOString():null;
-  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
-   status:'active',paused_at:null,deadline_at:deadlineAt,
-   accumulated_pause_seconds:(session.accumulated_pause_seconds||0)+pausedSeconds,
-   last_saved_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()
-  }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','paused').select('id,status,deadline_at').maybeSingle();
-  if(error)throw error;
-  if(!data)return res.status(409).json({error:'This session has already changed. Refresh to continue.'});
-  res.json({session:{id:data.id,status:data.status,deadlineAt:data.deadline_at}});
- }catch(error){res.status(503).json({error:'Could not resume this practice session.'});}
-});
 router.post('/sessions/:id/submit',async(req,res)=>{
  try{
   if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
   let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
   if(!session)return res.status(404).json({error:'Practice session not found.'});
-  if(!['active','paused'].includes(session.status))return res.status(409).json({error:'This practice session has already been submitted.'});
+  if(session.status!=='active')return res.status(409).json({error:'This practice session has already been submitted.'});
   session=await finalizePracticeSession(session,'submitted');
   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
