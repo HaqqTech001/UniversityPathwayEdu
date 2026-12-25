@@ -16,19 +16,39 @@ const YEAR_MIN=1990;
 const YEAR_MAX=2030;
 const exams={utme:{aloc:'jamb',sdash:'utme'},jamb:{aloc:'jamb',sdash:'utme'},waec:{aloc:'waec',sdash:'wassce'},wassce:{aloc:'waec',sdash:'wassce'},neco:{aloc:'neco',sdash:'neco'},'post-utme':{aloc:'post_utme',sdash:'post-utme'}};
 
+const safeProviderErrorDetails=body=>{
+ const value=body&&typeof body==='object'?body:{};
+ const nested=value.error&&typeof value.error==='object'?value.error:{};
+ const pick=(...items)=>{
+  for(const item of items)if(typeof item==='string'&&item.trim())return item.trim().slice(0,240);
+  return undefined;
+ };
+ return {
+  providerCode:pick(value.code,value.errorCode,value.diagnosticCode,nested.code,nested.error),
+  providerMessage:pick(value.message,typeof value.error==='string'?value.error:undefined,nested.message, value.detail),
+  requestId:pick(value.requestId,value.request_id,nested.requestId),
+  fundUrl:pick(value.fund_url,value.fundUrl),
+  upgradeUrl:pick(value.upgrade_url,value.upgradeUrl)
+ };
+};
 async function fetchJson(url,headers){
  let lastError=null;
- // Providers occasionally return transient gateway errors. Retry once, without
- // ever logging request URLs or credentials.
+ // Never retry quota/rate-limit responses: a second request can worsen the
+ // provider limit and consume additional credits. Retry only transient gateways.
  for(let attempt=0;attempt<2;attempt++){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
    const response=await fetch(url,{headers:{Accept:'application/json',...headers},signal:controller.signal});
    if(!response.ok){
+    const bodyText=await response.text().catch(()=> '');
+    let body={};
+    try{body=bodyText?JSON.parse(bodyText):{};}catch{}
     const error=new Error('Past-question provider request failed');
     error.status=response.status;
-    if(attempt===0&&[429,500,502,503,504].includes(response.status)){
+    error.providerDetails=safeProviderErrorDetails(body);
+    error.retryAfter=response.headers.get('retry-after')||undefined;
+    if(attempt===0&&[500,502,503,504].includes(response.status)){
      lastError=error;
      await new Promise(resolve=>setTimeout(resolve,350));
      continue;
@@ -245,7 +265,9 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
    providerErrors.push({
     provider,
     status:Number.isInteger(error?.status)?error.status:null,
-    category:error?.name==='AbortError'?'timeout':Number.isInteger(error?.status)?'http_error':'network_or_response_error'
+    category:error?.name==='AbortError'?'timeout':Number.isInteger(error?.status)?'http_error':'network_or_response_error',
+    ...(error?.providerDetails||{}),
+    ...(error?.retryAfter?{retryAfter:error.retryAfter.slice(0,40)}:{})
    });
   }
  }
