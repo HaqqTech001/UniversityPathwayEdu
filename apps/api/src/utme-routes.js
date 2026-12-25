@@ -17,17 +17,35 @@ const YEAR_MAX=2030;
 const exams={utme:{aloc:'jamb',sdash:'utme'},jamb:{aloc:'jamb',sdash:'utme'},waec:{aloc:'waec',sdash:'wassce'},wassce:{aloc:'waec',sdash:'wassce'},neco:{aloc:'neco',sdash:'neco'},'post-utme':{aloc:'post_utme',sdash:'post-utme'}};
 
 async function fetchJson(url,headers){
- const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),timeoutMs);
- try{
-  const response=await fetch(url,{headers:{Accept:'application/json',...headers},signal:controller.signal});
-  if(!response.ok){
-   const error=new Error('Past-question provider request failed');
-   error.status=response.status===429?429:response.status===401||response.status===403?503:502;
+ let lastError=null;
+ // Providers occasionally return transient gateway errors. Retry once, without
+ // ever logging request URLs or credentials.
+ for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const response=await fetch(url,{headers:{Accept:'application/json',...headers},signal:controller.signal});
+   if(!response.ok){
+    const error=new Error('Past-question provider request failed');
+    error.status=response.status;
+    if(attempt===0&&[429,500,502,503,504].includes(response.status)){
+     lastError=error;
+     await new Promise(resolve=>setTimeout(resolve,350));
+     continue;
+    }
+    throw error;
+   }
+   return await response.json();
+  }catch(error){
+   lastError=error;
+   if(attempt===0&&(error.name==='AbortError'||!Number.isInteger(error.status))){
+    await new Promise(resolve=>setTimeout(resolve,350));
+    continue;
+   }
    throw error;
-  }
-  return await response.json();
- }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);}
+ }
+ throw lastError||new Error('Past-question provider request failed');
 }
 const requestAloc=async(path)=>{
  const key=process.env.ALOC_API_KEY;
