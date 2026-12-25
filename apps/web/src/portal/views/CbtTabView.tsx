@@ -17,17 +17,22 @@ const formatQuestionText=(value:unknown)=>{
  const superscript:Record<string,string>={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','=':'⁼','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ'};
  const subscript:Record<string,string>={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','=':'₌','(':'₍',')':'₎'};
  const map=(text:string,table:Record<string,string>)=>Array.from(text.replace(/<[^>]*>/g,'')).map(char=>table[char]||char).join('');
+ const entities:Record<string,string>={'&nbsp;':' ','&#160;':' ','&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'",'&apos;':"'",'&times;':'×','&divide;':'÷','&minus;':'−','&plusmn;':'±','&pi;':'π','&radic;':'√','&infin;':'∞','&le;':'≤','&ge;':'≥','&ne;':'≠','&approx;':'≈','&deg;':'°','&alpha;':'α','&beta;':'β','&theta;':'θ','&lambda;':'λ','&mu;':'μ','&sigma;':'σ','&omega;':'ω','&sup2;':'²','&sup3;':'³','&frac12;':'½','&frac14;':'¼','&frac34;':'¾','&hellip;':'…','&ndash;':'–','&mdash;':'—'};
  return String(value??'')
   .replace(/<sup\b[^>]*>([\s\S]*?)<\/sup>/gi,(_,text)=>map(String(text),superscript))
   .replace(/<sub\b[^>]*>([\s\S]*?)<\/sub>/gi,(_,text)=>map(String(text),subscript))
   .replace(/<br\s*\/?\s*>/gi,'\n')
   .replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi,'\n')
   .replace(/<[^>]*>/g,'')
-  .replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
-  .replace(/&times;/gi,'×').replace(/&divide;/gi,'÷').replace(/&minus;/gi,'−').replace(/&plusmn;/gi,'±').replace(/&pi;/gi,'π').replace(/&radic;/gi,'√')
-  .replace(/&#(\d+);/g,(_,code)=>String.fromCodePoint(Number(code)))
-  .replace(/&#x([\da-f]+);/gi,(_,code)=>String.fromCodePoint(parseInt(code,16)))
-  .replace(/[ \t]+\n/g,'\n').trim();
+  .replace(/&[a-z]+;|&#\d+;|&#x[\da-f]+;/gi,entity=>{
+   const named=entities[entity.toLowerCase()];
+   if(named!==undefined)return named;
+   const numeric=entity.match(/^&#(\d+);$/);
+   const hex=entity.match(/^&#x([\da-f]+);$/i);
+   const point=numeric?Number(numeric[1]):hex?parseInt(hex[1],16):NaN;
+   return Number.isInteger(point)&&point>=0&&point<=0x10ffff?String.fromCodePoint(point):entity;
+  })
+  .replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 };
 
 export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {currentUser:StudentUser;onNavigateTab:(tab:string)=>void}) {
