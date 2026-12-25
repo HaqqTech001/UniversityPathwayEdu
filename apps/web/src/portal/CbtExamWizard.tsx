@@ -893,7 +893,7 @@ export default function CbtExamWizard() {
 
           {/* Timer & Controls */}
           <div className="flex items-center gap-3">
-            {practiceMode !== 'untimed' && (
+            {(practiceMode !== 'untimed' || (questionSource==='aloc'&&historicalLength==='full')) && (
               <div
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-mono text-sm sm:text-base font-bold shadow-inner ${
                   timeRemaining <= 120
