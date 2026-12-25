@@ -8,7 +8,7 @@ const router=Router();
 router.use(requireRole('student'));
 
 const ALOC_BASE='https://dev.aloc.com.ng/api/v1';
-const SDASH_BASE='https://www.sdashapi.com/api/v1';
+const SDASH_BASE='https://www.sdashapi.com/api';
 const subjects=new Set(['english','use-of-english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science']);
 const sdashSubjectAliases={'use-of-english':'english','literature-in-english':'englishlit','agricultural-science':'agriculture','crs':'crk','irs':'irk'};
 const timeoutMs=10000;
@@ -130,7 +130,7 @@ router.get('/utme/subjects',async(_req,res)=>{
    return res.json({provider:'ALOC Station',subjects:Array.isArray(result.data)?result.data:[],source:'provider-catalogue'});
   }
   if(status.sdashapi.configured){
-   const result=await requestSdash('/subjects');
+   const result=await requestSdash('/v1/subjects');
    return res.json({provider:'SdashAPI',subjects:Array.isArray(result.data)?result.data:[],source:'provider-catalogue'});
   }
   return res.status(503).json({error:'Configure ALOC_API_KEY or SDASH_API_TOKEN to load the question catalogue.'});
@@ -152,7 +152,7 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
  }
  if(status.sdashapi.configured){
   try{
-   const result=await requestSdash('/years');
+   const result=await requestSdash('/v1/years');
    if(!result.unconfigured)sources.push({provider:'SdashAPI',years:asArray(result.data)});
   }catch(error){errors.push({provider:'SdashAPI',status:error.status||502});}
  }
