@@ -95,17 +95,43 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
  const subject=String(req.params.subject||'').toLowerCase();
  if(!subjects.has(subject))return res.status(400).json({error:'Unsupported subject.'});
  const status=providerStatus();
- try{
-  if(status.aloc.configured){
+ const sources=[];
+ const errors=[];
+ // Query every configured provider. A year available from either source must
+ // remain selectable; question retrieval separately uses provider fallback.
+ if(status.aloc.configured){
+  try{
    const result=await requestAloc('/subjects/'+encodeURIComponent(subject)+'/years');
-   return res.json({provider:'ALOC Station',subject,years:result.data||[]});
-  }
-  if(status.sdashapi.configured){
+   if(!result.unconfigured)sources.push({provider:'ALOC Station',years:asArray(result.data)});
+  }catch(error){errors.push({provider:'ALOC Station',status:error.status||502});}
+ }
+ if(status.sdashapi.configured){
+  try{
    const result=await requestSdash('/years');
-   return res.json({provider:'SdashAPI',subject,years:result.data||[]});
+   if(!result.unconfigured)sources.push({provider:'SdashAPI',years:asArray(result.data)});
+  }catch(error){errors.push({provider:'SdashAPI',status:error.status||502});}
+ }
+ if(!sources.length){
+  if(!status.aloc.configured&&!status.sdashapi.configured)return res.status(503).json({error:'No past-question provider is configured.'});
+  const failure=errors.find(item=>item.status===429)||errors[0];
+  return res.status(failure?.status||502).json({error:'Could not load available examination years.'});
+ }
+ const byYear=new Map();
+ for(const source of sources){
+  for(const raw of source.years){
+   const row=typeof raw==='number'?{year:raw}:raw;
+   const year=Number(row?.year);
+   if(!Number.isInteger(year)||year<YEAR_MIN||year>2026)continue;
+   const current=byYear.get(year)||{year,examTypes:[],breakdown:{},providers:[]};
+   const types=Array.isArray(row.examTypes)?row.examTypes:[];
+   current.examTypes=[...new Set([...current.examTypes,...types])];
+   if(row.breakdown&&typeof row.breakdown==='object')current.breakdown={...current.breakdown,...row.breakdown};
+   if(!current.providers.includes(source.provider))current.providers.push(source.provider);
+   byYear.set(year,current);
   }
-  return res.status(503).json({error:'No past-question provider is configured.'});
- }catch(error){res.status(error.name==='AbortError'?504:error.status||502).json({error:'Could not load available examination years.'});}
+ }
+ const years=[...byYear.values()].sort((left,right)=>right.year-left.year);
+ res.json({subject,years,providers:sources.map(source=>source.provider),providerErrors:errors});
 });
 router.get('/utme/format',(_req,res)=>res.json({exam:'UTME',subjectsPerExam:4,compulsorySubject:'Use of English',englishQuestions:60,otherSubjectQuestions:40,totalQuestions:180,durationMinutes:120,options:['A','B','C','D'],scoringMaximum:400,source:'UTME simulation configuration; verify against latest JAMB guidance',simulation:true}));
 router.get('/utme/provider-status',(_req,res)=>{
