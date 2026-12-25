@@ -110,7 +110,7 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
   // for a full JAMB paper: English needs 60 questions, beyond one 50-item page.
   const page=cursor?Math.max(1,Number.parseInt(cursor,10)||1):1;
   const sdashSubject=sdashSubjectAliases[subject]||subject;
-  const result=await requestSdash('/q?subject='+encodeURIComponent(sdashSubject)+'&type='+encodeURIComponent(reqExam.sdash)+'&year='+year+'&limit='+Math.min(50,limit)+'&page='+page+'&sort=year&order=desc');
+  const result=await requestSdash('/v2/q?subject='+encodeURIComponent(sdashSubject)+'&type='+encodeURIComponent(reqExam.sdash)+'&year='+year+'&limit='+Math.min(50,limit)+'&page='+page+'&sort=year&order=desc');
   if(result.unconfigured)return result;
   const pagination=result.pagination||null;
   return {
