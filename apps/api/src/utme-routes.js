@@ -382,7 +382,7 @@ router.post('/sessions',async(req,res)=>{
   console.error('CBT practice session creation failed:',error.message,JSON.stringify(error.providerErrors||[]));
   if(error.code==='QUESTION_PROVIDER_UNAVAILABLE')return res.status(502).json({
    code:error.code,
-   error:'The configured question providers could not supply questions for '+selectedSubjects.join(', ')+'. Check the provider connection or choose another year.',
+   error:'The configured question providers could not supply questions for '+requested.map(row=>row.subject).join(', ')+'. Please try again later or choose another available year.',
    providerErrors:error.providerErrors||[]
   });
   res.status(error.status||503).json({error:error.status?error.message:'Could not start practice right now. Please try again.'});
