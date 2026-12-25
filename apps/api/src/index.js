@@ -39,7 +39,7 @@ const allowedWebOrigins=new Set([
  process.env.STUDENT_APP_URL,
  process.env.ADMIN_APP_URL,
  ...(process.env.WEB_ORIGINS||'').split(',')
-].map(origin=>String(origin||'').trim().replace(/\\/+$/,'')).filter(Boolean));
+].map(origin=>String(origin||'').trim()).filter(Boolean));
 app.use((req,res,next)=>{
  const origin=req.headers.origin;
  if(!origin)return req.method==='OPTIONS'?res.sendStatus(204):next();
