@@ -1,4 +1,4 @@
-import {saveSampleSession,loadSampleSession,clearSampleSession} from './sampleCbtSession.js';
+
 import {preparePracticePaper} from './practicePaper.js';
 import {shuffledPracticePool,shufflePracticeOptions} from './practiceSelection.js';
 import {getStudentToken} from '../context/AuthContext';
@@ -62,12 +62,10 @@ export default function CbtExamWizard() {
       setCurrentQuestionIndex(0);
       setLatestAttempt(null);
     }
-    setRecoverable(ownerId ? loadSampleSession(ownerId) : null);
   }, [ownerId]);
 
   // Wizard Stage: 'setup' | 'exam' | 'results'
   const [stage, setStage] = useState<'setup' | 'exam' | 'results'>('setup');
-  const [recoverable,setRecoverable]=useState(null as ReturnType<typeof loadSampleSession>);
 
   // Setup options
   const [examType, setExamType] = useState('JAMB (UTME)');
@@ -288,17 +286,6 @@ export default function CbtExamWizard() {
     }
   };
 
-  const resumeSample=()=>{
-    const saved=loadSampleSession(ownerId);if(!saved){setRecoverable(null);return;}
-    setQuestionSource('sample');setExamQuestions(saved.questions);setSelectedSubjects(saved.selectedSubjects);
-    setActiveSubject(saved.activeSubject);setCurrentQuestionIndex(saved.currentQuestionIndex);
-    setAnswers(saved.answers||{});setFlagged(saved.flagged||[]);setPracticeMode(saved.practiceMode);
-    setDurationMinutes(saved.durationMinutes||15);
-    activeExamOwnerRef.current=ownerId;
-    deadlineRef.current=saved.deadline;submittingRef.current=false;
-    setTimeRemaining(saved.deadline===null?0:Math.max(0,Math.ceil((saved.deadline-Date.now())/1000)));
-    setRecoverable(null);setStage('exam');
-  };
   // Start Exam Handler
   const handleStartExam = async () => {
     if (!canStartExam) return;
@@ -359,7 +346,6 @@ export default function CbtExamWizard() {
     if(!questions.length){setProviderError('No practice questions are available.');return;}
     if(questionSource==='aloc'&&historicalLength!=='full'&&questions.length<requestedQuestionsPerSubject*selectedSubjects.length){setProviderError('The selected year does not have enough valid questions for the requested count. Try another year or a smaller question count.');return;}
     // Discard the previous recoverable paper only after a valid new paper has loaded.
-    clearSampleSession(ownerId);setRecoverable(null);
     setExamQuestions(questions.map(q=>shufflePracticeOptions(q)));
     setActiveSubject(selectedSubjects[0]||'Use of English');
     setCurrentQuestionIndex(0);setAnswers({});setFlagged([]);
@@ -374,7 +360,6 @@ export default function CbtExamWizard() {
   useEffect(()=>{submitLatestRef.current=handleForceSubmit;});
   useEffect(()=>{
     if(stage!=='exam'||questionSource!=='sample'||!ownerId||activeExamOwnerRef.current!==ownerId)return;
-    saveSampleSession({owner:ownerId,source:'sample',questions:examQuestions,answers,flagged,selectedSubjects,activeSubject,currentQuestionIndex,practiceMode,deadline:deadlineRef.current,durationMinutes},ownerId);
   },[stage,questionSource,examQuestions,answers,flagged,selectedSubjects,activeSubject,currentQuestionIndex,practiceMode,durationMinutes]);
   // Deadline-based timer also counts time while the browser tab is inactive.
   useEffect(() => {
@@ -479,7 +464,6 @@ export default function CbtExamWizard() {
   // Grade and Finalize Exam
   const handleForceSubmit = () => {
     if(submittingRef.current||!ownerId||activeExamOwnerRef.current!==ownerId)return;
-    clearSampleSession(ownerId);setRecoverable(null);
     submittingRef.current=true;
     activeExamOwnerRef.current=undefined;
     deadlineRef.current=null;
@@ -681,7 +665,7 @@ export default function CbtExamWizard() {
               {!canStartExam && <p role="status" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">{selectedSubjects.length !== requiredSubjectCount ? (isUtme ? 'Select exactly four subjects, including Use of English.' : 'Select one subject to continue.') : 'Questions are not yet available for: ' + unavailableSubjects.join(', ') + '. Select an available subject.'}</p>}
             </div>
 
-            {recoverable&&<div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4"><h3 className="font-bold text-[#111A43]">Resume saved sample practice?</h3><p className="mt-2 text-sm">A previous sample practice session was saved on this browser. The original deadline still applies.</p><div className="mt-3 flex gap-3"><button type="button" onClick={resumeSample} className="rounded-lg bg-[#111A43] px-4 py-2 font-bold text-white">Resume practice</button><button type="button" onClick={()=>{clearSampleSession(ownerId);setRecoverable(null);}} className="rounded-lg border border-slate-300 px-4 py-2">Discard</button></div></div>}
+
             <div className="rounded-xl border border-slate-200 bg-[#f7f8fc] p-4 space-y-3"><label className="block text-sm font-bold text-[#111A43]">Question source<select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={questionSource} onChange={e=>{setQuestionSource(e.target.value as 'sample'|'aloc');setProviderError('');}}><option value="sample">Original practice questions</option>{isUtme && <option value="aloc">JAMB past questions</option>}</select></label>{questionSource==='aloc'&&<><label className="block text-sm font-bold">Examination year<select className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-3" value={historicalYear || ''} disabled={historicalYearsLoading || !historicalYears.length} onChange={e=>setHistoricalYear(Number(e.target.value))}><option value="">{historicalYearsLoading?'Loading available years…':'Select examination year'}</option>{historicalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label><label className="block text-sm font-bold">Practice length<select value={historicalLength} onChange={e=>setHistoricalLength(e.target.value as 'drill'|'full')} className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3"><option value="drill">Practice drill</option><option value="full">Full UTME practice · 180 questions · 120 minutes</option></select></label><p className="text-xs text-slate-600">{historicalLength==='full'?'A full practice paper requires 60 English questions and 40 questions for each of the other three subjects.':'A shorter practice session using available past questions.'}</p></>}{providerError&&<p role="alert" className="text-sm text-red-700">{providerError}</p>}</div>
             {/* 4. Duration Setting for Timed Mode */}
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
