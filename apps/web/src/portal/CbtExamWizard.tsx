@@ -85,15 +85,15 @@ export default function CbtExamWizard() {
   const [historicalLength,setHistoricalLength]=useState<'drill'|'full'>('drill');
   const [providerLoading,setProviderLoading]=useState(false);
   const [providerError,setProviderError]=useState('');
-  const [durationMinutes, setDurationMinutes] = useState(8); // 8 minutes = 5 questions per subject
+  const [durationMinutes, setDurationMinutes] = useState(8); // 8 minutes = 8 questions per subject
   const difficultyFilteredBank = CBT_QUESTION_BANK.filter(q => practiceDifficulty === 'mixed' || q.difficulty === practiceDifficulty);
   const availablePerSelectedSubject = selectedSubjects.map(subject => questionSource === 'sample' ? difficultyFilteredBank.filter(q => q.subject === subject).length : Infinity);
   const maxQuestionsPerSubject = Math.min(...availablePerSelectedSubject, 50);
-  const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes / 1.5));
+  const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes));
   const requestedQuestionsPerSubject = practiceMode === 'timed' ? timedQuestionsPerSubject : practiceQuestionCount;
   useEffect(() => {
     if (questionSource !== 'sample' || !Number.isFinite(maxQuestionsPerSubject) || maxQuestionsPerSubject < 1) return;
-    const validDurations = [2,3,5,8,10,15,20,30].filter(minutes => Math.floor(minutes / 1.5) <= maxQuestionsPerSubject);
+    const validDurations = [2,3,5,8,10,15,20,30].filter(minutes => Math.floor(minutes) <= maxQuestionsPerSubject);
     setDurationMinutes(previous => validDurations.includes(previous) ? previous : (validDurations[validDurations.length - 1] || 2));
     setPracticeQuestionCount(previous => Math.min(previous, maxQuestionsPerSubject));
   }, [questionSource, maxQuestionsPerSubject]);
@@ -684,7 +684,7 @@ export default function CbtExamWizard() {
                   4. Session Time Duration
                 </label>
                 <div className="flex items-center gap-3">
-                  {[2,3,5,8,10,15,20,30].filter(mins => questionSource==='aloc' || Math.floor(mins/1.5)<=maxQuestionsPerSubject).map((mins) => (
+                  {[2,3,5,8,10,15,20,30].filter(mins => questionSource==='aloc' || Math.floor(mins)<=maxQuestionsPerSubject).map((mins) => (
                     <button
                       key={mins}
                       type="button"
@@ -703,7 +703,7 @@ export default function CbtExamWizard() {
             )}
 
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
-              <p className="text-xs text-slate-600">The system calculates <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per 1.5 minutes. The question mix is selected by the system. {questionSource==='sample'?'Available at this difficulty: '+selectedSubjects.map(subject=>subject+': '+difficultyFilteredBank.filter(q=>q.subject===subject).length).join(' · '):'Historical question availability is checked when you start.'}</p>
+              <p className="text-xs text-slate-600">The system calculates <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per minute. The question mix is selected by the system. {questionSource==='sample'?'Available at this difficulty: '+selectedSubjects.map(subject=>subject+': '+difficultyFilteredBank.filter(q=>q.subject===subject).length).join(' · '):'Historical question availability is checked when you start.'}</p>
             )}
             {practiceMode === 'untimed' && !(questionSource==='aloc'&&historicalLength==='full') && (
               <div>
