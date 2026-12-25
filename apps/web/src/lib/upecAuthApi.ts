@@ -5,7 +5,8 @@ type AuthUser = { id: string; studentId?: string | null; email: string; fullName
 type LoginResult = { token: string; user: AuthUser };
 
 export class UpecApiError extends Error {constructor(message:string,public status:number,public code?:string,public email?:string,public retryAfterSeconds?:number){super(message);this.name='UpecApiError';}}
-function friendlyError(message: unknown, status: number): string {
+function friendlyError(message: unknown, status: number, code?: string): string {
+ if(code==='QUESTION_PROVIDER_UNAVAILABLE')return 'The question-bank services are temporarily unavailable. This is not necessarily an issue with your internet connection. Please try again shortly or choose another available year.';
  const raw = typeof message === 'string' ? message.trim() : '';
  if (!raw) {
   const fallback:Record<number,string>={400:'Please check your details and try again.',401:'Your session has expired. Please sign in again.',403:'You do not have permission to do this.',404:'We could not find what you are looking for.',409:'This has already been added.',422:'Please check your details and try again.',429:'Please wait a moment and try again.',500:'Something went wrong. Please try again.',502:'We could not complete that request. Please try again.',503:'We are having trouble right now. Please try again.'};
@@ -20,7 +21,7 @@ function friendlyError(message: unknown, status: number): string {
  }
  return raw.length > 150 ? 'We could not complete that request. Please check your details and try again.' : raw;
 }
-function statusError(status:number,message?:string,details?:Record<string,unknown>){return new UpecApiError(friendlyError(message,status),status,typeof details?.code==='string'?details.code:undefined,typeof details?.email==='string'?details.email:undefined,typeof details?.retryAfterSeconds==='number'?details.retryAfterSeconds:undefined);}
+function statusError(status:number,message?:string,details?:Record<string,unknown>){const code=typeof details?.code==='string'?details.code:undefined;return new UpecApiError(friendlyError(message,status,code),status,code,typeof details?.email==='string'?details.email:undefined,typeof details?.retryAfterSeconds==='number'?details.retryAfterSeconds:undefined);}
 function requestFailure(error:unknown):Error {
  if(error instanceof DOMException&&(error.name==='TimeoutError'||error.name==='AbortError'))return new Error('This is taking too long. Check your connection and try again.');
  if(error instanceof TypeError)return new Error('Unable to connect. Check your internet connection and try again.');
@@ -90,7 +91,7 @@ async function authorized<T>(path:string,token:string,method='GET',body?:unknown
  try {
  const response=await fetch(baseUrl+path,{signal:AbortSignal.timeout(20000),method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw statusError(response.status,data.error);
+ if(!response.ok)throw statusError(response.status,data.error,data);
  return data as T;
  }catch(error){throw requestFailure(error);}
 }
