@@ -380,11 +380,11 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
  }else{
   const {data:links,error:linksError}=await db.from('upec_assessment_questions').select('question_id').eq('assessment_id',attempt.assessment_id).limit(500);
   if(linksError)throw linksError;
-  allowed=new Set((links||[]).map(link=>link.question_id));
-  if(exam?.shuffle_options&&Object.keys(answers).length){
-   const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,options').in('id',Object.keys(answers));
-   if(questionError)throw questionError;optionQuestions=questions||[];
-  }
+  const questionIds=(links||[]).map(link=>link.question_id);
+  allowed=new Set(questionIds);
+  const {data:questions,error:questionError}=await db.from('upec_teacher_questions').select('id,subject_id,options').in('id',questionIds);
+  if(questionError)throw questionError;
+  optionQuestions=questions||[];
  }
  if(Object.keys(answers).some(questionId=>!allowed.has(questionId)))return res.status(400).json({error:'An answer does not belong to this examination.'});
  let canonicalAnswers=answers;
@@ -408,10 +408,18 @@ router.put('/assessments/attempts/:id/answers',wrap(async(req,res)=>{
   if(saveError)throw saveError;
   return res.json({saved:Boolean(saveResult?.saved),stale:Boolean(saveResult?.stale),saveRevision:saveResult?.saveRevision||0,savedAt:saveResult?.savedAt||now});
  }
+ const subjectProgress={};
+ for(const question of optionQuestions){
+  const key=question.subject_id||'general';
+  subjectProgress[key]??={total:0,answered:0,completed:false};
+  subjectProgress[key].total++;
+  if(canonicalAnswers[question.id])subjectProgress[key].answered++;
+ }
+ Object.values(subjectProgress).forEach(row=>{row.completed=row.answered>=row.total;});
  const {data:saveResult,error}=await db.rpc('upec_save_cbt_attempt_progress',{
   p_attempt:attempt.id,p_student:req.actor.sub,p_answers:canonicalAnswers,
   p_current_question_index:Number.isInteger(req.body?.currentQuestionIndex)?req.body.currentQuestionIndex:0,
-  p_subject_progress:{},p_save_revision:Number.isSafeInteger(req.body?.saveRevision)?req.body.saveRevision:0
+  p_subject_progress:subjectProgress,p_save_revision:Number.isSafeInteger(req.body?.saveRevision)?req.body.saveRevision:0
  });
  if(error?.code==='P0002')return res.status(404).json({error:'Attempt not found.'});
  if(error?.code==='22023'||error?.code==='40001')return res.status(409).json({error:error.message});
