@@ -143,7 +143,11 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
   // for a full JAMB paper: English needs 60 questions, beyond one 50-item page.
   const page=cursor?Math.max(1,Number.parseInt(cursor,10)||1):1;
   const sdashSubject=sdashSubjectAliases[subject]||subject;
-  const result=await requestSdash('/v2/q?subject='+encodeURIComponent(sdashSubject)+'&type='+encodeURIComponent(reqExam.sdash)+'&year='+year+'&limit='+Math.min(50,limit)+'&page='+page+'&sort=year&order=desc');
+  // Use V1 for the baseline question bank: it is the lightweight endpoint
+  // available to Sandbox accounts. V2 requires an upgraded plan and can
+  // reject otherwise valid keys with HTTP 403. V1 supports the same core
+  // subject/type/year filters, 1-indexed pagination and batches up to 50.
+  const result=await requestSdash('/v1/q?subject='+encodeURIComponent(sdashSubject)+'&type='+encodeURIComponent(reqExam.sdash)+'&year='+year+'&limit='+Math.min(50,limit)+'&page='+page+'&sort=year&order=desc');
   if(result.unconfigured)return result;
   const pagination=result.pagination||null;
   return {
