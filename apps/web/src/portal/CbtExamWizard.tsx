@@ -85,12 +85,19 @@ export default function CbtExamWizard() {
   const [historicalLength,setHistoricalLength]=useState<'drill'|'full'>('drill');
   const [providerLoading,setProviderLoading]=useState(false);
   const [providerError,setProviderError]=useState('');
-  const [durationMinutes, setDurationMinutes] = useState(15); // 15 mins for realistic mini-mock
+  const [durationMinutes, setDurationMinutes] = useState(8); // 8 minutes = 5 questions per subject
   const difficultyFilteredBank = CBT_QUESTION_BANK.filter(q => practiceDifficulty === 'mixed' || q.difficulty === practiceDifficulty);
   const availablePerSelectedSubject = selectedSubjects.map(subject => questionSource === 'sample' ? difficultyFilteredBank.filter(q => q.subject === subject).length : Infinity);
   const maxQuestionsPerSubject = Math.min(...availablePerSelectedSubject, 50);
   const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes / 1.5));
   const requestedQuestionsPerSubject = practiceMode === 'timed' ? timedQuestionsPerSubject : practiceQuestionCount;
+  useEffect(() => {
+    if (questionSource !== 'sample' || !Number.isFinite(maxQuestionsPerSubject) || maxQuestionsPerSubject < 1) return;
+    const validDurations = [2,3,5,8,10,15,20,30].filter(minutes => Math.floor(minutes / 1.5) <= maxQuestionsPerSubject);
+    setDurationMinutes(previous => validDurations.includes(previous) ? previous : (validDurations[validDurations.length - 1] || 2));
+    setPracticeQuestionCount(previous => Math.min(previous, maxQuestionsPerSubject));
+  }, [questionSource, maxQuestionsPerSubject]);
+
   useEffect(() => {
     if (questionSource !== 'aloc' || (examType !== 'JAMB (UTME)' && examType !== 'Post-UTME Drills') || !selectedSubjects.length) return;
     let active = true;
@@ -260,7 +267,8 @@ export default function CbtExamWizard() {
   const unavailableSubjects = selectedSubjects.filter(subject => !subjectsWithQuestions.has(subject));
   const isUtme = examType === 'JAMB (UTME)' || examType === 'Post-UTME Drills';
   const requiredSubjectCount = isUtme ? 4 : 1;
-  const canStartExam = selectedSubjects.length === requiredSubjectCount && (questionSource==='aloc' ? historicalYears.includes(historicalYear) && !historicalYearsLoading : unavailableSubjects.length===0) && !providerLoading;
+  const countAvailable = questionSource !== 'sample' || (maxQuestionsPerSubject >= 1 && requestedQuestionsPerSubject <= maxQuestionsPerSubject);
+  const canStartExam = selectedSubjects.length === requiredSubjectCount && (questionSource==='aloc' ? historicalYears.includes(historicalYear) && !historicalYearsLoading : unavailableSubjects.length===0 && countAvailable) && !providerLoading;
 
   // Filter current subject's questions
   const currentSubjectQuestions = examQuestions.filter(
@@ -676,7 +684,7 @@ export default function CbtExamWizard() {
                   4. Session Time Duration
                 </label>
                 <div className="flex items-center gap-3">
-                  {[3, 5, 8, 10, 15, 20, 30].filter(mins => questionSource==='aloc' || Math.floor(mins/1.5)<=maxQuestionsPerSubject).map((mins) => (
+                  {[2,3,5,8,10,15,20,30].filter(mins => questionSource==='aloc' || Math.floor(mins/1.5)<=maxQuestionsPerSubject).map((mins) => (
                     <button
                       key={mins}
                       type="button"
@@ -707,7 +715,7 @@ export default function CbtExamWizard() {
               </div>
             )}
             <div>
-              <label className="block text-xs font-bold text-[#0b1a42] uppercase tracking-wider mb-2">4. Question Difficulty</label>
+              <label className="block text-xs font-bold text-[#0b1a42] uppercase tracking-wider mb-2">5. Question Difficulty</label>
               <select value={practiceDifficulty} onChange={e=>setPracticeDifficulty(e.target.value as 'mixed'|'easy'|'medium'|'hard')} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-[#111A43]">
                 <option value="mixed">Mixed difficulty</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
               </select>
