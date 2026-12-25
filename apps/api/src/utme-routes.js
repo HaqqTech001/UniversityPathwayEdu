@@ -464,22 +464,6 @@ router.get('/sessions',async(req,res)=>{
   res.json({sessions:data||[]});
  }catch(error){console.error('CBT practice history load failed:',error.message);res.status(503).json({error:'Could not load practice history right now.'});}
 });
-router.get('/sessions/:id',async(req,res)=>{
- try{
-  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
-  let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
-  if(!session)return res.status(404).json({error:'Practice session not found.'});
-  if(session.status!=='active')return res.status(409).json({error:'This practice session is no longer active. Start a new practice session.'});
-  if(session.timed&&Date.parse(session.deadline_at)<=Date.now()){
-   session=await finalizePracticeSession(session,'expired');
-   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
-  }
-  if(['submitted','expired'].includes(session.status)){
-   return res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
-  }
-  res.json({session:{id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at,questionCount:session.question_count,currentQuestionIndex:session.current_question_index,answers:session.answers,subjectProgress:session.subject_progress,questions:session.question_snapshot.map(publicPracticeQuestion),lastSavedAt:session.last_saved_at}});
- }catch(error){res.status(503).json({error:'Could not restore this practice session right now.'});}
-});
 router.put('/sessions/:id/save',async(req,res)=>{
  try{
   if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
