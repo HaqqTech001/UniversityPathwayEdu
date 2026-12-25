@@ -259,16 +259,21 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
   let cursor='';
   const providerQuestions=[];
   try{
-   for(let page=0;page<5&&providerQuestions.length<needed*3;page++){
+   for(let page=0;page<5&&providerQuestions.length<needed;page++){
     const result=await fetchQuestions(provider,subject,year,Math.min(50,Math.max(needed,15)),cursor,reqExam);
-    if(result.unconfigured||result.unsupportedCursor||!result.questions?.length)break;
+    if(result.unconfigured||!result.questions?.length)break;
     providerQuestions.push(...result.questions);
     cursor=typeof result.pagination?.nextCursor==='string'?result.pagination.nextCursor:'';
     if(!cursor)break;
    }
-   collected.push(...providerQuestions);
+   const providerCanonical=deduplicateQuestions(providerQuestions)
+    .questions.map(question=>practiceCanonicalQuestion(question,subject,year)).filter(Boolean);
+   collected.push(...providerCanonical);
+   // Prefer one complete provider response. Only query the fallback provider
+   // when this source cannot supply enough valid, unique questions.
+   const unique=deduplicateQuestions(collected).questions;
+   if(unique.length>=needed)return unique.slice(0,needed);
   }catch(error){
-   // Keep provider diagnostics useful without ever logging credentials, headers or URLs.
    providerErrors.push({
     provider,
     status:Number.isInteger(error?.status)?error.status:null,
@@ -278,9 +283,7 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
    });
   }
  }
- const canonical=deduplicateQuestions(collected).questions
-  .map(question=>practiceCanonicalQuestion(question,subject,year))
-  .filter(Boolean);
+ const canonical=deduplicateQuestions(collected).questions;
  if(!canonical.length&&providerErrors.length){
   const error=new Error('All configured question providers failed for '+subject+'.');
   error.code='QUESTION_PROVIDER_UNAVAILABLE';
@@ -288,7 +291,7 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
   error.providerErrors=providerErrors;
   throw error;
  }
- return canonical;
+ return canonical.slice(0,needed);
 };
 export const fetchExternalCbtPaper=async({subject,year,exam,questionCount})=>{
  const canonicalExam=String(exam||'utme').toLowerCase();
