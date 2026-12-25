@@ -219,43 +219,46 @@ export default function CbtExamWizard() {
     };
     setYearsLoading(true);
     setYearsError('');
-    Promise.all(selectedSubjects.map(subject=>{
-      const code=aliases[subject]||subject.toLowerCase().replace(/\\s+/g,'-');
+    Promise.allSettled(selectedSubjects.map(subject=>{
+      const code=aliases[subject]||subject.toLowerCase().replace(/\s+/g,'-');
       return upecAuthApi.utmePracticeYears(token,code);
     }))
       .then(results=>{
         if(!active)return;
         const years=new Set<number>();
+        let successfulCatalogues=0;
         results.forEach(result=>{
-          (Array.isArray(result.years)?result.years:[]).forEach((entry:any)=>{
-            const row=typeof entry==='number'?{year:entry}:entry;
+          if(result.status!=='fulfilled')return;
+          successfulCatalogues++;
+          (Array.isArray(result.value.years)?result.value.years:[]).forEach((entry:any)=>{
+            const row=typeof entry==='number'||typeof entry==='string'?{year:entry}:entry;
             const year=Number(row?.year);
             if(!Number.isInteger(year)||year<1990||year>2026)return;
             const examTypes=Array.isArray(row?.examTypes)?row.examTypes.map((value:any)=>String(value).toLowerCase()):[];
             const breakdown=row?.breakdown&&typeof row.breakdown==='object'?row.breakdown:{};
             const hasJamb=examTypes.includes('jamb')||examTypes.includes('utme')||
               Number(breakdown.jamb)>0||Number(breakdown.utme)>0;
-            // Some provider catalogues return a plain year list with no
-            // exam metadata; those years remain selectable and are verified
-            // by the question request before a paper can start.
-            if(examTypes.length||Object.keys(breakdown).length){
-              if(!hasJamb)return;
-            }
+            if((examTypes.length||Object.keys(breakdown).length)&&!hasJamb)return;
             years.add(year);
           });
         });
         const sorted=[...years].sort((a,b)=>b-a);
         setAvailableYears(sorted);
         setHistoricalYear(current=>sorted.includes(current)?current:(sorted.includes(2026)?2026:(sorted[0]??2026)));
-        if(!sorted.length)setYearsError('No historical JAMB years were returned for the selected subjects. Try another subject combination.');
+        if(!sorted.length){
+          setYearsError(successfulCatalogues
+            ?'No historical JAMB years were returned for the selected subjects.'
+            :'Could not load historical years from any selected subject. Please try again.');
+        }else if(successfulCatalogues<selectedSubjects.length){
+          setYearsError('Some subject catalogues could not be checked. Years shown are confirmed by the available provider responses.');
+        }
       })
       .catch(()=>{
         if(active){
           setAvailableYears([]);
           setYearsError('Could not load historical years. Please try again.');
         }
-      })
-      .finally(()=>{if(active)setYearsLoading(false);});
+      })      .finally(()=>{if(active)setYearsLoading(false);});
     return()=>{active=false;};
   },[questionSource,selectedSubjects.join('|')]);
 
