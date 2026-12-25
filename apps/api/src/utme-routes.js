@@ -300,7 +300,7 @@ router.post('/sessions',async(req,res)=>{
   const timed=body.timed===true;
   const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
   if(exam==='utme'){
-   if(year!==2026)return res.status(400).json({error:'JAMB practice is fixed to the 2026 question year.'});
+   if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
    if(selectedSubjects.length!==4||!selectedSubjects.includes('english'))return res.status(400).json({error:'JAMB practice requires Use of English and exactly three other subjects.'});
    if(!timed||durationMinutes!==120)return res.status(400).json({error:'JAMB practice uses the full 180-question, 120-minute simulation.'});
   }else if(selectedSubjects.length!==1){
