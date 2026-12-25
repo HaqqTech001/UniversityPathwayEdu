@@ -135,6 +135,17 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
   return()=>window.removeEventListener('keydown',onKeyDown);
  },[session,activeIndex]);
  const activeQuestion=session?.questions[activeIndex];
+ const subjectGroups=session?Array.from(new Set(session.questions.map(q=>q.subject))):[];
+ const activeSubject=activeQuestion?.subject;
+ const activeSubjectIndex=activeSubject?subjectGroups.indexOf(activeSubject):-1;
+ const moveSubject=(direction:number)=>{
+  if(!session||activeSubjectIndex<0)return;
+  const nextSubject=subjectGroups[activeSubjectIndex+direction];
+  if(!nextSubject)return;
+  const nextIndex=session.questions.findIndex(q=>q.subject===nextSubject);
+  if(nextIndex>=0)navigate(nextIndex);
+ };
+
  const answered=session?Object.keys(session.answers||{}).length:0;
  const percent=session?.questions.length?Math.round(answered/session.questions.length*100):0;
  if(result)return <div className="space-y-5">
