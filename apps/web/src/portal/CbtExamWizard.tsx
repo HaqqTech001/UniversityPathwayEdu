@@ -73,7 +73,6 @@ export default function CbtExamWizard() {
   const [examType, setExamType] = useState('JAMB (UTME)');
   const [practiceMode, setPracticeMode] = useState<'timed' | 'untimed'>('timed');
   const [practiceQuestionCount, setPracticeQuestionCount] = useState(20);
-  const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes / 1.5));
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([
     'Use of English',
     'Biology',
@@ -88,6 +87,8 @@ export default function CbtExamWizard() {
   const [providerLoading,setProviderLoading]=useState(false);
   const [providerError,setProviderError]=useState('');
   const [durationMinutes, setDurationMinutes] = useState(15); // 15 mins for realistic mini-mock
+  const timedQuestionsPerSubject = Math.max(1, Math.floor(durationMinutes / 1.5));
+  const requestedQuestionsPerSubject = practiceMode === 'timed' ? timedQuestionsPerSubject : practiceQuestionCount;
   useEffect(() => {
     if (questionSource !== 'aloc' || (examType !== 'JAMB (UTME)' && examType !== 'Post-UTME Drills') || !selectedSubjects.length) return;
     let active = true;
@@ -312,11 +313,12 @@ export default function CbtExamWizard() {
         const requested=await Promise.all(selectedSubjects.map(async subject=>{
           const code=aliases[subject]||subject.toLowerCase().replaceAll(' ','-');
           const collected:any[]=[];let cursor:string|undefined=undefined;
-          for(let page=0;page<(historicalLength==='full'?8:4);page++){
+          const targetForSubject = historicalLength==='full' ? (subject==='Use of English'?60:40) : requestedQuestionsPerSubject;
+          for(let page=0;page<(historicalLength==='full'?8:Math.ceil(targetForSubject/15)+1);page++){
             const result=await upecAuthApi.utmePracticeQuestions(token,code,historicalYear,cursor,30);
             collected.push(...(Array.isArray(result.questions)?result.questions:[]));
             const next=result.pagination?.nextCursor;
-            if(collected.length>= (historicalLength==='full'?(subject==='Use of English'?100:70):60))break;
+            if(collected.length>=targetForSubject)break;
             if(!next||typeof next!=='string'||next===cursor)break;
             cursor=next;
           }
@@ -332,20 +334,30 @@ export default function CbtExamWizard() {
           const distinct=[...new Map(items.map(q=>[q.id,q])).values()];
           const withoutSolutions=distinct.filter(q=>!q.explanation?.trim()&&!q.solutionSteps?.length);
           if(withoutSolutions.length)throw Error(subject+' has '+withoutSolutions.length+' question(s) without an educator/provider-supplied solution. These cannot be included in a correction-ready paper yet.');
-          const required=historicalLength==='full'?(subject==='Use of English'?60:40):5;
+          const required=targetForSubject;
           if(distinct.length<required)throw Error(subject+' returned '+distinct.length+' valid distinct questions; '+required+' required for '+(historicalLength==='full'?'a full mock':'a drill')+'. Try a different historical year.');
-          return shuffledPracticePool(distinct,historicalLength==='full'?required:Math.min(20,distinct.length));
+          return shuffledPracticePool(distinct,required);
         }));
-        const paper=preparePracticePaper(requested,historicalLength==='full'?40:5);
-        if(historicalLength==='full'&&!paper.isFullUtme)throw Error('Full UTME mock cannot start: all 180 questions must be present (60 English and 40 each for three subjects).');
-        questions=paper.questions;
+        if(historicalLength==='full'){
+          const paper=preparePracticePaper(requested,40);
+          if(!paper.isFullUtme)throw Error('Full UTME mock cannot start: all 180 questions must be present (60 English and 40 each for three subjects).');
+          questions=paper.questions;
+        } else {
+          questions=requested.flat();
+        }
       }catch(error){setProviderError(error instanceof Error?error.message:'Unable to load historical questions.');return;}
       finally{setProviderLoading(false);}
     }else{
-      questions=selectedSubjects.flatMap(subject=>shuffledPracticePool(CBT_QUESTION_BANK.filter(q=>q.subject===subject)));
+      const shortages:string[]=[];
+      questions=selectedSubjects.flatMap(subject=>{
+        const pool=CBT_QUESTION_BANK.filter(q=>q.subject===subject);
+        if(pool.length<requestedQuestionsPerSubject)shortages.push(subject+' ('+pool.length+' available)');
+        return shuffledPracticePool(pool,Math.min(requestedQuestionsPerSubject,pool.length));
+      });
+      if(shortages.length)setProviderError('The original sample bank currently has fewer questions than requested for: '+shortages.join(', ')+'. The session will use the available questions only.');
     }
     if(!questions.length){setProviderError('No practice questions are available.');return;}
-    if(questionSource==='aloc'&&questions.length<20){setProviderError('Historical drill requires at least 5 valid questions per subject.');return;}
+    if(questionSource==='aloc'&&historicalLength!=='full'&&questions.length<requestedQuestionsPerSubject*selectedSubjects.length){setProviderError('The selected year does not have enough valid questions for the requested count. Try another year or a smaller question count.');return;}
     // Discard the previous recoverable paper only after a valid new paper has loaded.
     clearSampleSession(ownerId);setRecoverable(null);
     setExamQuestions(questions.map(q=>shufflePracticeOptions(q)));
@@ -697,7 +709,7 @@ export default function CbtExamWizard() {
             )}
 
             {practiceMode === 'timed' && !(questionSource==='aloc'&&historicalLength==='full') && (
-              <p className="text-xs text-slate-600">The system calculates approximately <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per 1.5 minutes. The question mix is selected by the system.</p>
+              <p className="text-xs text-slate-600">The system calculates <strong>{timedQuestionsPerSubject} questions per subject</strong> at 1 question per 1.5 minutes. The question mix is selected by the system. Current original bank availability is {selectedSubjects.map(subject=>subject+': '+CBT_QUESTION_BANK.filter(q=>q.subject===subject).length).join(' · ')}.</p>
             )}
             {practiceMode === 'untimed' && !(questionSource==='aloc'&&historicalLength==='full') && (
               <div>
@@ -705,7 +717,7 @@ export default function CbtExamWizard() {
                 <select value={practiceQuestionCount} onChange={e=>setPracticeQuestionCount(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-[#111A43]">
                   {[5,10,15,20,30,40,50].map(count=><option key={count} value={count}>{count} questions</option>)}
                 </select>
-                <p className="mt-2 text-xs text-slate-600">No countdown or expiry. Work through your selected questions at your own pace.</p>
+                <p className="mt-2 text-xs text-slate-600">No countdown or expiry. Work through your selected questions at your own pace. Current original bank availability: {selectedSubjects.map(subject=>subject+': '+CBT_QUESTION_BANK.filter(q=>q.subject===subject).length).join(' · ')}.</p>
               </div>
             )}
             {/* Launch Button */}
