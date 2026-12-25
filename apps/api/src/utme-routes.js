@@ -369,7 +369,7 @@ router.post('/sessions',async(req,res)=>{
   let questionCount=Number(body.questionCount);
   if(timed&&durationMinutes!==null){
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
-   questionCount=Math.floor(durationMinutes/1.5);
+   questionCount=Math.floor(durationMinutes);
   }
   if(exam==='utme')questionCount=180;
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
@@ -377,7 +377,7 @@ router.post('/sessions',async(req,res)=>{
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
-  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*90):null;
+  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*60):null;
   const requested=exam==='utme'?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40})):selectedSubjects.map(subject=>({subject,count:questionCount}));
   const providerState=providerStatus();
   if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
