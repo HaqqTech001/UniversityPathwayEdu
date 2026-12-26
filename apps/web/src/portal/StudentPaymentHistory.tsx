@@ -24,7 +24,7 @@ export default function StudentPaymentHistory(){
    const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/student';
    const get=async(path:string)=>{const response=await fetch(base+path,{headers:{Authorization:'Bearer '+token}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Unable to retrieve payment records.');return data;};
    const [ledger,registrationInvoices,monthlyFees,registrationReceipts,monthlyReceipts,applicationReceipts,applicationFee,checkoutAttempts]=await Promise.all([
-    get('/finance/payments'),get('/finance/registration-invoices'),get('/finance/monthly-fees'),get('/finance/registration-receipts'),get('/finance/monthly-receipts'),get('/application-payment/receipts'),get('/application-payment/fee').catch(()=>({fee:null})),get('/finance/bachs/attempts').catch(()=>({attempts:[]}))
+    get('/finance/payments'),get('/finance/registration-invoices'),get('/finance/monthly-fees'),get('/finance/registration-receipts'),get('/finance/monthly-receipts'),get('/application-payment/receipts'),get('/application-payment/fee').catch(()=>({fee:null})),get('/finance/bachs/attempts')
    ]);
    setPayments((ledger.payments||[]).filter((p:Payment)=>Number(p.amount_ngn)>0).sort((a:Payment,b:Payment)=>Date.parse(b.recorded_at)-Date.parse(a.recorded_at)));
    setCheckouts((checkoutAttempts.attempts||[]).filter((a:CheckoutAttempt)=>a.status!=='paid'));
