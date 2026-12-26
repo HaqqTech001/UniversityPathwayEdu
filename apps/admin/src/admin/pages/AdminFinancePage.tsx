@@ -80,9 +80,11 @@ export default function AdminFinancePage() {
     const loadPending=async()=>{
       const token=sessionStorage.getItem('upec_admin_session');if(!token)return;
       try{
-        const response=await fetch((import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/staff/finance/registration-receipts?status=pending',{headers:{Authorization:'Bearer '+token}});
-        const data=await response.json().catch(()=>({}));
-        if(active&&response.ok)setPendingReceiptCount(Number(data.total)||0);
+        const apiRoot=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'')+'/api/staff/finance/';
+        const headers={Authorization:'Bearer '+token};
+        const responses=await Promise.all(['registration-receipts','monthly-receipts','application-receipts'].map(route=>fetch(apiRoot+route+'?status=pending',{headers})));
+        const results=await Promise.all(responses.map(async response=>({ok:response.ok,data:await response.json().catch(()=>({}))})));
+        if(active&&results.every(result=>result.ok))setPendingReceiptCount(results.reduce((total,result)=>total+(Number(result.data.total)||0),0));
       }catch{/* Keep the last known count; the review page can be refreshed manually. */}
     };
     void loadPending();

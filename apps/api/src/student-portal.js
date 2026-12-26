@@ -884,9 +884,36 @@ router.get('/application-payment/fee',wrap(async(req,res)=>{
  res.json({fee:{amount_ngn:Number(data.amount_ngn),effective_month:data.effective_month}});
 }));
 // Payment evidence is uploaded before application submission; receipt does not imply approval.
+// Published student fee schedule: effective-dated rates, distinct from invoices already issued.
+router.get('/finance/fee-schedule',wrap(async(req,res)=>{
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+ const effectiveMonth=parts.find(part=>part.type==='year')?.value+'-'+parts.find(part=>part.type==='month')?.value+'-01';
+ const [programmesResult,registrationResult,monthlyResult]=await Promise.all([
+  db.from('upec_academic_programmes').select('code,name,description,active,parent_code').eq('active',true).order('name'),
+  db.from('upec_registration_fee_rates').select('programme_code,amount_ngn,effective_month').lte('effective_month',effectiveMonth).order('effective_month',{ascending:false}).limit(1000),
+  db.from('upec_programme_fee_rates').select('programme_code,delivery_mode,study_track,monthly_amount_ngn,effective_month').lte('effective_month',effectiveMonth).order('effective_month',{ascending:false}).limit(2000)
+ ]);
+ if(programmesResult.error)throw programmesResult.error;
+ if(registrationResult.error)throw registrationResult.error;
+ if(monthlyResult.error)throw monthlyResult.error;
+ const latestRegistration=new Map();
+ for(const row of registrationResult.data||[])if(!latestRegistration.has(row.programme_code))latestRegistration.set(row.programme_code,row);
+ const latestMonthly=new Map();
+ for(const row of monthlyResult.data||[]){
+  const key=[row.programme_code,row.delivery_mode||'all',row.study_track||'all'].join(':');
+  if(!latestMonthly.has(key))latestMonthly.set(key,row);
+ }
+ const programmes=(programmesResult.data||[]).map(programme=>({
+  ...programme,
+  registrationFee:latestRegistration.get(programme.code)?{amount_ngn:Number(latestRegistration.get(programme.code).amount_ngn),effective_month:latestRegistration.get(programme.code).effective_month}:null,
+  monthlyRates:[...latestMonthly.values()].filter(rate=>rate.programme_code===programme.code).map(rate=>({delivery_mode:rate.delivery_mode||'all',study_track:rate.study_track||'all',amount_ngn:Number(rate.monthly_amount_ngn),effective_month:rate.effective_month}))
+ }));
+ const applicationRate=latestRegistration.get('APPLICATION');
+ res.json({effective_month:effectiveMonth,applicationFee:applicationRate?{amount_ngn:Number(applicationRate.amount_ngn),effective_month:applicationRate.effective_month}:null,programmes});
+}));
 router.get('/application-payment/receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_application_payment_evidence')
-  .select('id,review_status,application_id,created_at')
+  .select('id,review_status,application_id,amount_ngn,created_at')
   .eq('student_account_id',req.actor.sub)
   .order('created_at',{ascending:false})
   .limit(30);
@@ -936,7 +963,12 @@ router.post('/application-payment/confirm',wrap(async(req,res)=>{
  if(storageError)throw storageError;
  const size=Number((files||[]).find(f=>f.name===parts[1])?.metadata?.size);
  if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Receipt upload incomplete.'});
- const {data,error}=await db.from('upec_application_payment_evidence').insert({student_account_id:req.actor.sub,storage_path:path,mime_type:mimeType,file_size_bytes:size,review_status:'pending'}).select('id,review_status').single();
+ const partsDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+  const effectiveMonth=partsDate.find(part=>part.type==='year')?.value+'-'+partsDate.find(part=>part.type==='month')?.value+'-01';
+  const {data:fee,error:feeError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code','APPLICATION').lte('effective_month',effectiveMonth).order('effective_month',{ascending:false}).limit(1).maybeSingle();
+  if(feeError)throw feeError;
+  if(!fee)return res.status(503).json({error:'The official application form fee is not configured. Please contact Admissions.'});
+  const {data,error}=await db.from('upec_application_payment_evidence').insert({student_account_id:req.actor.sub,storage_path:path,mime_type:mimeType,file_size_bytes:size,amount_ngn:Number(fee.amount_ngn),review_status:'pending'}).select('id,review_status,amount_ngn').single();
  if(error)throw error;res.status(201).json({receipt:data});
 }));
 router.post('/applications',wrap(async(req,res)=>{
@@ -1188,7 +1220,7 @@ router.get('/finance/registration-invoices',wrap(async(req,res)=>{
  res.json({invoices});
 }));
 router.get('/finance/monthly-receipts',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,rejection_reason,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;
  res.json({receipts:data||[]});
 }));
@@ -1205,9 +1237,13 @@ router.post('/finance/monthly-receipts/upload-url',wrap(async(req,res)=>{
  const {monthlyFeeId,mimeType,sizeBytes}=req.body||{};
  if(!/^[0-9a-f-]{36}$/i.test(monthlyFeeId||''))return res.status(400).json({error:'Select a valid monthly fee.'});
  if(!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!Number.isInteger(sizeBytes)||sizeBytes<1||sizeBytes>5242880)return res.status(400).json({error:'Choose a PDF, JPG or PNG receipt under 5 MB.'});
- const {data:fee,error:feeError}=await db.from('upec_student_monthly_fees').select('id').eq('id',monthlyFeeId).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:fee,error:feeError}=await db.from('upec_student_monthly_fees').select('id,status,amount_due_ngn,amount_paid_ngn').eq('id',monthlyFeeId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(feeError)throw feeError;
  if(!fee)return res.status(404).json({error:'Monthly fee not found.'});
+ const {data:pendingReceipt,error:pendingError}=await db.from('upec_monthly_payment_evidence').select('id').eq('student_account_id',req.actor.sub).eq('monthly_fee_id',monthlyFeeId).eq('review_status','pending').maybeSingle();
+ if(pendingError)throw pendingError;
+ if(fee.status==='waived'||Number(fee.amount_paid_ngn)>=Number(fee.amount_due_ngn))return res.status(409).json({error:'This monthly fee has no outstanding balance.'});
+ if(pendingReceipt)return res.status(409).json({error:'A receipt for this monthly fee is already awaiting Finance review.'});
  const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
  const path=req.actor.sub+'/monthly/'+crypto.randomUUID()+'.'+ext;
  const {data,error}=await db.storage.from('upec-application-payment').createSignedUploadUrl(path);
@@ -1218,9 +1254,13 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
  const {monthlyFeeId,path,mimeType}=req.body||{};
  const segments=typeof path==='string'?path.split('/'):[];
  if(!/^[0-9a-f-]{36}$/i.test(monthlyFeeId||'')||segments.length!==3||segments[0]!==req.actor.sub||segments[1]!=='monthly'||!/^[-0-9a-f]{36}[.](pdf|png|jpg)$/i.test(segments[2])||!['application/pdf','image/png','image/jpeg'].includes(mimeType)||!segments[2].endsWith(mimeType==='application/pdf'?'.pdf':mimeType==='image/png'?'.png':'.jpg'))return res.status(400).json({error:'Invalid receipt submission.'});
- const {data:fee,error:feeError}=await db.from('upec_student_monthly_fees').select('id').eq('id',monthlyFeeId).eq('student_account_id',req.actor.sub).maybeSingle();
+ const {data:fee,error:feeError}=await db.from('upec_student_monthly_fees').select('id,status,amount_due_ngn,amount_paid_ngn').eq('id',monthlyFeeId).eq('student_account_id',req.actor.sub).maybeSingle();
  if(feeError)throw feeError;
  if(!fee)return res.status(404).json({error:'Monthly fee not found.'});
+ const {data:pendingReceipt,error:pendingError}=await db.from('upec_monthly_payment_evidence').select('id').eq('student_account_id',req.actor.sub).eq('monthly_fee_id',monthlyFeeId).eq('review_status','pending').maybeSingle();
+ if(pendingError)throw pendingError;
+ if(fee.status==='waived'||Number(fee.amount_paid_ngn)>=Number(fee.amount_due_ngn))return res.status(409).json({error:'This monthly fee has no outstanding balance.'});
+ if(pendingReceipt)return res.status(409).json({error:'A receipt for this monthly fee is already awaiting Finance review.'});
  const name=path.split('/')[2];
  const {data:files,error:storageError}=await db.storage.from('upec-application-payment').list(req.actor.sub+'/monthly',{search:name,limit:10});
  if(storageError)throw storageError;
@@ -1230,13 +1270,14 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
  const actualType=stored?.metadata?.mimetype||stored?.metadata?.contentType;
  if(actualType&&actualType!==mimeType)return res.status(409).json({error:'Uploaded receipt file type does not match.'});
  const {data,error}=await db.from('upec_monthly_payment_evidence').insert({student_account_id:req.actor.sub,monthly_fee_id:monthlyFeeId,storage_path:path,mime_type:mimeType,file_size_bytes:size,review_status:'pending'}).select('id,review_status').single();
+ if(error?.code==='23505')return res.status(409).json({error:'A receipt for this monthly fee is already awaiting Finance review.'});
  if(error)throw error;
  res.status(201).json({receipt:data});
 }));
 router.get('/finance/monthly-fees',wrap(async(req,res)=>{
  const fees=[];
  for(let offset=0;;offset+=1000){
-  const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).range(offset,offset+999);
+  const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,delivery_mode,study_track,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).range(offset,offset+999);
   if(error)throw error;
   const batch=data||[];fees.push(...batch);
   if(batch.length<1000)break;

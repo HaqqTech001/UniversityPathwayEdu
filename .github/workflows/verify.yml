@@ -24,6 +24,14 @@ jobs:
         run: set -o pipefail; npm run lint 2>&1 | tee /tmp/web-lint.log
       - name: Build web application
         run: set -o pipefail; npm run build 2>&1 | tee /tmp/web-build.log
+      - name: Upload web build output
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upec-web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 7
       - name: Preserve web diagnostics
         if: always()
         uses: actions/upload-artifact@v4

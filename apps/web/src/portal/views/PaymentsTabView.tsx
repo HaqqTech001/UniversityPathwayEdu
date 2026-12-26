@@ -19,10 +19,10 @@ import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
 import StudentPaymentHistory from '../StudentPaymentHistory';
 import StudentFeeStatement from '../StudentFeeStatement';
-import StudentRegistrationFees from '../StudentRegistrationFees';
 import StudentMonthlyFees from '../StudentMonthlyFees';
 import StudentOnlinePayment from './StudentOnlinePayment';
 import StudentRegistrationTransfer from './StudentRegistrationTransfer';
+import StudentBankInstructions from '../StudentBankInstructions';
 
 interface PaymentsTabViewProps {
   currentUser: StudentUser;
@@ -51,6 +51,7 @@ export default function PaymentsTabView({
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+  const [bankTransferType, setBankTransferType] = useState<'registration' | 'monthly'>('registration');
   const [refreshKey, setRefreshKey] = useState(0);
   const [evidencePreview, setEvidencePreview] = useState('');
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
@@ -88,7 +89,7 @@ export default function PaymentsTabView({
     return ()=>controller.abort();
   },[receiptReload]);
 
-  const [feeSummary,setFeeSummary]=useState<{total:number;paid:number;count:number}|null>(null);
+  const [feeSummary,setFeeSummary]=useState<{total:number;paid:number;count:number;nextDueDate:string|null}|null>(null);
   const [feeSummaryError,setFeeSummaryError]=useState('');
   useEffect(()=>{
     const token=getStudentToken();
@@ -102,8 +103,10 @@ export default function PaymentsTabView({
       if(!response.ok)throw Error(data.error||'Could not load programme fees.');
       return data;
     })).then(([registration,monthly])=>{
-      const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))];
-      if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});setFeeSummaryError('');}
+      const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn),dueOn:x.due_on||null})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),dueOn:x.due_on||null}))];
+      const today=new Date();today.setHours(0,0,0,0);
+      const nextDueDate=invoices.filter(x=>x.dueOn&&Number.isFinite(Date.parse(x.dueOn))&&x.charge>x.paid&&new Date(x.dueOn+'T00:00:00').getTime()>=today.getTime()).map(x=>x.dueOn as string).sort((a,b)=>Date.parse(a)-Date.parse(b))[0]||null;
+      if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length,nextDueDate});setFeeSummaryError('');}
     }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');});
     return ()=>controller.abort();
   },[refreshKey]);
@@ -192,14 +195,14 @@ export default function PaymentsTabView({
               Amount Paid
             </span>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-              {feeSummary?.count ? 'Recorded payments' : 'Awaiting invoices'}
+              {feeSummary?.paid>0 ? 'Verified payments' : 'No verified payments'}
             </span>
           </div>
           <strong className="mt-1 block break-words text-base font-extrabold tabular-nums text-emerald-700 sm:text-lg">
             {feeSummaryError?'N/A':feeSummary===null?'—':feeSummary.count===0?'N/A':formatNaira(feeSummary.paid)}
           </strong>
           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
-            <div className="bg-emerald-500 h-full rounded-full w-0" />
+            <div className="bg-emerald-500 h-full rounded-full transition-all duration-700" style={{width:(feeSummary&&feeSummary.total>0?Math.min(100,Math.max(0,feeSummary.paid/feeSummary.total*100)):0)+'%'}} />
           </div>
         </div>
 
@@ -221,21 +224,21 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Next Payment Due
           </span>
-          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">N/A</strong>
-          <span className="mt-1 block text-[10px] text-slate-500">No confirmed due date</span>
+          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">{feeSummaryError?'N/A':feeSummary?.nextDueDate?new Date(feeSummary.nextDueDate+'T00:00:00').toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'}):'Not set'}</strong>
+          <span className="mt-1 block text-[10px] text-slate-500">{feeSummaryError?'Due date unavailable':feeSummary?.nextDueDate?'Earliest upcoming outstanding invoice':'No upcoming due date supplied'}</span>
         </div>
       </div>
 
       <div className="mt-6 flex items-center gap-3"><span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Finance workspaces</span><span className="h-px flex-1 bg-slate-200"/></div>
       </> : <header className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>navigateFinance('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Review your registration and monthly fee obligations.'})[activeSubTab]}</p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>navigateFinance('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee structure & statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Understand your programme charges, issued invoices, balances and verified receipts.'})[activeSubTab]}</p></div></div>
       </header>}
       {activeSubTab === 'overview' && <section aria-label="Finance workspaces" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {[
           {id:'online',title:'Pay online',description:'Pay an outstanding invoice using the secure online payment service.',icon:CreditCard,tone:'navy'},
           {id:'channels',title:'Bank transfer',description:'View verified bank details and submit transfer evidence.',icon:Building,tone:'red'},
           {id:'history',title:'Payment history',description:'Browse payments confirmed by the Finance Office.',icon:Clock,tone:'light'},
-          {id:'statement',title:'Fee statement',description:'Review registration and monthly charges.',icon:FileText,tone:'light'},
+          {id:'statement',title:'Fee structure',description:'Understand programme charges, invoices, billing periods and balances.',icon:FileText,tone:'light'},
           {id:'evidence',title:'Submit application receipt',description:'Upload and track your application payment evidence.',icon:UploadCloud,tone:'light'},
         ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>navigateFinance(action.id as typeof activeSubTab)} className="group flex min-h-[142px] min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#111A43]/30 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]/40 sm:min-h-[156px] sm:rounded-2xl sm:p-5">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F8FC] text-[#C62839]"><Icon size={19}/></span><strong className="mt-3 text-sm font-extrabold text-[#111A43]">{action.title}</strong><span className="mt-1 text-[11px] leading-5 text-slate-500 sm:text-xs">{action.description}</span><span className="mt-auto pt-3 text-[11px] font-bold text-[#C62839]">Open workspace <span aria-hidden="true">→</span></span>
@@ -244,7 +247,25 @@ export default function PaymentsTabView({
             {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
         {activeSubTab === 'online' && <StudentOnlinePayment />}
         {activeSubTab === 'history' && <StudentPaymentHistory />}
-        {activeSubTab === 'channels' && <div className="space-y-5"><StudentRegistrationTransfer/></div>}
+        {activeSubTab === 'channels' && <div className="min-w-0 space-y-5">
+          <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#111A43] via-[#192958] to-[#293d79] p-5 text-white shadow-[0_18px_45px_rgba(17,26,67,.16)] sm:p-7">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/[.03]"/>
+            <div className="relative flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><span className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#f0cf8c]">Secure bank transfer</span><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">One place for every transfer.</h2><p className="mt-2 text-sm leading-6 text-white/65">Check the official account details, choose the fee you're paying, and submit your evidence for Finance review.</p></div><span className="grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/10 text-[#f0cf8c]"><Building size={26}/></span></div>
+            <div className="relative mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-[10px] font-bold text-white/70"><span>01 · Confirm account</span><span>02 · Make transfer</span><span>03 · Submit receipt</span></div>
+          </div>
+          <StudentBankInstructions/>
+          <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 p-4 sm:p-5"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#C62839]">Choose payment category</span><h3 className="mt-1 text-base font-black text-[#111A43]">Which fee are you paying?</h3><p className="mt-1 text-xs text-slate-500">Select the matching invoice type. Your receipt will be linked to that invoice for Finance review.</p>
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F2F4F9] p-1.5">
+                <button type="button" onClick={()=>setBankTransferType('registration')} aria-pressed={bankTransferType==='registration'} className={'rounded-lg px-3 py-3 text-left transition '+(bankTransferType==='registration'?'bg-white text-[#111A43] shadow-sm ring-1 ring-[#111A43]/10':'text-slate-500 hover:text-[#111A43]')}><span className="block text-xs font-extrabold">Registration fee</span><span className="mt-1 block text-[10px]">Programme / session</span></button>
+                <button type="button" onClick={()=>setBankTransferType('monthly')} aria-pressed={bankTransferType==='monthly'} className={'rounded-lg px-3 py-3 text-left transition '+(bankTransferType==='monthly'?'bg-white text-[#111A43] shadow-sm ring-1 ring-[#111A43]/10':'text-slate-500 hover:text-[#111A43]')}><span className="block text-xs font-extrabold">Monthly tuition</span><span className="mt-1 block text-[10px]">Billing month</span></button>
+              </div>
+            </div>
+            <div className="p-4 sm:p-5">
+              {bankTransferType==='registration' ? <StudentRegistrationTransfer showBankInstructions={false}/> : <StudentMonthlyFees/>}
+            </div>
+          </section>
+        </div>}
         {activeSubTab === 'evidence' && (() => {
           const latestUnlinked = receiptRecords.find(receipt => !receipt.application_id);
           const pendingReceipt = latestUnlinked?.review_status === 'pending';
@@ -260,7 +281,7 @@ export default function PaymentsTabView({
                 {bankAccount?<><div className="relative mt-5 rounded-xl border border-white/10 bg-white/[.07] p-3.5 backdrop-blur-sm sm:p-4"><p className="text-[9px] font-bold uppercase tracking-[.18em] text-white/55">Account number</p><div className="mt-1.5 flex min-w-0 items-center justify-between gap-2"><p className="min-w-0 break-all font-mono text-[clamp(1.15rem,4vw,1.65rem)] font-black tracking-[.12em] text-white">{bankAccount.account_number}</p><button type="button" onClick={()=>void copyBankDetail('number',bankAccount.account_number)} aria-label="Copy account number" title="Copy account number" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d5a75b]">{copiedBankDetail==='number'?<Check size={16}/>:<Copy size={15}/>}</button></div></div>
                   <div className="relative mt-3 grid min-w-0 grid-cols-2 gap-3"><div className="min-w-0"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-white/50">Bank</p><div className="mt-1 flex min-w-0 items-center gap-1.5"><p className="min-w-0 break-words text-xs font-bold text-white sm:text-sm">{bankAccount.bank_name}</p><button type="button" onClick={()=>void copyBankDetail('bank',bankAccount.bank_name)} aria-label="Copy bank name" title="Copy bank name" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-white/70 transition hover:bg-white/10 hover:text-white">{copiedBankDetail==='bank'?<Check size={13}/>:<Copy size={12}/>}</button></div></div><div className="min-w-0"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-white/50">Account name</p><div className="mt-1 flex min-w-0 items-center gap-1.5"><p className="min-w-0 break-words text-xs font-bold text-white sm:text-sm">{bankAccount.account_name}</p><button type="button" onClick={()=>void copyBankDetail('name',bankAccount.account_name)} aria-label="Copy account name" title="Copy account name" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-white/70 transition hover:bg-white/10 hover:text-white">{copiedBankDetail==='name'?<Check size={13}/>:<Copy size={12}/>}</button></div></div></div>
                   <div className="relative mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3"><span className="text-[9px] font-semibold uppercase tracking-[.16em] text-white/45">University Pathway · Admissions</span><span className="text-[9px] font-extrabold uppercase tracking-[.18em] text-[#e9c77e]">Secure transfer</span></div>{copiedBankDetail&&<p role="status" className="relative mt-2 text-[10px] font-semibold text-[#f4d995]">✓ {copiedBankDetail==='number'?'Account number':copiedBankDetail==='name'?'Account name':'Bank name'} copied</p>}</>:<div className="relative mt-5 rounded-xl border border-white/15 bg-white/[.07] p-4"><p className="text-xs leading-5 text-white/80">{bankError||'Loading verified bank details…'}</p></div>}
-                <p className="relative mt-4 text-[10px] leading-5 text-white/55">Transfer the exact application fee. Use the copy icons to avoid typing errors, then upload your receipt for Finance verification.</p>
+                <div className="relative mt-4 rounded-xl border border-[#f0d28d]/20 bg-[#f0d28d]/[.08] p-3"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#f1d99f]/70">Official application fee</p><p className="mt-1 text-xl font-black tabular-nums text-white">{applicationFee?formatNaira(applicationFee.amount_ngn):applicationFeeError?'Unavailable': 'Loading fee…'}</p><p className="mt-1 text-[9px] leading-4 text-white/55">{applicationFee?'Effective '+new Date(applicationFee.effective_month+'T00:00:00').toLocaleDateString('en-NG',{month:'long',year:'numeric'}):applicationFeeError?'Contact Admissions before transferring.':'Fetching the approved fee from Admissions.'}</p></div><p className="relative mt-3 text-[10px] leading-5 text-white/55">Use the copy icons to avoid typing errors, then upload your receipt for Finance verification.</p>
               </article>
               <article className="relative flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-dashed border-slate-300 bg-gradient-to-br from-[#f8f9fc] to-[#edf1f8] p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-2.5"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-[#111A43]"><CreditCard size={19}/></span><div><p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-slate-400">Payment method 02</p><h4 className="mt-0.5 text-sm font-extrabold text-[#111A43]">Online payment</h4></div></div><span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider text-amber-800">Coming soon</span></div>
@@ -286,7 +307,7 @@ export default function PaymentsTabView({
             </div>}
           </div>;
         })()}
-        {activeSubTab === 'statement' && <div className="space-y-5"><StudentFeeStatement/><StudentRegistrationFees/><StudentMonthlyFees/></div>}
+        {activeSubTab === 'statement' && <StudentFeeStatement/>}
       </section>}
     </div>
   );

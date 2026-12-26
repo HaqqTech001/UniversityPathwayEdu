@@ -925,7 +925,18 @@ router.get('/finance/monthly-receipts',permit('finance.manage'),wrap(async(req,r
  if(status!=='all')query=query.eq('review_status',status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- res.json({receipts:data||[],total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
+ const studentIds=[...new Set((data||[]).map(row=>row.student_account_id).filter(Boolean))];
+ const feeIds=[...new Set((data||[]).map(row=>row.monthly_fee_id).filter(Boolean))];
+ const [students,fees]=await Promise.all([
+  studentIds.length?db.from('local_accounts').select('id,full_name,email,student_id').in('id',studentIds):Promise.resolve({data:[],error:null}),
+  feeIds.length?db.from('upec_student_monthly_fees').select('id,programme_code,delivery_mode,study_track,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').in('id',feeIds):Promise.resolve({data:[],error:null})
+ ]);
+ if(students.error)throw students.error;
+ if(fees.error)throw fees.error;
+ const studentMap=new Map((students.data||[]).map(row=>[row.id,row]));
+ const feeMap=new Map((fees.data||[]).map(row=>[row.id,row]));
+ const receipts=(data||[]).map(row=>({...row,student:studentMap.get(row.student_account_id)||null,invoice:feeMap.get(row.monthly_fee_id)||null}));
+ res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/monthly-receipts/:id/preview',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
@@ -939,8 +950,11 @@ router.get('/finance/monthly-receipts/:id/preview',permit('finance.manage'),wrap
 router.patch('/finance/monthly-receipts/:id/review',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
  const status=req.body?.status;
+ const rejectionReason=typeof req.body?.rejectionReason==='string'?req.body.rejectionReason.trim():'';
  if(!['approved','rejected'].includes(status))return res.status(400).json({error:'Status must be approved or rejected.'});
- const {data,error}=await db.from('upec_monthly_payment_evidence').update({review_status:status}).eq('id',req.params.id).eq('review_status','pending').select('id,review_status').maybeSingle();
+ if(status==='rejected'&&(rejectionReason.length<5||rejectionReason.length>500))return res.status(400).json({error:'Enter a rejection reason between 5 and 500 characters.'});
+ const update={review_status:status,reviewed_by:req.actor.sub,reviewed_at:new Date().toISOString(),rejection_reason:status==='rejected'?rejectionReason:null};
+ const {data,error}=await db.from('upec_monthly_payment_evidence').update(update).eq('id',req.params.id).eq('review_status','pending').select('id,review_status,rejection_reason,reviewed_at').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'Receipt not found or already reviewed.'});
  res.json({receipt:data,paymentRecorded:false,message:'Reviewing a receipt does not record payment. Finance must separately verify the bank transfer and post the payment to the matching invoice.'});
