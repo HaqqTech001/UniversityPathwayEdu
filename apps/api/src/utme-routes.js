@@ -10,6 +10,7 @@ router.use(requireRole('student'));
 const ALOC_BASE='https://dev.aloc.com.ng/api/v1';
 const SDASH_BASE='https://www.sdashapi.com/api';
 const EDUVATE_BASE='https://www.eduvate.com.ng/api/v1';
+const ALLCBTAPI_BASE='https://www.allcbtapi.com/api/v1';
 const subjects=new Set(['english','use-of-english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science']);
 const sdashSubjectAliases={'use-of-english':'english','literature-in-english':'englishlit','agricultural-science':'agriculture','crs':'crk','irs':'irk'};
 const alocSubjectAliases={
@@ -119,6 +120,11 @@ const requestSdash=async(path)=>{
  if(!key)return {unconfigured:true};
  return fetchJson(SDASH_BASE+path,{AccessToken:key});
 };
+const requestAllCbtApi=async(path)=>{
+ const key=process.env.ALLCBTAPI_API_KEY;
+ if(!key)return {unconfigured:true};
+ return fetchJson(ALLCBTAPI_BASE+path,{'X-API-Key':key});
+};
 const requestEduvate=async(path)=>{
  const key=process.env.EDUVATE_API_KEY;
  if(!key)return {unconfigured:true};
@@ -170,6 +176,7 @@ const providerStatus=()=>({
  aloc:{name:'ALOC Station',configured:Boolean(process.env.ALOC_API_KEY)},
  sdashapi:{name:'SdashAPI',configured:Boolean(process.env.SDASH_API_TOKEN)},
  eduvate:{name:'EDUVATE',configured:Boolean(process.env.EDUVATE_API_KEY)},
+ allcbtapi:{name:'AllCBTAPI',configured:Boolean(process.env.ALLCBTAPI_API_KEY)},
 
 });
 const asArray=value=>Array.isArray(value)?value:value&&typeof value==='object'?[value]:[];
@@ -190,6 +197,24 @@ const normalizeSdashQuestion=q=>({
 const normalizeAlocQuestion=q=>({...q,id:String(q.id),sourceProvider:'ALOC Station'});
 
 async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
+ if(provider==='allcbtapi'){
+  const offset=cursor?Math.max(0,Number.parseInt(cursor,10)||0):0;
+  const exam=reqExam.aloc;
+  const query=new URLSearchParams({subject,year:String(year),exam,limit:String(Math.min(50,limit)),offset:String(offset)});
+  const result=await requestAllCbtApi('/questions?'+query.toString());
+  if(result.unconfigured)return result;
+  const rows=asArray(result.data);
+  const questions=rows.map((q,index)=>({
+   id:String(q.id??q.question_id??`allcbtapi-${subject}-${year}-${offset+index}`),
+   text:q.question||q.text||'',questionHtml:q.question||q.text||'',
+   options:q.options||{},correctAnswer:q.correct_answer??q.answer??'',
+   explanation:q.explanation||'',solutionSteps:q.explanation||'',
+   imageUrl:q.image_url||q.image||null,examType:q.exam_type||exam,
+   examYear:q.year??year,sourceProvider:'AllCBTAPI'
+  }));
+  const nextOffset=offset+rows.length;
+  return {provider:'AllCBTAPI',questions,pagination:rows.length===Math.min(50,limit)?{nextCursor:String(nextOffset)}:null};
+ }
  if(provider==='aloc'){
   const exam=reqExam.aloc;
   const alocSubject=await resolveAlocSubject(subject);
@@ -318,7 +343,7 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
 router.get('/utme/format',(_req,res)=>res.json({exam:'UTME',subjectsPerExam:4,compulsorySubject:'Use of English',englishQuestions:60,otherSubjectQuestions:40,totalQuestions:180,durationMinutes:120,options:['A','B','C','D'],scoringMaximum:400,source:'UTME simulation configuration; verify against latest JAMB guidance',simulation:true}));
 router.get('/utme/provider-status',(_req,res)=>{
  const providers=providerStatus();
- res.json({provider:providers.eduvate.configured?'EDUVATE':providers.aloc.configured?'ALOC Station':providers.sdashapi.configured?'SdashAPI':null,configured:providers.aloc.configured||providers.sdashapi.configured||providers.eduvate.configured,providers,source:'third-party',officialJambApi:false,answersAvailable:providers.aloc.configured||providers.sdashapi.configured||providers.eduvate.configured,workedSolutionsAvailable:providers.sdashapi.configured||providers.eduvate.configured});
+ res.json({provider:providers.allcbtapi.configured?'AllCBTAPI':providers.eduvate.configured?'EDUVATE':providers.aloc.configured?'ALOC Station':providers.sdashapi.configured?'SdashAPI':null,configured:providers.aloc.configured||providers.sdashapi.configured||providers.eduvate.configured||providers.allcbtapi.configured,providers,source:'third-party',officialJambApi:false,answersAvailable:providers.aloc.configured||providers.sdashapi.configured||providers.eduvate.configured||providers.allcbtapi.configured,workedSolutionsAvailable:providers.sdashapi.configured||providers.eduvate.configured||providers.allcbtapi.configured});
 });
 router.get('/utme/questions',async(req,res)=>{
  const subject=String(req.query.subject||'').toLowerCase();
@@ -331,10 +356,10 @@ router.get('/utme/questions',async(req,res)=>{
  if(!Number.isInteger(limit)||limit<1||limit>50)return res.status(400).json({error:'Question page size must be between 1 and 50.'});
  if(cursor.length>512)return res.status(400).json({error:'Invalid pagination cursor.'});
  if(!subjects.has(subject)||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||!reqExam)return res.status(400).json({error:'Choose a valid examination, subject and year.'});
- if(!['auto','aloc','sdashapi','eduvate'].includes(requestedProvider))return res.status(400).json({error:'Choose a configured question provider.'});
+ if(!['auto','aloc','sdashapi','eduvate','allcbtapi'].includes(requestedProvider))return res.status(400).json({error:'Choose a configured question provider.'});
  const status=providerStatus();
  const order=requestedProvider==='auto'
-  ?['eduvate','aloc','sdashapi'].filter(provider=>status[provider].configured)
+  ?['allcbtapi','eduvate','aloc','sdashapi'].filter(provider=>status[provider].configured)
   :[requestedProvider];
  let lastError=null;
  for(const provider of order){
@@ -348,7 +373,7 @@ router.get('/utme/questions',async(req,res)=>{
    return res.json({provider:result.provider,mode:'practice',source:'third-party',officialJambApi:false,questions:deduplicated.questions,duplicatesRemoved:deduplicated.duplicates.length,pagination:result.pagination,requestedYear:year,requestedExam:examKey,solutionsEnabled:provider==='sdashapi'});
   }catch(error){lastError=error;}
  }
- if(!status.aloc.configured&&!status.sdashapi.configured)return res.status(503).json({error:'Configure ALOC_API_KEY or SDASH_API_TOKEN in the API environment.'});
+ if(!status.aloc.configured&&!status.sdashapi.configured&&!status.eduvate.configured&&!status.allcbtapi.configured)return res.status(503).json({error:'Configure a supported past-question provider in the API environment.'});
  const statusCode=lastError?.status||(lastError?.name==='AbortError'?504:502);
  res.status(statusCode).json({error:'The configured past-question providers could not return questions. Please try another year or provider.'});
 });
@@ -391,7 +416,7 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
  const reqExam=practiceExamAliases[exam];
  const status=providerStatus();
  const collected=[],providerErrors=[];
- for(const provider of ['eduvate','aloc','sdashapi']){
+ for(const provider of ['allcbtapi','eduvate','aloc','sdashapi']){
   if(!status[provider].configured)continue;
   let cursor='';
   const providerQuestions=[];
@@ -520,7 +545,7 @@ router.post('/sessions',async(req,res)=>{
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
   const expectedTotalQuestionCount=requested.reduce((total,row)=>total+row.count,0);
   const providerState=providerStatus();
-  if(!providerState.aloc.configured&&!providerState.sdashapi.configured&&!providerState.eduvate.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
+  if(!providerState.aloc.configured&&!providerState.sdashapi.configured&&!providerState.eduvate.configured&&!providerState.allcbtapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
   // Keep provider traffic sequential across subjects. A full UTME paper can
   // require several paginated ALOC calls per subject; parallel fan-out was
   // triggering provider 429s and then making every subject appear unavailable.
