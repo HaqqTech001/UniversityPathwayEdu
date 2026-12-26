@@ -8,7 +8,8 @@ const router=Router();
 router.use(requireRole('student'));
 
 const ALOC_BASE='https://dev.aloc.com.ng/api/v1';
-const SDASH_BASE='https://www.sdashapi.com/api';
+const SDASH_BASE='https://sdashapi.com/api';
+const EDUVATE_BASE='https://www.eduvate.com.ng/api/v1';
 const subjects=new Set(['english','use-of-english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science']);
 const sdashSubjectAliases={'use-of-english':'english','literature-in-english':'englishlit','agricultural-science':'agriculture','crs':'crk','irs':'irk'};
 const alocSubjectAliases={
@@ -20,6 +21,16 @@ const alocSubjectAliases={
 };
 let alocSubjectCatalog={expiresAt:0,subjects:[]};
 let alocSubjectCatalogPromise=null;
+const eduvateCatalogCache=new Map();
+const eduvateCatalogPromises=new Map();
+const eduvateSubjectAliases={
+ english:['english','english language','use of english'],
+ mathematics:['mathematics','maths'],
+ accounting:['accounting','financial accounting','principles of accounts'],
+ 'literature-in-english':['literature in english','literature-in-english'],
+ 'agricultural-science':['agricultural science','agriculture']
+};
+const eduvateExamAliases={utme:'JAMB',jamb:'JAMB',waec:'WAEC',wassce:'WAEC',neco:'NECO'};
 const normalizeSubjectToken=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 async function getAlocSubjectCatalog(){
  if(alocSubjectCatalog.expiresAt>Date.now()&&alocSubjectCatalog.subjects.length)return alocSubjectCatalog.subjects;
@@ -108,9 +119,57 @@ const requestSdash=async(path)=>{
  if(!key)return {unconfigured:true};
  return fetchJson(SDASH_BASE+path,{AccessToken:key});
 };
+const requestEduvate=async(path)=>{
+ const key=process.env.EDUVATE_API_KEY;
+ if(!key)return {unconfigured:true};
+ const result=await fetchJson(EDUVATE_BASE+path,{Authorization:'Bearer '+key});
+ if(result?.ok!==true) {
+  const error=new Error(result?.error?.message||result?.message||'EDUVATE returned an invalid response.');
+  error.status=502;
+  error.providerDetails=safeProviderErrorDetails(result);
+  throw error;
+ }
+ return result;
+};
+const getEduvateCatalog=async(examType='JAMB')=>{
+ if(!process.env.EDUVATE_API_KEY)return [];
+ const cacheKey=String(examType).toUpperCase();
+ const cached=eduvateCatalogCache.get(cacheKey);
+ if(cached&&cached.expiresAt>Date.now())return cached.rows;
+ if(eduvateCatalogPromises.has(cacheKey))return eduvateCatalogPromises.get(cacheKey);
+ const pending=(async()=>{
+  const rows=[];let offset=0;
+  for(let page=0;page<10;page++){
+   const query=new URLSearchParams({format:'objective',exam_type:cacheKey,limit:'100',offset:String(offset)});
+   const result=await requestEduvate('/catalog.php?'+query.toString());
+   rows.push(...asArray(result.data));
+   const next=result.meta?.next_offset;
+   if(next===null||next===undefined)break;
+   const parsed=Number(next);
+   if(!Number.isInteger(parsed)||parsed<=offset)break;
+   offset=parsed;
+  }
+  eduvateCatalogCache.set(cacheKey,{rows,expiresAt:Date.now()+5*60*1000});
+  return rows;
+ })();
+ eduvateCatalogPromises.set(cacheKey,pending);
+ try{return await pending;}finally{eduvateCatalogPromises.delete(cacheKey);}
+};
+const eduvateSubjectMatches=(row,subject)=>{
+ const aliases=[subject,...(eduvateSubjectAliases[subject]||[])].map(normalizeSubjectToken);
+ return aliases.includes(normalizeSubjectToken(row?.subject));
+};
+const findEduvatePaper=async(subject,year,exam)=>{
+ const examType=eduvateExamAliases[exam];
+ if(!examType)return null;
+ const rows=await getEduvateCatalog(examType);
+ return rows.find(row=>Number(row.year)===Number(year)&&row.format==='objective'&&
+  (row.school_id===null||row.school_id===undefined)&&eduvateSubjectMatches(row,subject))||null;
+};
 const providerStatus=()=>({
  aloc:{name:'ALOC Station',configured:Boolean(process.env.ALOC_API_KEY)},
- sdashapi:{name:'SdashAPI',configured:Boolean(process.env.SDASH_API_TOKEN)}
+ sdashapi:{name:'SdashAPI',configured:Boolean(process.env.SDASH_API_TOKEN)},
+ eduvate:{name:'EDUVATE',configured:Boolean(process.env.EDUVATE_API_KEY)}
 });
 const asArray=value=>Array.isArray(value)?value:value&&typeof value==='object'?[value]:[];
 const normalizeSdashQuestion=q=>({
@@ -137,6 +196,30 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
   const result=await requestAloc('/questions?subject='+encodeURIComponent(alocSubject)+'&examType='+encodeURIComponent(exam)+'&year='+year+'&limit='+Math.min(15,limit)+(cursor?'&cursor='+encodeURIComponent(cursor):''));
   if(result.unconfigured)return result;
   return {provider:'ALOC Station',questions:asArray(result.data).map(normalizeAlocQuestion),pagination:result.pagination||null};
+ }
+ if(provider==='eduvate'){
+  const examKey=Object.keys(eduvateExamAliases).find(key=>eduvateExamAliases[key]===reqExam.sdash)||'utme';
+  const paper=await findEduvatePaper(subject,year,examKey);
+  if(!paper)return {provider:'EDUVATE',unsupportedSubject:true,questions:[],pagination:null};
+  const offset=cursor?Math.max(0,Number.parseInt(cursor,10)||0):0;
+  const query=new URLSearchParams({
+   format:'objective',exam_type:String(paper.exam_type||eduvateExamAliases[examKey]),
+   year:String(year),subject:String(paper.subject),subject_id:String(paper.subject_id),
+   school_id:'0',limit:String(Math.min(100,Math.max(1,limit))),offset:String(offset)
+  });
+  const result=await requestEduvate('/questions.php?'+query.toString());
+  return {
+   provider:'EDUVATE',
+   questions:asArray(result.data).map(question=>({
+    ...question,id:String(question.id),text:question.question||'',
+    question:question.question||'',options:question.options_map||question.options||{},
+    correctAnswer:question.answer||'',explanation:question.explanation||'',
+    imageUrl:Array.isArray(question.images)&&question.images[0]?.url?question.images[0].url:null,
+    sourceProvider:'EDUVATE',examYear:question.year||year
+   })),
+   pagination:result.meta?.next_offset===null||result.meta?.next_offset===undefined
+    ?null:{nextCursor:String(result.meta.next_offset)}
+  };
  }
  if(provider==='sdashapi'){
   // SdashAPI uses 1-indexed page pagination, not opaque cursors. This matters
@@ -170,7 +253,12 @@ router.get('/utme/subjects',async(_req,res)=>{
    const result=await requestSdash('/v1/subjects');
    return res.json({provider:'SdashAPI',subjects:Array.isArray(result.data)?result.data:[],source:'provider-catalogue'});
   }
-  return res.status(503).json({error:'Configure ALOC_API_KEY or SDASH_API_TOKEN to load the question catalogue.'});
+  if(status.eduvate.configured){
+   const rows=await getEduvateCatalog('JAMB');
+   const unique=[...new Map(rows.map(row=>[normalizeSubjectToken(row.subject),row.subject])).values()];
+   return res.json({provider:'EDUVATE',subjects:unique,source:'provider-catalogue'});
+  }
+  return res.status(503).json({error:'No past-question provider is configured.'});
  }catch(error){res.status(error.name==='AbortError'?504:error.status||502).json({error:'Could not load provider subject catalogue.'});}
 });
 router.get('/utme/subjects/:subject/years',async(req,res)=>{
@@ -189,6 +277,13 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
     if(!result.unconfigured)sources.push({provider:'ALOC Station',years:asArray(result.data)});
    }
   }catch(error){errors.push({provider:'ALOC Station',status:error.status||502});}
+ }
+ if(status.eduvate.configured){
+  try{
+   const rows=await getEduvateCatalog('JAMB');
+   const matching=rows.filter(row=>eduvateSubjectMatches(row,subject));
+   if(matching.length)sources.push({provider:'EDUVATE',years:matching.map(row=>({year:Number(row.year),examTypes:['jamb'],breakdown:{[subject]:Number(row.question_count)||0}}))});
+  }catch(error){errors.push({provider:'EDUVATE',status:error.status||502});}
  }
  if(status.sdashapi.configured){
   try{
@@ -221,7 +316,7 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
 router.get('/utme/format',(_req,res)=>res.json({exam:'UTME',subjectsPerExam:4,compulsorySubject:'Use of English',englishQuestions:60,otherSubjectQuestions:40,totalQuestions:180,durationMinutes:120,options:['A','B','C','D'],scoringMaximum:400,source:'UTME simulation configuration; verify against latest JAMB guidance',simulation:true}));
 router.get('/utme/provider-status',(_req,res)=>{
  const providers=providerStatus();
- res.json({provider:providers.aloc.configured?'ALOC Station':providers.sdashapi.configured?'SdashAPI':null,configured:providers.aloc.configured||providers.sdashapi.configured,providers,source:'third-party',officialJambApi:false,answersAvailable:providers.aloc.configured||providers.sdashapi.configured,workedSolutionsAvailable:providers.sdashapi.configured});
+ res.json({provider:providers.eduvate.configured?'EDUVATE':providers.aloc.configured?'ALOC Station':providers.sdashapi.configured?'SdashAPI':null,configured:providers.aloc.configured||providers.sdashapi.configured||providers.eduvate.configured,providers,source:'third-party',officialJambApi:false,answersAvailable:providers.aloc.configured||providers.sdashapi.configured||providers.eduvate.configured,workedSolutionsAvailable:providers.sdashapi.configured||providers.eduvate.configured});
 });
 router.get('/utme/questions',async(req,res)=>{
  const subject=String(req.query.subject||'').toLowerCase();
@@ -234,10 +329,10 @@ router.get('/utme/questions',async(req,res)=>{
  if(!Number.isInteger(limit)||limit<1||limit>50)return res.status(400).json({error:'Question page size must be between 1 and 50.'});
  if(cursor.length>512)return res.status(400).json({error:'Invalid pagination cursor.'});
  if(!subjects.has(subject)||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||!reqExam)return res.status(400).json({error:'Choose a valid examination, subject and year.'});
- if(!['auto','aloc','sdashapi'].includes(requestedProvider))return res.status(400).json({error:'Choose ALOC Station or SdashAPI.'});
+ if(!['auto','aloc','sdashapi','eduvate'].includes(requestedProvider))return res.status(400).json({error:'Choose a configured question provider.'});
  const status=providerStatus();
  const order=requestedProvider==='auto'
-  ?(status.aloc.configured?['aloc','sdashapi']:['sdashapi','aloc'])
+  ?['eduvate','aloc','sdashapi'].filter(provider=>status[provider].configured)
   :[requestedProvider];
  let lastError=null;
  for(const provider of order){
@@ -294,7 +389,7 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
  const reqExam=practiceExamAliases[exam];
  const status=providerStatus();
  const collected=[],providerErrors=[];
- for(const provider of ['aloc','sdashapi']){
+ for(const provider of ['eduvate','aloc','sdashapi']){
   if(!status[provider].configured)continue;
   let cursor='';
   const providerQuestions=[];
@@ -423,7 +518,7 @@ router.post('/sessions',async(req,res)=>{
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
   const expectedTotalQuestionCount=requested.reduce((total,row)=>total+row.count,0);
   const providerState=providerStatus();
-  if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
+  if(!providerState.aloc.configured&&!providerState.sdashapi.configured&&!providerState.eduvate.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
   // Keep provider traffic sequential across subjects. A full UTME paper can
   // require several paginated ALOC calls per subject; parallel fan-out was
   // triggering provider 429s and then making every subject appear unavailable.
