@@ -886,7 +886,7 @@ router.get('/application-payment/fee',wrap(async(req,res)=>{
 // Payment evidence is uploaded before application submission; receipt does not imply approval.
 router.get('/application-payment/receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_application_payment_evidence')
-  .select('id,review_status,application_id,created_at')
+  .select('id,review_status,application_id,amount_ngn,created_at')
   .eq('student_account_id',req.actor.sub)
   .order('created_at',{ascending:false})
   .limit(30);
@@ -936,7 +936,12 @@ router.post('/application-payment/confirm',wrap(async(req,res)=>{
  if(storageError)throw storageError;
  const size=Number((files||[]).find(f=>f.name===parts[1])?.metadata?.size);
  if(!Number.isInteger(size)||size<1||size>5242880)return res.status(409).json({error:'Receipt upload incomplete.'});
- const {data,error}=await db.from('upec_application_payment_evidence').insert({student_account_id:req.actor.sub,storage_path:path,mime_type:mimeType,file_size_bytes:size,review_status:'pending'}).select('id,review_status').single();
+ const partsDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+  const effectiveMonth=partsDate.find(part=>part.type==='year')?.value+'-'+partsDate.find(part=>part.type==='month')?.value+'-01';
+  const {data:fee,error:feeError}=await db.from('upec_registration_fee_rates').select('amount_ngn').eq('programme_code','APPLICATION').lte('effective_month',effectiveMonth).order('effective_month',{ascending:false}).limit(1).maybeSingle();
+  if(feeError)throw feeError;
+  if(!fee)return res.status(503).json({error:'The official application form fee is not configured. Please contact Admissions.'});
+  const {data,error}=await db.from('upec_application_payment_evidence').insert({student_account_id:req.actor.sub,storage_path:path,mime_type:mimeType,file_size_bytes:size,amount_ngn:Number(fee.amount_ngn),review_status:'pending'}).select('id,review_status,amount_ngn').single();
  if(error)throw error;res.status(201).json({receipt:data});
 }));
 router.post('/applications',wrap(async(req,res)=>{
