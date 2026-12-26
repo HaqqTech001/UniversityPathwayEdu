@@ -29,7 +29,8 @@ export default function StudentFeeStatement(){
     fetch(base+'/api/student/finance/monthly-fees',{headers}),
     fetch(base+'/api/student/finance/payments',{headers}),
     fetch(base+'/api/student/application-payment/fee',{headers}).catch(()=>null),
-    fetch(base+'/api/student/application-payment/receipts',{headers}).catch(()=>null)
+    fetch(base+'/api/student/application-payment/receipts',{headers}).catch(()=>null),
+    fetch(base+'/api/student/finance/fee-schedule',{headers}).catch(()=>null)
    ]);
    if(!r.ok||!m.ok||!p.ok)throw Error('Unable to load your complete fee statement and payment records.');
    const [registration,monthly,ledger]=await Promise.all([r.json(),m.json(),p.json()]);
