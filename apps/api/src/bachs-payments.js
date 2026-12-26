@@ -9,8 +9,7 @@ const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
 const money=value=>Number(Number(value).toFixed(2));
 const getBachs=()=>{
  const key=process.env.BACHS_API_KEY;
- const webhookSecret=process.env.BACHS_WEBHOOK_SECRET;
- if(!key||!webhookSecret)throw Object.assign(new Error('Online payment is not fully configured. Please use bank transfer or contact Accounts.'),{status:503});
+ if(!key)throw Object.assign(new Error('Online payment is not configured. Please use bank transfer or contact Accounts.'),{status:503});
  return new Bachs({apiKey:key});
 };
 export const studentBachsPayments=Router();
