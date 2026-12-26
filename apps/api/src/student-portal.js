@@ -1242,7 +1242,6 @@ router.post('/finance/monthly-receipts/upload-url',wrap(async(req,res)=>{
  if(!fee)return res.status(404).json({error:'Monthly fee not found.'});
  const {data:pendingReceipt,error:pendingError}=await db.from('upec_monthly_payment_evidence').select('id').eq('student_account_id',req.actor.sub).eq('monthly_fee_id',monthlyFeeId).eq('review_status','pending').maybeSingle();
  if(pendingError)throw pendingError;
- if(!fee)return res.status(404).json({error:'Monthly fee not found.'});
  if(fee.status==='waived'||Number(fee.amount_paid_ngn)>=Number(fee.amount_due_ngn))return res.status(409).json({error:'This monthly fee has no outstanding balance.'});
  if(pendingReceipt)return res.status(409).json({error:'A receipt for this monthly fee is already awaiting Finance review.'});
  const ext=mimeType==='application/pdf'?'pdf':mimeType==='image/png'?'png':'jpg';
@@ -1260,7 +1259,6 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
  if(!fee)return res.status(404).json({error:'Monthly fee not found.'});
  const {data:pendingReceipt,error:pendingError}=await db.from('upec_monthly_payment_evidence').select('id').eq('student_account_id',req.actor.sub).eq('monthly_fee_id',monthlyFeeId).eq('review_status','pending').maybeSingle();
  if(pendingError)throw pendingError;
- if(!fee)return res.status(404).json({error:'Monthly fee not found.'});
  if(fee.status==='waived'||Number(fee.amount_paid_ngn)>=Number(fee.amount_due_ngn))return res.status(409).json({error:'This monthly fee has no outstanding balance.'});
  if(pendingReceipt)return res.status(409).json({error:'A receipt for this monthly fee is already awaiting Finance review.'});
  const name=path.split('/')[2];
@@ -1272,6 +1270,7 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
  const actualType=stored?.metadata?.mimetype||stored?.metadata?.contentType;
  if(actualType&&actualType!==mimeType)return res.status(409).json({error:'Uploaded receipt file type does not match.'});
  const {data,error}=await db.from('upec_monthly_payment_evidence').insert({student_account_id:req.actor.sub,monthly_fee_id:monthlyFeeId,storage_path:path,mime_type:mimeType,file_size_bytes:size,review_status:'pending'}).select('id,review_status').single();
+ if(error?.code==='23505')return res.status(409).json({error:'A receipt for this monthly fee is already awaiting Finance review.'});
  if(error)throw error;
  res.status(201).json({receipt:data});
 }));
