@@ -244,7 +244,15 @@ export default function PaymentsTabView({
             {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
         {activeSubTab === 'online' && <StudentOnlinePayment />}
         {activeSubTab === 'history' && <StudentPaymentHistory />}
-        {activeSubTab === 'channels' && <div className="space-y-5"><StudentRegistrationTransfer/><div className="rounded-2xl border border-[#dce5f0] bg-white p-4 sm:p-5"><div className="mb-4"><h2 className="text-base font-extrabold text-[#111A43]">Monthly fee transfers</h2><p className="mt-1 text-xs leading-5 text-slate-500">Submit transfer evidence against the correct monthly invoice. Finance verification is required before your balance changes.</p></div><StudentMonthlyFees/></div></div>}
+        {activeSubTab === 'channels' && <div className="min-w-0 space-y-5">
+          <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#111A43] via-[#192958] to-[#293d79] p-5 text-white shadow-[0_18px_45px_rgba(17,26,67,.16)] sm:p-7">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/[.03]"/>
+            <div className="relative flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><span className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#f0cf8c]">Secure bank transfer</span><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">Transfer directly to University Pathway.</h2><p className="mt-2 text-sm leading-6 text-white/65">Confirm the official account, select the correct invoice, then submit your transfer evidence for Finance review.</p></div><span className="grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/10 text-[#f0cf8c]"><Building size={26}/></span></div>
+            <div className="relative mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-[10px] font-bold text-white/70"><span>01 · Verify account</span><span>02 · Make transfer</span><span>03 · Upload evidence</span></div>
+          </div>
+          <StudentRegistrationTransfer showBankInstructions={true}/>
+          <div className="overflow-hidden rounded-[22px] border border-[#dce5f0] bg-white shadow-sm"><div className="border-b border-slate-100 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#C62839]/[.07] text-[#C62839]"><ReceiptText size={19}/></span><div><h2 className="text-base font-extrabold text-[#111A43]">Monthly fee transfer</h2><p className="mt-1 text-xs leading-5 text-slate-500">Choose the monthly invoice and submit its transfer receipt below.</p></div></div></div><div className="p-4 sm:p-5"><StudentMonthlyFees/></div></div>
+        </div>}
         {activeSubTab === 'evidence' && (() => {
           const latestUnlinked = receiptRecords.find(receipt => !receipt.application_id);
           const pendingReceipt = latestUnlinked?.review_status === 'pending';
