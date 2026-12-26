@@ -8,7 +8,7 @@ const router=Router();
 router.use(requireRole('student'));
 
 const ALOC_BASE='https://dev.aloc.com.ng/api/v1';
-const SDASH_BASE='https://sdashapi.com/api';
+const SDASH_BASE='https://www.sdashapi.com/api';
 const EDUVATE_BASE='https://www.eduvate.com.ng/api/v1';
 const subjects=new Set(['english','use-of-english','mathematics','physics','chemistry','biology','government','economics','literature-in-english','commerce','accounting','geography','history','crs','irs','agricultural-science']);
 const sdashSubjectAliases={'use-of-english':'english','literature-in-english':'englishlit','agricultural-science':'agriculture','crs':'crk','irs':'irk'};
@@ -198,7 +198,7 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
   return {provider:'ALOC Station',questions:asArray(result.data).map(normalizeAlocQuestion),pagination:result.pagination||null};
  }
  if(provider==='eduvate'){
-  const examKey=Object.keys(eduvateExamAliases).find(key=>eduvateExamAliases[key]===reqExam.sdash)||'utme';
+  const examKey=reqExam.aloc==='waec'?'waec':reqExam.aloc==='neco'?'neco':'utme';
   const paper=await findEduvatePaper(subject,year,examKey);
   if(!paper)return {provider:'EDUVATE',unsupportedSubject:true,questions:[],pagination:null};
   const offset=cursor?Math.max(0,Number.parseInt(cursor,10)||0):0;
@@ -212,7 +212,7 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
    provider:'EDUVATE',
    questions:asArray(result.data).map(question=>({
     ...question,id:String(question.id),text:question.question||'',
-    question:question.question||'',options:question.options_map||question.options||{},
+    question:question.question||'',options:Object.fromEntries(Object.entries(question.options_map||{}).filter(([key,value])=>['A','B','C','D'].includes(key)&&String(value||'').trim())),
     correctAnswer:question.answer||'',explanation:question.explanation||'',
     imageUrl:Array.isArray(question.images)&&question.images[0]?.url?question.images[0].url:null,
     sourceProvider:'EDUVATE',examYear:question.year||year
