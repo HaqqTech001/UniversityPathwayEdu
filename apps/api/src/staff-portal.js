@@ -925,7 +925,18 @@ router.get('/finance/monthly-receipts',permit('finance.manage'),wrap(async(req,r
  if(status!=='all')query=query.eq('review_status',status);
  const {data,error,count}=await query.range(offset,offset+limit-1);
  if(error)throw error;
- res.json({receipts:data||[],total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
+ const studentIds=[...new Set((data||[]).map(row=>row.student_account_id).filter(Boolean))];
+ const feeIds=[...new Set((data||[]).map(row=>row.monthly_fee_id).filter(Boolean))];
+ const [students,fees]=await Promise.all([
+  studentIds.length?db.from('local_accounts').select('id,full_name,email,student_id').in('id',studentIds):Promise.resolve({data:[],error:null}),
+  feeIds.length?db.from('upec_student_monthly_fees').select('id,programme_code,delivery_mode,study_track,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').in('id',feeIds):Promise.resolve({data:[],error:null})
+ ]);
+ if(students.error)throw students.error;
+ if(fees.error)throw fees.error;
+ const studentMap=new Map((students.data||[]).map(row=>[row.id,row]));
+ const feeMap=new Map((fees.data||[]).map(row=>[row.id,row]));
+ const receipts=(data||[]).map(row=>({...row,student:studentMap.get(row.student_account_id)||null,invoice:feeMap.get(row.monthly_fee_id)||null}));
+ res.json({receipts,total:count??0,limit,offset,hasMore:offset+(data||[]).length<(count??0)});
 }));
 router.get('/finance/monthly-receipts/:id/preview',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
