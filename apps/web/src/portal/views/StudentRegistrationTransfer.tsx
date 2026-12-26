@@ -18,6 +18,7 @@ interface RegistrationInvoice {
 
 interface RegistrationReceipt {
   id: string;
+  invoice_id: string;
   bank_reference: string;
   created_at: string;
   rejection_reason?: string | null;
