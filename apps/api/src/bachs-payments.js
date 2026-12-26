@@ -28,12 +28,15 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  const {data:account,error:accountError}=await db.from('local_accounts').select('email,full_name').eq('id',req.actor.sub).maybeSingle();
  if(accountError)throw accountError;
  if(!account?.email)return res.status(409).json({error:'Add a valid email address to your student profile before paying online.'});
+ const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
+ if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
+ // Validate gateway configuration before creating a checkout-attempt record.
+ // Missing credentials must not leave an orphaned attempt in the finance queue.
+ const bachs=getBachs();
  const attemptId=crypto.randomUUID(),reference='UPEC-'+crypto.randomUUID().replace(/-/g,'').toUpperCase();
  const {error:insertError}=await db.from('upec_bachs_checkout_attempts').insert({id:attemptId,student_account_id:req.actor.sub,invoice_type:invoiceType,invoice_id:invoiceId,amount_ngn:amount,reference});
  if(insertError)throw insertError;
- const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
- if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
- const checkout=await getBachs().checkoutSessions.create({
+ const checkout=await bachs.checkoutSessions.create({
   pricing:{currency:'NGN',amount:amount.toFixed(2)},
   customer:{email:account.email,name:account.full_name||'UPEC Student'},
   payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],
