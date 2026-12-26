@@ -9,7 +9,8 @@ const validUuid=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value);
 const money=value=>Number(Number(value).toFixed(2));
 const getBachs=()=>{
  const key=process.env.BACHS_API_KEY;
- if(!key)throw Object.assign(new Error('Online payment is not configured. Use bank transfer or contact Accounts.'),{status:503});
+ const webhookSecret=process.env.BACHS_WEBHOOK_SECRET;
+ if(!key||!webhookSecret)throw Object.assign(new Error('Online payment is not fully configured. Please use bank transfer or contact Accounts.'),{status:503});
  return new Bachs({apiKey:key});
 };
 export const studentBachsPayments=Router();
@@ -44,18 +45,27 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  const attemptId=crypto.randomUUID(),reference='UPEC-'+crypto.randomUUID().replace(/-/g,'').toUpperCase();
  const {error:insertError}=await db.from('upec_bachs_checkout_attempts').insert({id:attemptId,student_account_id:req.actor.sub,invoice_type:invoiceType,invoice_id:invoiceId,amount_ngn:amount,reference});
  if(insertError)throw insertError;
- const checkout=await bachs.checkoutSessions.create({
-  pricing:{currency:'NGN',amount:amount.toFixed(2)},
-  customer:{email:account.email,name:account.full_name||'UPEC Student'},
-  payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],
-  success_url:appUrl+'/portal/payments',
-  cancel_url:appUrl+'/portal/payments?payment=cancelled',
-  reference,
-  metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}
- },{idempotencyKey:'upec-checkout-'+attemptId});
- if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
- const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
- if(updateError)throw updateError;
+ let checkout;
+ try{
+  checkout=await bachs.checkoutSessions.create({
+   pricing:{currency:'NGN',amount:amount.toFixed(2)},
+   customer:{email:account.email,name:account.full_name||'UPEC Student'},
+   payment_method_types:['NGN_CARD','NGN_BANK_TRANSFER'],
+   success_url:appUrl+'/portal/payments',
+   cancel_url:appUrl+'/portal/payments?payment=cancelled',
+   reference,
+   metadata:{upec_payment_attempt_id:attemptId,invoice_id:invoiceId,invoice_type:invoiceType,student_account_id:req.actor.sub}
+  },{idempotencyKey:'upec-checkout-'+attemptId});
+  if(!checkout.checkout_url)throw new Error('Bachs did not return a hosted checkout URL.');
+  const {error:updateError}=await db.from('upec_bachs_checkout_attempts').update({provider_session_id:checkout.checkout_id||null,checkout_url:checkout.checkout_url}).eq('id',attemptId);
+  if(updateError)throw updateError;
+ }catch(error){
+  // A failed/uncertain session creation must never be presented as a confirmed payment.
+  // Park it for reconciliation so a student is not encouraged to create a duplicate charge.
+  const {error:parkError}=await db.from('upec_bachs_checkout_attempts').update({status:'review',updated_at:new Date().toISOString()}).eq('id',attemptId);
+  if(parkError)console.error('Could not park unresolved Bachs checkout attempt:',parkError.message);
+  throw error;
+ }
  res.status(201).json({checkoutUrl:checkout.checkout_url,reference,attemptId,amountNgn:amount,status:'pending'});
 }));
 
