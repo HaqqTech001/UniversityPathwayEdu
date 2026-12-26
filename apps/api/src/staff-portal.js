@@ -939,8 +939,11 @@ router.get('/finance/monthly-receipts/:id/preview',permit('finance.manage'),wrap
 router.patch('/finance/monthly-receipts/:id/review',permit('finance.manage'),wrap(async(req,res)=>{
  if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:'Invalid receipt ID.'});
  const status=req.body?.status;
+ const rejectionReason=typeof req.body?.rejectionReason==='string'?req.body.rejectionReason.trim():'';
  if(!['approved','rejected'].includes(status))return res.status(400).json({error:'Status must be approved or rejected.'});
- const {data,error}=await db.from('upec_monthly_payment_evidence').update({review_status:status}).eq('id',req.params.id).eq('review_status','pending').select('id,review_status').maybeSingle();
+ if(status==='rejected'&&(rejectionReason.length<5||rejectionReason.length>500))return res.status(400).json({error:'Enter a rejection reason between 5 and 500 characters.'});
+ const update={review_status:status,reviewed_by:req.actor.sub,reviewed_at:new Date().toISOString(),rejection_reason:status==='rejected'?rejectionReason:null};
+ const {data,error}=await db.from('upec_monthly_payment_evidence').update(update).eq('id',req.params.id).eq('review_status','pending').select('id,review_status,rejection_reason,reviewed_at').maybeSingle();
  if(error)throw error;
  if(!data)return res.status(409).json({error:'Receipt not found or already reviewed.'});
  res.json({receipt:data,paymentRecorded:false,message:'Reviewing a receipt does not record payment. Finance must separately verify the bank transfer and post the payment to the matching invoice.'});
