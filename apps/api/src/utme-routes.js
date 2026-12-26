@@ -402,7 +402,7 @@ router.post('/sessions',async(req,res)=>{
   if(exam==='utme'){
    if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
    if(selectedSubjects.length!==4||!selectedSubjects.includes('english'))return res.status(400).json({error:'JAMB practice requires Use of English and exactly three other subjects.'});
-   if(!timed||durationMinutes!==120)return res.status(400).json({error:'JAMB practice uses the full 180-question, 120-minute simulation.'});
+   if(timed&&durationMinutes!==120)return res.status(400).json({error:'Timed JAMB practice uses the full 180-question, 120-minute simulation. Choose Study Revision for untimed practice.'});
   }else if(selectedSubjects.length!==1){
    return res.status(400).json({error:'Select exactly one subject for this examination.'});
   }
@@ -411,14 +411,17 @@ router.post('/sessions',async(req,res)=>{
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
    questionCount=Math.floor(durationMinutes);
   }
-  if(exam==='utme')questionCount=180;
+  if(exam==='utme'&&timed)questionCount=180;
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
   const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*60):null;
-  const requested=exam==='utme'?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40})):selectedSubjects.map(subject=>({subject,count:questionCount}));
+  const requested=exam==='utme'&&timed
+   ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
+   :selectedSubjects.map(subject=>({subject,count:questionCount}));
+  const expectedTotalQuestionCount=requested.reduce((total,row)=>total+row.count,0);
   const providerState=providerStatus();
   if(!providerState.aloc.configured&&!providerState.sdashapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
   // Keep provider traffic sequential across subjects. A full UTME paper can
@@ -442,7 +445,7 @@ router.post('/sessions',async(req,res)=>{
    const candidates=eligible.filter(question=>question.subject===request.subject);
    selected.push(...candidates.slice(0,request.count));
   }
-  if(selected.length!==questionCount){
+  if(selected.length!==expectedTotalQuestionCount){
    return res.status(409).json({
     code:'INSUFFICIENT_UNIQUE_QUESTIONS',
     error:'There are not enough new questions for this practice session. Choose another year or use Revision Mode.',
@@ -455,7 +458,7 @@ router.post('/sessions',async(req,res)=>{
   const subjectProgress=Object.fromEntries(requested.map(row=>[row.subject,{total:row.count,answered:0,completed:false}]));
   const {data:session,error:sessionError}=await db.from('upec_cbt_practice_sessions').insert({
    id:sessionId,student_account_id:req.actor.sub,mode,status:'active',timed,
-   question_count:questionCount,duration_seconds:durationSeconds,
+   question_count:expectedTotalQuestionCount,duration_seconds:durationSeconds,
    deadline_at:timed?new Date(Date.now()+durationSeconds*1000).toISOString():null,
    question_snapshot:selected,answers:{},subject_progress:subjectProgress,current_question_index:0,
    started_at:now,last_saved_at:now,updated_at:now
