@@ -25,7 +25,7 @@ export default function StudentFeeStatement(){
    if(!r.ok||!m.ok||!p.ok)throw Error('Unable to load your complete fee statement and payment records.');
    const [registration,monthly,ledger]=await Promise.all([r.json(),m.json(),p.json()]);
    const a:Entry[]=(registration.invoices||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.academic_session,dueOn:x.due_on||null,charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Registration'}));
-   const b:Entry[]=(monthly.fees||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.billing_month,dueOn:x.due_on||null,charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Monthly lessons'}));
+   const b:Entry[]=(monthly.fees||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.billing_month,dueOn:x.due_on||null,charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Monthly tuition'}));
    setEntries([...a,...b]);
    setPayments((ledger.payments||[]).filter((x:Payment)=>Number(x.amount_ngn)>0&&x.id&&x.invoice_id&&x.recorded_at&&x.receipt_number&&x.receipt_status==='verified').sort((x:Payment,y:Payment)=>Date.parse(y.recorded_at)-Date.parse(x.recorded_at)));
   }catch(e){setError(e instanceof Error?e.message:'Unable to load statement.');}finally{setLoading(false);}
