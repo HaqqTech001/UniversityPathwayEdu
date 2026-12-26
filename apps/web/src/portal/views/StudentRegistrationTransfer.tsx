@@ -25,7 +25,7 @@ interface RegistrationReceipt {
 }
 
 
-export default function StudentRegistrationTransfer() {
+export default function StudentRegistrationTransfer({ showBankInstructions = true }: { showBankInstructions?: boolean }) {
   const [invoices, setInvoices] = useState<RegistrationInvoice[]>([]);
   const [receipts, setReceipts] = useState<RegistrationReceipt[]>([]);
   const [invoiceId, setInvoiceId] = useState('');
@@ -159,7 +159,7 @@ export default function StudentRegistrationTransfer() {
 
   return (
     <section className="space-y-5">
-      <StudentBankInstructions />
+      {showBankInstructions && <StudentBankInstructions />}
       <div className="rounded-2xl border border-[#dce5f0] bg-white p-5">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#111A43]/[.06] text-[#111A43]">
