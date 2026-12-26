@@ -22,6 +22,7 @@ import StudentFeeStatement from '../StudentFeeStatement';
 import StudentMonthlyFees from '../StudentMonthlyFees';
 import StudentOnlinePayment from './StudentOnlinePayment';
 import StudentRegistrationTransfer from './StudentRegistrationTransfer';
+import StudentBankInstructions from '../StudentBankInstructions';
 
 interface PaymentsTabViewProps {
   currentUser: StudentUser;
@@ -50,6 +51,7 @@ export default function PaymentsTabView({
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+  const [bankTransferType, setBankTransferType] = useState<'registration' | 'monthly'>('registration');
   const [refreshKey, setRefreshKey] = useState(0);
   const [evidencePreview, setEvidencePreview] = useState('');
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
@@ -246,11 +248,21 @@ export default function PaymentsTabView({
         {activeSubTab === 'channels' && <div className="min-w-0 space-y-5">
           <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#111A43] via-[#192958] to-[#293d79] p-5 text-white shadow-[0_18px_45px_rgba(17,26,67,.16)] sm:p-7">
             <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/[.03]"/>
-            <div className="relative flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><span className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#f0cf8c]">Secure bank transfer</span><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">Transfer directly to University Pathway.</h2><p className="mt-2 text-sm leading-6 text-white/65">Confirm the official account, select the correct invoice, then submit your transfer evidence for Finance review.</p></div><span className="grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/10 text-[#f0cf8c]"><Building size={26}/></span></div>
-            <div className="relative mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-[10px] font-bold text-white/70"><span>01 · Verify account</span><span>02 · Make transfer</span><span>03 · Upload evidence</span></div>
+            <div className="relative flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><span className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#f0cf8c]">Secure bank transfer</span><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">One place for every transfer.</h2><p className="mt-2 text-sm leading-6 text-white/65">Check the official account details, choose the fee you're paying, and submit your evidence for Finance review.</p></div><span className="grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/10 text-[#f0cf8c]"><Building size={26}/></span></div>
+            <div className="relative mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-[10px] font-bold text-white/70"><span>01 · Confirm account</span><span>02 · Make transfer</span><span>03 · Submit receipt</span></div>
           </div>
-          <StudentRegistrationTransfer showBankInstructions={true}/>
-          <div className="overflow-hidden rounded-[22px] border border-[#dce5f0] bg-white shadow-sm"><div className="border-b border-slate-100 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#C62839]/[.07] text-[#C62839]"><ReceiptText size={19}/></span><div><h2 className="text-base font-extrabold text-[#111A43]">Monthly fee transfer</h2><p className="mt-1 text-xs leading-5 text-slate-500">Choose the monthly invoice and submit its transfer receipt below.</p></div></div></div><div className="p-4 sm:p-5"><StudentMonthlyFees/></div></div>
+          <StudentBankInstructions/>
+          <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 p-4 sm:p-5"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#C62839]">Choose payment category</span><h3 className="mt-1 text-base font-black text-[#111A43]">Which fee are you paying?</h3><p className="mt-1 text-xs text-slate-500">Select the matching invoice type. Your receipt will be linked to that invoice for Finance review.</p>
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F2F4F9] p-1.5">
+                <button type="button" onClick={()=>setBankTransferType('registration')} aria-pressed={bankTransferType==='registration'} className={'rounded-lg px-3 py-3 text-left transition '+(bankTransferType==='registration'?'bg-white text-[#111A43] shadow-sm ring-1 ring-[#111A43]/10':'text-slate-500 hover:text-[#111A43]')}><span className="block text-xs font-extrabold">Registration fee</span><span className="mt-1 block text-[10px]">Programme / session</span></button>
+                <button type="button" onClick={()=>setBankTransferType('monthly')} aria-pressed={bankTransferType==='monthly'} className={'rounded-lg px-3 py-3 text-left transition '+(bankTransferType==='monthly'?'bg-white text-[#111A43] shadow-sm ring-1 ring-[#111A43]/10':'text-slate-500 hover:text-[#111A43]')}><span className="block text-xs font-extrabold">Monthly tuition</span><span className="mt-1 block text-[10px]">Billing month</span></button>
+              </div>
+            </div>
+            <div className="p-4 sm:p-5">
+              {bankTransferType==='registration' ? <StudentRegistrationTransfer showBankInstructions={false}/> : <StudentMonthlyFees/>}
+            </div>
+          </section>
         </div>}
         {activeSubTab === 'evidence' && (() => {
           const latestUnlinked = receiptRecords.find(receipt => !receipt.application_id);
