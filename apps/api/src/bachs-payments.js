@@ -37,6 +37,20 @@ studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  const {data:account,error:accountError}=await db.from('local_accounts').select('email,full_name').eq('id',req.actor.sub).maybeSingle();
  if(accountError)throw accountError;
  if(!account?.email)return res.status(409).json({error:'Add a valid email address to your student profile before paying online.'});
+ // Do not create another charge while this invoice already has an unresolved checkout.
+ // A pending or review attempt must be reconciled before a replacement session is allowed.
+ const {data:existingAttempt,error:existingAttemptError}=await db.from('upec_bachs_checkout_attempts')
+  .select('id,reference,status,checkout_url,created_at')
+  .eq('student_account_id',req.actor.sub).eq('invoice_type',invoiceType).eq('invoice_id',invoiceId)
+  .in('status',['pending','review']).order('created_at',{ascending:false}).limit(1).maybeSingle();
+ if(existingAttemptError)throw existingAttemptError;
+ if(existingAttempt)return res.status(409).json({
+  error:existingAttempt.status==='review'
+   ?'An earlier online payment needs Accounts review. Please check Payment History or contact Accounts before trying again.'
+   :'An online checkout is already in progress for this invoice. Return to Payment History and check its status before starting another payment.',
+  reference:existingAttempt.reference,
+  status:existingAttempt.status
+ });
  const appUrl=(process.env.STUDENT_APP_URL||process.env.WEB_APP_URL||'').replace(/\/$/,'');
  if(!appUrl)throw Object.assign(new Error('Student portal return URL is not configured.'),{status:503});
  // Validate gateway configuration before creating a checkout-attempt record.
