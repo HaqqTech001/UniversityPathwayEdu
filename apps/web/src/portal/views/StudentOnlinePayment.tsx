@@ -9,14 +9,16 @@ const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const money=(value:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(Number(value||0));
 
 export default function StudentOnlinePayment(){
- const [invoices,setInvoices]=useState<Invoice[]>([]);\n const [attempts,setAttempts]=useState<CheckoutAttempt[]>([]);
+ const [invoices,setInvoices]=useState<Invoice[]>([]);
+ const [attempts,setAttempts]=useState<CheckoutAttempt[]>([]);
  const [selected,setSelected]=useState('');
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const selectedInvoice=useMemo(()=>invoices.find(x=>x.type+':'+x.id===selected),[invoices,selected]);
- const totalOutstanding=invoices.reduce((sum,x)=>sum+Math.max(0,x.amount-x.paid),0);\n const unresolvedAttempts=useMemo(()=>attempts.filter(attempt=>attempt.status==='pending'||attempt.status==='review'),[attempts]);
+ const totalOutstanding=invoices.reduce((sum,x)=>sum+Math.max(0,x.amount-x.paid),0);
+ const unresolvedAttempts=useMemo(()=>attempts.filter(attempt=>attempt.status==='pending'||attempt.status==='review'),[attempts]);
  const load=async()=>{
   const token=getStudentToken();
   if(!token){setError('Sign in to view your outstanding invoices.');setLoading(false);return;}
