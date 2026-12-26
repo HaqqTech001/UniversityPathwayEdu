@@ -14,6 +14,14 @@ const getBachs=()=>{
 };
 export const studentBachsPayments=Router();
 studentBachsPayments.use(requireRole('student'));
+studentBachsPayments.get('/attempts',wrap(async(req,res)=>{
+ const {data,error}=await db.from('upec_bachs_checkout_attempts')
+  .select('id,invoice_type,invoice_id,amount_ngn,currency,reference,status,provider_payment_id,created_at,updated_at')
+  .eq('student_account_id',req.actor.sub)
+  .order('created_at',{ascending:false}).limit(100);
+ if(error)throw error;
+ res.json({attempts:data||[]});
+}));
 studentBachsPayments.post('/checkout',wrap(async(req,res)=>{
  const {invoiceType,invoiceId}=req.body||{};
  if(!['registration','monthly'].includes(invoiceType)||!validUuid(invoiceId))return res.status(400).json({error:'Choose a valid invoice.'});
