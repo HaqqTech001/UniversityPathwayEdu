@@ -244,7 +244,7 @@ export default function PaymentsTabView({
             {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
         {activeSubTab === 'online' && <StudentOnlinePayment />}
         {activeSubTab === 'history' && <StudentPaymentHistory />}
-        {activeSubTab === 'channels' && <div className="space-y-5"><StudentRegistrationTransfer/></div>}
+        {activeSubTab === 'channels' && <div className="space-y-5"><StudentRegistrationTransfer/><div className="rounded-2xl border border-[#dce5f0] bg-white p-4 sm:p-5"><div className="mb-4"><h2 className="text-base font-extrabold text-[#111A43]">Monthly fee transfers</h2><p className="mt-1 text-xs leading-5 text-slate-500">Submit transfer evidence against the correct monthly invoice. Finance verification is required before your balance changes.</p></div><StudentMonthlyFees/></div></div>}
         {activeSubTab === 'evidence' && (() => {
           const latestUnlinked = receiptRecords.find(receipt => !receipt.application_id);
           const pendingReceipt = latestUnlinked?.review_status === 'pending';
