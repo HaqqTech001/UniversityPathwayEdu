@@ -38,7 +38,7 @@ export default function StudentPaymentHistory(){
    const monthlyItems=(monthlyReceipts.receipts||[]).map((r:any)=>{
     const fee=fees.find((f:any)=>f.id===r.monthly_fee_id);
     const charge=Number(fee?.amount_due_ngn||0),paid=Number(fee?.amount_paid_ngn||0);
-    return {id:r.id,type:'monthly' as const,status:r.review_status==='approved'?'verified':r.review_status,programme_code:fee?.programme_code||'Monthly lesson',period:fee?.billing_month||'Monthly fee',invoiceAmount:charge,verifiedPaid:paid,outstanding:Math.max(0,charge-paid),created_at:r.created_at};
+    return {id:r.id,type:'monthly' as const,status:r.review_status==='approved'?'verified':r.review_status,programme_code:fee?.programme_code||'Monthly lesson',period:fee?.billing_month||'Monthly fee',invoiceAmount:charge,verifiedPaid:paid,outstanding:Math.max(0,charge-paid),created_at:r.created_at,rejectionReason:r.rejection_reason||null};
    });
    const appItems=(applicationReceipts.receipts||[]).map((r:ApplicationReceipt)=>{const appCharge=Number(r.amount_ngn||0);const hasSnapshot=appCharge>0;return {id:r.id,type:'application' as const,status:r.review_status,programme_code:'Application',period:'Application fee',invoiceAmount:hasSnapshot?appCharge:null,verifiedPaid:r.review_status==='verified'&&hasSnapshot?appCharge:null,outstanding:hasSnapshot?(r.review_status==='verified'?0:appCharge):null,created_at:r.created_at};});
    setPending([...registrationItems,...monthlyItems,...appItems].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));
