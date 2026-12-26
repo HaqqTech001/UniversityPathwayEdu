@@ -1193,7 +1193,7 @@ router.get('/finance/registration-invoices',wrap(async(req,res)=>{
  res.json({invoices});
 }));
 router.get('/finance/monthly-receipts',wrap(async(req,res)=>{
- const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
+ const {data,error}=await db.from('upec_monthly_payment_evidence').select('id,monthly_fee_id,review_status,rejection_reason,created_at').eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(100);
  if(error)throw error;
  res.json({receipts:data||[]});
 }));
