@@ -16,7 +16,8 @@ export default function StudentFeeStatement(){
  const {currentUser}=useAuth();
  const [entries,setEntries]=useState<Entry[]>([]),[payments,setPayments]=useState<Payment[]>([]);
  const [applicationFee,setApplicationFee]=useState<{amount_ngn:number;effective_month:string}|null>(null);
- const [applicationReceipt,setApplicationReceipt]=useState<ApplicationReceipt|null>(null);\n const [feeSchedule,setFeeSchedule]=useState<FeeSchedule|null>(null);
+ const [applicationReceipt,setApplicationReceipt]=useState<ApplicationReceipt|null>(null);
+ const [feeSchedule,setFeeSchedule]=useState<FeeSchedule|null>(null);
  const [loading,setLoading]=useState(true),[error,setError]=useState('');
  const load=async()=>{
   setLoading(true);setError('');
@@ -34,7 +35,8 @@ export default function StudentFeeStatement(){
    const [registration,monthly,ledger]=await Promise.all([r.json(),m.json(),p.json()]);
    const a:Entry[]=(registration.invoices||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.academic_session,dueOn:x.due_on||null,charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Registration'}));
    const b:Entry[]=(monthly.fees||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.billing_month,dueOn:x.due_on||null,charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Monthly tuition'}));
-   setEntries([...a,...b]);\n   if(scheduleResponse?.ok){const schedule=await scheduleResponse.json().catch(()=>null);setFeeSchedule(schedule&&Array.isArray(schedule.programmes)?schedule:null);}else setFeeSchedule(null);
+   setEntries([...a,...b]);
+   if(scheduleResponse?.ok){const schedule=await scheduleResponse.json().catch(()=>null);setFeeSchedule(schedule&&Array.isArray(schedule.programmes)?schedule:null);}else setFeeSchedule(null);
    setPayments((ledger.payments||[]).filter((x:Payment)=>Number(x.amount_ngn)>0&&x.id&&x.invoice_id&&x.recorded_at&&x.receipt_number&&x.receipt_status==='verified').sort((x:Payment,y:Payment)=>Date.parse(y.recorded_at)-Date.parse(x.recorded_at)));
    if(applicationFeeResponse?.ok){const feeData=await applicationFeeResponse.json().catch(()=>({}));setApplicationFee(feeData.fee&&Number(feeData.fee.amount_ngn)>0?feeData.fee:null);}else setApplicationFee(null);
    if(applicationReceiptsResponse?.ok){const receiptData=await applicationReceiptsResponse.json().catch(()=>({}));const latest=(receiptData.receipts||[]).slice().sort((x:ApplicationReceipt,y:ApplicationReceipt)=>Date.parse(y.created_at)-Date.parse(x.created_at))[0]||null;setApplicationReceipt(latest);}else setApplicationReceipt(null);
