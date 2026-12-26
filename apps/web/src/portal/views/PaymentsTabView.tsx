@@ -19,10 +19,10 @@ import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
 import StudentPaymentHistory from '../StudentPaymentHistory';
 import StudentFeeStatement from '../StudentFeeStatement';
-import StudentRegistrationFees from '../StudentRegistrationFees';
 import StudentMonthlyFees from '../StudentMonthlyFees';
 import StudentOnlinePayment from './StudentOnlinePayment';
 import StudentRegistrationTransfer from './StudentRegistrationTransfer';
+import StudentBankInstructions from '../StudentBankInstructions';
 
 interface PaymentsTabViewProps {
   currentUser: StudentUser;
@@ -51,6 +51,7 @@ export default function PaymentsTabView({
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+  const [bankTransferType, setBankTransferType] = useState<'registration' | 'monthly'>('registration');
   const [refreshKey, setRefreshKey] = useState(0);
   const [evidencePreview, setEvidencePreview] = useState('');
   const [bankAccount,setBankAccount]=useState<{bank_name:string;account_name:string;account_number:string}|null>(null);
@@ -199,7 +200,7 @@ export default function PaymentsTabView({
             {feeSummaryError?'N/A':feeSummary===null?'—':feeSummary.count===0?'N/A':formatNaira(feeSummary.paid)}
           </strong>
           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
-            <div className="bg-emerald-500 h-full rounded-full w-0" />
+            <div className="bg-emerald-500 h-full rounded-full transition-all duration-700" style={{width:(feeSummary&&feeSummary.total>0?Math.min(100,Math.max(0,feeSummary.paid/feeSummary.total*100)):0)+'%'}} />
           </div>
         </div>
 
@@ -221,21 +222,21 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Next Payment Due
           </span>
-          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">N/A</strong>
-          <span className="mt-1 block text-[10px] text-slate-500">No confirmed due date</span>
+          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">Not set</strong>
+          <span className="mt-1 block text-[10px] text-slate-500">Finance has not supplied a due date</span>
         </div>
       </div>
 
       <div className="mt-6 flex items-center gap-3"><span className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Finance workspaces</span><span className="h-px flex-1 bg-slate-200"/></div>
       </> : <header className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>navigateFinance('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Review your registration and monthly fee obligations.'})[activeSubTab]}</p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={()=>navigateFinance('overview')} aria-label="Back to finance overview" title="Back to finance overview" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111A43] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]"><ArrowLeft size={18}/></button><div className="min-w-0"><h1 className="truncate text-lg font-extrabold text-[#111A43] sm:text-xl">{({online:'Pay online',channels:'Bank transfer',history:'Payment history',evidence:'Application payment receipt',statement:'Fee structure & statement'})[activeSubTab]}</h1><p className="mt-0.5 text-xs text-slate-500">{({online:'Choose an outstanding invoice and complete your payment securely.',channels:'View the institution’s verified bank details and submit transfer evidence.',history:'A clear record of payments verified by the Finance Office.',evidence:'Submit and track application payment evidence.',statement:'Understand your programme charges, issued invoices, balances and verified receipts.'})[activeSubTab]}</p></div></div>
       </header>}
       {activeSubTab === 'overview' && <section aria-label="Finance workspaces" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {[
           {id:'online',title:'Pay online',description:'Pay an outstanding invoice using the secure online payment service.',icon:CreditCard,tone:'navy'},
           {id:'channels',title:'Bank transfer',description:'View verified bank details and submit transfer evidence.',icon:Building,tone:'red'},
           {id:'history',title:'Payment history',description:'Browse payments confirmed by the Finance Office.',icon:Clock,tone:'light'},
-          {id:'statement',title:'Fee statement',description:'Review registration and monthly charges.',icon:FileText,tone:'light'},
+          {id:'statement',title:'Fee structure',description:'Understand programme charges, invoices, billing periods and balances.',icon:FileText,tone:'light'},
           {id:'evidence',title:'Submit application receipt',description:'Upload and track your application payment evidence.',icon:UploadCloud,tone:'light'},
         ].map(action=>{const Icon=action.icon;return <button key={action.id} type="button" onClick={()=>navigateFinance(action.id as typeof activeSubTab)} className="group flex min-h-[142px] min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#111A43]/30 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C62839]/40 sm:min-h-[156px] sm:rounded-2xl sm:p-5">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F8FC] text-[#C62839]"><Icon size={19}/></span><strong className="mt-3 text-sm font-extrabold text-[#111A43]">{action.title}</strong><span className="mt-1 text-[11px] leading-5 text-slate-500 sm:text-xs">{action.description}</span><span className="mt-auto pt-3 text-[11px] font-bold text-[#C62839]">Open workspace <span aria-hidden="true">→</span></span>
@@ -244,7 +245,25 @@ export default function PaymentsTabView({
             {activeSubTab !== 'overview' && <section className="min-w-0 space-y-5">
         {activeSubTab === 'online' && <StudentOnlinePayment />}
         {activeSubTab === 'history' && <StudentPaymentHistory />}
-        {activeSubTab === 'channels' && <div className="space-y-5"><StudentRegistrationTransfer/></div>}
+        {activeSubTab === 'channels' && <div className="min-w-0 space-y-5">
+          <div className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#111A43] via-[#192958] to-[#293d79] p-5 text-white shadow-[0_18px_45px_rgba(17,26,67,.16)] sm:p-7">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/[.03]"/>
+            <div className="relative flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><span className="text-[10px] font-extrabold uppercase tracking-[.18em] text-[#f0cf8c]">Secure bank transfer</span><h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">One place for every transfer.</h2><p className="mt-2 text-sm leading-6 text-white/65">Check the official account details, choose the fee you're paying, and submit your evidence for Finance review.</p></div><span className="grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/10 text-[#f0cf8c]"><Building size={26}/></span></div>
+            <div className="relative mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-[10px] font-bold text-white/70"><span>01 · Confirm account</span><span>02 · Make transfer</span><span>03 · Submit receipt</span></div>
+          </div>
+          <StudentBankInstructions/>
+          <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 p-4 sm:p-5"><span className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#C62839]">Choose payment category</span><h3 className="mt-1 text-base font-black text-[#111A43]">Which fee are you paying?</h3><p className="mt-1 text-xs text-slate-500">Select the matching invoice type. Your receipt will be linked to that invoice for Finance review.</p>
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F2F4F9] p-1.5">
+                <button type="button" onClick={()=>setBankTransferType('registration')} aria-pressed={bankTransferType==='registration'} className={'rounded-lg px-3 py-3 text-left transition '+(bankTransferType==='registration'?'bg-white text-[#111A43] shadow-sm ring-1 ring-[#111A43]/10':'text-slate-500 hover:text-[#111A43]')}><span className="block text-xs font-extrabold">Registration fee</span><span className="mt-1 block text-[10px]">Programme / session</span></button>
+                <button type="button" onClick={()=>setBankTransferType('monthly')} aria-pressed={bankTransferType==='monthly'} className={'rounded-lg px-3 py-3 text-left transition '+(bankTransferType==='monthly'?'bg-white text-[#111A43] shadow-sm ring-1 ring-[#111A43]/10':'text-slate-500 hover:text-[#111A43]')}><span className="block text-xs font-extrabold">Monthly tuition</span><span className="mt-1 block text-[10px]">Billing month</span></button>
+              </div>
+            </div>
+            <div className="p-4 sm:p-5">
+              {bankTransferType==='registration' ? <StudentRegistrationTransfer showBankInstructions={false}/> : <StudentMonthlyFees/>}
+            </div>
+          </section>
+        </div>}
         {activeSubTab === 'evidence' && (() => {
           const latestUnlinked = receiptRecords.find(receipt => !receipt.application_id);
           const pendingReceipt = latestUnlinked?.review_status === 'pending';
@@ -286,7 +305,7 @@ export default function PaymentsTabView({
             </div>}
           </div>;
         })()}
-        {activeSubTab === 'statement' && <div className="space-y-5"><StudentFeeStatement/><StudentRegistrationFees/><StudentMonthlyFees/></div>}
+        {activeSubTab === 'statement' && <StudentFeeStatement/>}
       </section>}
     </div>
   );
