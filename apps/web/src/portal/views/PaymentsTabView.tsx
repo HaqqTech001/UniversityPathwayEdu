@@ -200,7 +200,7 @@ export default function PaymentsTabView({
             {feeSummaryError?'N/A':feeSummary===null?'—':feeSummary.count===0?'N/A':formatNaira(feeSummary.paid)}
           </strong>
           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
-            <div className="bg-emerald-500 h-full rounded-full w-0" />
+            <div className="bg-emerald-500 h-full rounded-full transition-all duration-700" style={{width:(feeSummary&&feeSummary.total>0?Math.min(100,Math.max(0,feeSummary.paid/feeSummary.total*100)):0)+'%'}} />
           </div>
         </div>
 
@@ -222,8 +222,8 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Next Payment Due
           </span>
-          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">N/A</strong>
-          <span className="mt-1 block text-[10px] text-slate-500">No confirmed due date</span>
+          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">Not set</strong>
+          <span className="mt-1 block text-[10px] text-slate-500">Finance has not supplied a due date</span>
         </div>
       </div>
 
