@@ -25,13 +25,19 @@ export default function StudentOnlinePayment(){
   setLoading(true);setError('');
   try{
    const headers={Authorization:'Bearer '+token};
-   const responses=await Promise.all([fetch(base+'/api/student/finance/registration-invoices',{headers}),fetch(base+'/api/student/finance/monthly-fees',{headers}),fetch(base+'/api/student/finance/bachs/attempts',{headers})]);
-   const data=await Promise.all(responses.map(async response=>{const body=await response.json().catch(()=>({}));if(!response.ok)throw Error(body.error||'Could not load invoices.');return body;}));
+   const [registrationResponse,monthlyResponse,attemptsResponse]=await Promise.all([
+    fetch(base+'/api/student/finance/registration-invoices',{headers}),
+    fetch(base+'/api/student/finance/monthly-fees',{headers}),
+    fetch(base+'/api/student/finance/bachs/attempts',{headers}).catch(()=>null)
+   ]);
+   const [registrationData,monthlyData]=await Promise.all([registrationResponse.json().catch(()=>({})),monthlyResponse.json().catch(()=>({}))]);
+   if(!registrationResponse.ok||!monthlyResponse.ok)throw Error(registrationData.error||monthlyData.error||'Could not load invoices.');
+   const data=[registrationData,monthlyData];
    const rows:Invoice[]=[
     ...(data[0].invoices||[]).map((x:any)=>({id:x.id,type:'registration' as const,label:x.programme_code+' · '+x.academic_session,amount:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),
     ...(data[1].fees||[]).map((x:any)=>({id:x.id,type:'monthly' as const,label:x.programme_code+' · '+x.billing_month,amount:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))
    ].filter(x=>Number.isFinite(x.amount)&&Number.isFinite(x.paid)&&x.amount>x.paid);
-   setInvoices(rows);setAttempts(responses[2].ok?((await responses[2].json().catch(()=>({}))).attempts||[]):[]);setSelected(current=>rows.some(x=>x.type+':'+x.id===current)?current:(rows[0]?rows[0].type+':'+rows[0].id:''));
+   setInvoices(rows);\n   if(attemptsResponse?.ok){const attemptData=await attemptsResponse.json().catch(()=>({}));setAttempts(Array.isArray(attemptData.attempts)?attemptData.attempts:[]);}else setAttempts([]);setSelected(current=>rows.some(x=>x.type+':'+x.id===current)?current:(rows[0]?rows[0].type+':'+rows[0].id:''));
   }catch(e){setError(e instanceof Error?e.message:'Could not load invoices.');}
   finally{setLoading(false);}
  };
