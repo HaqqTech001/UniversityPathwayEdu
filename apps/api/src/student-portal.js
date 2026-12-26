@@ -884,6 +884,33 @@ router.get('/application-payment/fee',wrap(async(req,res)=>{
  res.json({fee:{amount_ngn:Number(data.amount_ngn),effective_month:data.effective_month}});
 }));
 // Payment evidence is uploaded before application submission; receipt does not imply approval.
+// Published student fee schedule: effective-dated rates, distinct from invoices already issued.
+router.get('/finance/fee-schedule',wrap(async(req,res)=>{
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+ const effectiveMonth=parts.find(part=>part.type==='year')?.value+'-'+parts.find(part=>part.type==='month')?.value+'-01';
+ const [programmesResult,registrationResult,monthlyResult]=await Promise.all([
+  db.from('upec_academic_programmes').select('code,name,description,active,parent_code').eq('active',true).order('name'),
+  db.from('upec_registration_fee_rates').select('programme_code,amount_ngn,effective_month').lte('effective_month',effectiveMonth).order('effective_month',{ascending:false}).limit(1000),
+  db.from('upec_programme_fee_rates').select('programme_code,delivery_mode,study_track,monthly_amount_ngn,effective_month').lte('effective_month',effectiveMonth).order('effective_month',{ascending:false}).limit(2000)
+ ]);
+ if(programmesResult.error)throw programmesResult.error;
+ if(registrationResult.error)throw registrationResult.error;
+ if(monthlyResult.error)throw monthlyResult.error;
+ const latestRegistration=new Map();
+ for(const row of registrationResult.data||[])if(!latestRegistration.has(row.programme_code))latestRegistration.set(row.programme_code,row);
+ const latestMonthly=new Map();
+ for(const row of monthlyResult.data||[]){
+  const key=[row.programme_code,row.delivery_mode||'all',row.study_track||'all'].join(':');
+  if(!latestMonthly.has(key))latestMonthly.set(key,row);
+ }
+ const programmes=(programmesResult.data||[]).map(programme=>({
+  ...programme,
+  registrationFee:latestRegistration.get(programme.code)?{amount_ngn:Number(latestRegistration.get(programme.code).amount_ngn),effective_month:latestRegistration.get(programme.code).effective_month}:null,
+  monthlyRates:[...latestMonthly.values()].filter(rate=>rate.programme_code===programme.code).map(rate=>({delivery_mode:rate.delivery_mode||'all',study_track:rate.study_track||'all',amount_ngn:Number(rate.monthly_amount_ngn),effective_month:rate.effective_month}))
+ }));
+ const applicationRate=latestRegistration.get('APPLICATION');
+ res.json({effective_month:effectiveMonth,applicationFee:applicationRate?{amount_ngn:Number(applicationRate.amount_ngn),effective_month:applicationRate.effective_month}:null,programmes});
+}));
 router.get('/application-payment/receipts',wrap(async(req,res)=>{
  const {data,error}=await db.from('upec_application_payment_evidence')
   .select('id,review_status,application_id,amount_ngn,created_at')
