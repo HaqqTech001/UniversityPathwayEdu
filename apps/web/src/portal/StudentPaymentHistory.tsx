@@ -5,6 +5,7 @@ import {CheckCircle2,Clock3,Search,RefreshCw,ReceiptText,AlertCircle} from 'luci
 type Payment={id:string;type:'monthly'|'registration';programme_code:string;period:string;amount_ngn:number;reference:string;recorded_at:string};
 type CheckoutAttempt={id:string;invoice_type:'registration'|'monthly';invoice_id:string;amount_ngn:number;currency:string;reference:string;status:'pending'|'paid'|'failed'|'expired'|'review';provider_payment_id:string|null;created_at:string;updated_at:string};
 type PendingReceipt={id:string;type:'registration'|'monthly'|'application';status:string;programme_code:string;period:string;invoiceAmount:number;verifiedPaid:number;outstanding:number;created_at:string};
+type ApplicationReceipt={id:string;review_status:string;amount_ngn:number|null;created_at:string};
 const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(Number(n||0));
 const dateLabel=(value:string)=>{const date=new Date(value);return Number.isNaN(date.getTime())?'Date unavailable':date.toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'});};
 
@@ -39,8 +40,7 @@ export default function StudentPaymentHistory(){
     const charge=Number(fee?.amount_due_ngn||0),paid=Number(fee?.amount_paid_ngn||0);
     return {id:r.id,type:'monthly' as const,status:r.review_status==='approved'?'verified':r.review_status,programme_code:fee?.programme_code||'Monthly lesson',period:fee?.billing_month||'Monthly fee',invoiceAmount:charge,verifiedPaid:paid,outstanding:Math.max(0,charge-paid),created_at:r.created_at};
    });
-   const appCharge=Number(applicationFee.fee?.amount_ngn||0);
-   const appItems=(applicationReceipts.receipts||[]).map((r:any)=>({id:r.id,type:'application' as const,status:r.review_status,programme_code:'Application',period:'Application fee',invoiceAmount:appCharge,verifiedPaid:r.review_status==='verified'?appCharge:0,outstanding:r.review_status==='verified'?0:appCharge,created_at:r.created_at}));
+   const appItems=(applicationReceipts.receipts||[]).map((r:ApplicationReceipt)=>{const appCharge=Number(r.amount_ngn||0);const hasSnapshot=appCharge>0;return {id:r.id,type:'application' as const,status:r.review_status,programme_code:'Application',period:'Application fee',invoiceAmount:appCharge,verifiedPaid:r.review_status==='verified'&&hasSnapshot?appCharge:0,outstanding:r.review_status==='verified'?0:appCharge,created_at:r.created_at};});
    setPending([...registrationItems,...monthlyItems,...appItems].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)));
   }catch(e){setError(e instanceof Error?e.message:'Could not load payments.');}
   finally{setLoading(false);}
