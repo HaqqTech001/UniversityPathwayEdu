@@ -4,6 +4,7 @@ import {getStudentToken,useAuth} from '../context/AuthContext';
 
 type Entry={id:string;programme_code:string;status:string;charge:number;paid:number;period:string;dueOn?:string|null;category:'Registration'|'Monthly tuition'};
 type Payment={id:string;invoice_id:string;amount_ngn:number;reference:string;recorded_at:string;receipt_number:string;receipt_status:'verified';type:'registration'|'monthly';programme_code?:string;period?:string};
+type ApplicationReceipt={id:string;review_status:string;created_at:string};
 const money=(n:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(n);
 const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const escapeHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
@@ -12,16 +13,20 @@ const receiptNumber=(p:Payment)=>p.receipt_number;
 export default function StudentFeeStatement(){
  const {currentUser}=useAuth();
  const [entries,setEntries]=useState<Entry[]>([]),[payments,setPayments]=useState<Payment[]>([]);
+ const [applicationFee,setApplicationFee]=useState<{amount_ngn:number;effective_month:string}|null>(null);
+ const [applicationReceipt,setApplicationReceipt]=useState<ApplicationReceipt|null>(null);
  const [loading,setLoading]=useState(true),[error,setError]=useState('');
  const load=async()=>{
   setLoading(true);setError('');
   try{
    const token=getStudentToken();if(!token)throw Error('Sign in to view your statement.');
    const headers={Authorization:'Bearer '+token};
-   const [r,m,p]=await Promise.all([
+   const [r,m,p,applicationFeeResponse,applicationReceiptsResponse]=await Promise.all([
     fetch(base+'/api/student/finance/registration-invoices',{headers}),
     fetch(base+'/api/student/finance/monthly-fees',{headers}),
-    fetch(base+'/api/student/finance/payments',{headers})
+    fetch(base+'/api/student/finance/payments',{headers}),
+    fetch(base+'/api/student/application-payment/fee',{headers}).catch(()=>null),
+    fetch(base+'/api/student/application-payment/receipts',{headers}).catch(()=>null)
    ]);
    if(!r.ok||!m.ok||!p.ok)throw Error('Unable to load your complete fee statement and payment records.');
    const [registration,monthly,ledger]=await Promise.all([r.json(),m.json(),p.json()]);
@@ -29,6 +34,8 @@ export default function StudentFeeStatement(){
    const b:Entry[]=(monthly.fees||[]).map((x:any)=>({id:x.id,programme_code:x.programme_code,period:x.billing_month,dueOn:x.due_on||null,charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),status:x.status,category:'Monthly tuition'}));
    setEntries([...a,...b]);
    setPayments((ledger.payments||[]).filter((x:Payment)=>Number(x.amount_ngn)>0&&x.id&&x.invoice_id&&x.recorded_at&&x.receipt_number&&x.receipt_status==='verified').sort((x:Payment,y:Payment)=>Date.parse(y.recorded_at)-Date.parse(x.recorded_at)));
+   if(applicationFeeResponse?.ok){const feeData=await applicationFeeResponse.json().catch(()=>({}));setApplicationFee(feeData.fee&&Number(feeData.fee.amount_ngn)>0?feeData.fee:null);}else setApplicationFee(null);
+   if(applicationReceiptsResponse?.ok){const receiptData=await applicationReceiptsResponse.json().catch(()=>({}));const latest=(receiptData.receipts||[]).slice().sort((x:ApplicationReceipt,y:ApplicationReceipt)=>Date.parse(y.created_at)-Date.parse(x.created_at))[0]||null;setApplicationReceipt(latest);}else setApplicationReceipt(null);
   }catch(e){setError(e instanceof Error?e.message:'Unable to load statement.');}finally{setLoading(false);}
  };
  useEffect(()=>{void load();},[]);
@@ -100,6 +107,10 @@ export default function StudentFeeStatement(){
     <div className="mt-5 rounded-2xl border border-white/10 bg-black/[.12] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold text-white">Your payment progress</p><p className="mt-1 text-[10px] text-white/50">{loading?'Calculating…':progress+'% of issued charges paid'}</p></div><strong className="text-lg font-black tabular-nums text-[#f1d99f]">{loading?'—':progress+'%'}</strong></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#D5A75B] to-emerald-300 transition-all duration-700" style={{width:progress+'%'}}/></div></div>
    </div>
   </div>
+  <section className="overflow-hidden rounded-[22px] border border-[#dce5f0] bg-white shadow-sm">
+   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#D5A75B]/15 text-[#8A6423]"><FileText size={18}/></span><div><h3 className="text-sm font-black text-[#111A43]">Application fee</h3><p className="mt-1 text-[10px] text-slate-500">Separate from programme registration and monthly tuition charges.</p></div></div>{applicationReceipt&&<span className={'rounded-full px-2.5 py-1 text-[9px] font-extrabold capitalize '+(applicationReceipt.review_status==='verified'?'bg-emerald-50 text-emerald-700':applicationReceipt.review_status==='rejected'?'bg-rose-50 text-rose-700':'bg-amber-50 text-amber-800')}>{applicationReceipt.review_status==='verified'?'Verified':applicationReceipt.review_status==='rejected'?'Rejected':'Under review'}</span>}</div>
+   <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5"><div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Official application fee</p><p className="mt-1 text-xl font-black tabular-nums text-[#111A43]">{applicationFee?money(applicationFee.amount_ngn):'Not configured'}</p><p className="mt-1 text-[10px] text-slate-500">{applicationFee?'Effective '+new Date(applicationFee.effective_month+'T00:00:00').toLocaleDateString('en-NG',{month:'long',year:'numeric'}):'Contact Admissions for the current fee.'}</p></div><div className="max-w-[230px] text-right"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Latest receipt submission</p><p className="mt-1 text-xs font-extrabold text-[#111A43]">{applicationReceipt?new Date(applicationReceipt.created_at).toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'}):'No submission found'}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">Application fee is tracked separately and does not alter your programme invoice balance.</p></div></div>
+  </section>
   <div className="grid gap-3 sm:grid-cols-2">
    <div className="flex items-start gap-3 rounded-2xl border border-[#dce5f0] bg-white p-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#111A43]/[.07] text-[#111A43]"><CalendarDays size={18}/></span><div><p className="text-xs font-extrabold text-[#111A43]">Billing clarity</p><p className="mt-1 text-[11px] leading-5 text-slate-500">Each invoice shows its academic session or billing month, due date when supplied, and current balance.</p></div></div>
    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-700"><CheckCircle2/></span><div><p className="text-xs font-extrabold text-emerald-900">Finance-verified records</p><p className="mt-1 text-[11px] leading-5 text-emerald-800/80">Only payments approved and recorded by Finance reduce your balance or qualify for an official receipt.</p></div></div>
