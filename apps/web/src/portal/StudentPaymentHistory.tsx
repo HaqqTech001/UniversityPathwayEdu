@@ -49,7 +49,7 @@ export default function StudentPaymentHistory(){
  const verifiedTotal=payments.reduce((sum,p)=>sum+Number(p.amount_ngn||0),0);
  const pendingCount=pending.filter(p=>p.status==='pending').length;
  const rejectedCount=pending.filter(p=>p.status==='rejected').length;
- const checkoutPendingCount=checkouts.filter(a=>a.status==='pending').length;
+ const checkoutPendingCount=checkouts.filter(a=>a.status==='pending'||a.status==='review').length;
  const visiblePayments=useMemo(()=>payments.filter(p=>(filter==='all'||filter==='verified')&&[p.programme_code,p.period,p.reference,p.type].join(' ').toLowerCase().includes(search.toLowerCase())),[payments,filter,search]);
  const visibleCheckouts=useMemo(()=>checkouts.filter(a=>{
   const status=a.status==='review'?'pending':a.status;
