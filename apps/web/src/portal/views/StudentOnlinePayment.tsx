@@ -4,7 +4,7 @@ import {startUpecProcessing} from '../../lib/upecProcessing';
 import {ArrowUpRight,CheckCircle2,Clock3,CreditCard,LockKeyhole,RefreshCw,ShieldCheck,Wallet,ReceiptText,AlertCircle,ArrowRight,Building2} from 'lucide-react';
 
 type Invoice={id:string;label:string;type:'registration'|'monthly';amount:number;paid:number};
-type CheckoutAttempt={id:string;reference:string;status:'pending'|'paid'|'failed'|'expired'|'review';amount_ngn:number;created_at:string};
+type CheckoutAttempt={id:string;invoice_type:'registration'|'monthly';invoice_id:string;reference:string;status:'pending'|'paid'|'failed'|'expired'|'review';amount_ngn:number;created_at:string};
 const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const money=(value:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(Number(value||0));
 
@@ -18,7 +18,7 @@ export default function StudentOnlinePayment(){
  const [notice,setNotice]=useState('');
  const selectedInvoice=useMemo(()=>invoices.find(x=>x.type+':'+x.id===selected),[invoices,selected]);
  const totalOutstanding=invoices.reduce((sum,x)=>sum+Math.max(0,x.amount-x.paid),0);
- const unresolvedAttempts=useMemo(()=>attempts.filter(attempt=>attempt.status==='pending'||attempt.status==='review'),[attempts]);
+ const unresolvedAttempts=useMemo(()=>attempts.filter(attempt=>selectedInvoice&&attempt.invoice_type===selectedInvoice.type&&attempt.invoice_id===selectedInvoice.id&&(attempt.status==='pending'||attempt.status==='review')),[attempts,selectedInvoice]);
  const load=async()=>{
   const token=getStudentToken();
   if(!token){setError('Sign in to view your outstanding invoices.');setLoading(false);return;}
@@ -37,7 +37,8 @@ export default function StudentOnlinePayment(){
     ...(data[0].invoices||[]).map((x:any)=>({id:x.id,type:'registration' as const,label:x.programme_code+' · '+x.academic_session,amount:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),
     ...(data[1].fees||[]).map((x:any)=>({id:x.id,type:'monthly' as const,label:x.programme_code+' · '+x.billing_month,amount:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))
    ].filter(x=>Number.isFinite(x.amount)&&Number.isFinite(x.paid)&&x.amount>x.paid);
-   setInvoices(rows);\n   if(attemptsResponse?.ok){const attemptData=await attemptsResponse.json().catch(()=>({}));setAttempts(Array.isArray(attemptData.attempts)?attemptData.attempts:[]);}else setAttempts([]);setSelected(current=>rows.some(x=>x.type+':'+x.id===current)?current:(rows[0]?rows[0].type+':'+rows[0].id:''));
+   setInvoices(rows);
+   if(attemptsResponse?.ok){const attemptData=await attemptsResponse.json().catch(()=>({}));setAttempts(Array.isArray(attemptData.attempts)?attemptData.attempts:[]);}else setAttempts([]);setSelected(current=>rows.some(x=>x.type+':'+x.id===current)?current:(rows[0]?rows[0].type+':'+rows[0].id:''));
   }catch(e){setError(e instanceof Error?e.message:'Could not load invoices.');}
   finally{setLoading(false);}
  };
