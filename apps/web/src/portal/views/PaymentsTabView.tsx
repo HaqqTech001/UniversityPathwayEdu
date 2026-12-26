@@ -89,7 +89,7 @@ export default function PaymentsTabView({
     return ()=>controller.abort();
   },[receiptReload]);
 
-  const [feeSummary,setFeeSummary]=useState<{total:number;paid:number;count:number}|null>(null);
+  const [feeSummary,setFeeSummary]=useState<{total:number;paid:number;count:number;nextDueDate:string|null}|null>(null);
   const [feeSummaryError,setFeeSummaryError]=useState('');
   useEffect(()=>{
     const token=getStudentToken();
@@ -103,8 +103,10 @@ export default function PaymentsTabView({
       if(!response.ok)throw Error(data.error||'Could not load programme fees.');
       return data;
     })).then(([registration,monthly])=>{
-      const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))];
-      if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length});setFeeSummaryError('');}
+      const invoices=[...(registration.invoices||[]).map((x:any)=>({charge:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn),dueOn:x.due_on||null})),...(monthly.fees||[]).map((x:any)=>({charge:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn),dueOn:x.due_on||null}))];
+      const today=new Date();today.setHours(0,0,0,0);
+      const nextDueDate=invoices.filter(x=>x.dueOn&&Number.isFinite(Date.parse(x.dueOn))&&x.charge>x.paid&&new Date(x.dueOn+'T00:00:00').getTime()>=today.getTime()).map(x=>x.dueOn as string).sort((a,b)=>Date.parse(a)-Date.parse(b))[0]||null;
+      if(!controller.signal.aborted){setFeeSummary({total:invoices.reduce((n,x)=>n+(Number.isFinite(x.charge)?x.charge:0),0),paid:invoices.reduce((n,x)=>n+(Number.isFinite(x.paid)?x.paid:0),0),count:invoices.length,nextDueDate});setFeeSummaryError('');}
     }).catch(error=>{if(!controller.signal.aborted)setFeeSummaryError(error instanceof Error?error.message:'Unable to load fee summary.');});
     return ()=>controller.abort();
   },[refreshKey]);
@@ -222,8 +224,8 @@ export default function PaymentsTabView({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
             Next Payment Due
           </span>
-          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">Not set</strong>
-          <span className="mt-1 block text-[10px] text-slate-500">Finance has not supplied a due date</span>
+          <strong className="mt-1 block text-base font-extrabold text-[#111A43] sm:text-lg">{feeSummaryError?'N/A':feeSummary?.nextDueDate?new Date(feeSummary.nextDueDate+'T00:00:00').toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'}):'Not set'}</strong>
+          <span className="mt-1 block text-[10px] text-slate-500">{feeSummaryError?'Due date unavailable':feeSummary?.nextDueDate?'Earliest upcoming outstanding invoice':'No upcoming due date supplied'}</span>
         </div>
       </div>
 
@@ -279,7 +281,7 @@ export default function PaymentsTabView({
                 {bankAccount?<><div className="relative mt-5 rounded-xl border border-white/10 bg-white/[.07] p-3.5 backdrop-blur-sm sm:p-4"><p className="text-[9px] font-bold uppercase tracking-[.18em] text-white/55">Account number</p><div className="mt-1.5 flex min-w-0 items-center justify-between gap-2"><p className="min-w-0 break-all font-mono text-[clamp(1.15rem,4vw,1.65rem)] font-black tracking-[.12em] text-white">{bankAccount.account_number}</p><button type="button" onClick={()=>void copyBankDetail('number',bankAccount.account_number)} aria-label="Copy account number" title="Copy account number" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d5a75b]">{copiedBankDetail==='number'?<Check size={16}/>:<Copy size={15}/>}</button></div></div>
                   <div className="relative mt-3 grid min-w-0 grid-cols-2 gap-3"><div className="min-w-0"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-white/50">Bank</p><div className="mt-1 flex min-w-0 items-center gap-1.5"><p className="min-w-0 break-words text-xs font-bold text-white sm:text-sm">{bankAccount.bank_name}</p><button type="button" onClick={()=>void copyBankDetail('bank',bankAccount.bank_name)} aria-label="Copy bank name" title="Copy bank name" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-white/70 transition hover:bg-white/10 hover:text-white">{copiedBankDetail==='bank'?<Check size={13}/>:<Copy size={12}/>}</button></div></div><div className="min-w-0"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-white/50">Account name</p><div className="mt-1 flex min-w-0 items-center gap-1.5"><p className="min-w-0 break-words text-xs font-bold text-white sm:text-sm">{bankAccount.account_name}</p><button type="button" onClick={()=>void copyBankDetail('name',bankAccount.account_name)} aria-label="Copy account name" title="Copy account name" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-white/70 transition hover:bg-white/10 hover:text-white">{copiedBankDetail==='name'?<Check size={13}/>:<Copy size={12}/>}</button></div></div></div>
                   <div className="relative mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3"><span className="text-[9px] font-semibold uppercase tracking-[.16em] text-white/45">University Pathway · Admissions</span><span className="text-[9px] font-extrabold uppercase tracking-[.18em] text-[#e9c77e]">Secure transfer</span></div>{copiedBankDetail&&<p role="status" className="relative mt-2 text-[10px] font-semibold text-[#f4d995]">✓ {copiedBankDetail==='number'?'Account number':copiedBankDetail==='name'?'Account name':'Bank name'} copied</p>}</>:<div className="relative mt-5 rounded-xl border border-white/15 bg-white/[.07] p-4"><p className="text-xs leading-5 text-white/80">{bankError||'Loading verified bank details…'}</p></div>}
-                <p className="relative mt-4 text-[10px] leading-5 text-white/55">Transfer the exact application fee. Use the copy icons to avoid typing errors, then upload your receipt for Finance verification.</p>
+                <div className="relative mt-4 rounded-xl border border-[#f0d28d]/20 bg-[#f0d28d]/[.08] p-3"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#f1d99f]/70">Official application fee</p><p className="mt-1 text-xl font-black tabular-nums text-white">{applicationFee?formatNaira(applicationFee.amount_ngn):applicationFeeError?'Unavailable': 'Loading fee…'}</p><p className="mt-1 text-[9px] leading-4 text-white/55">{applicationFee?'Effective '+new Date(applicationFee.effective_month+'T00:00:00').toLocaleDateString('en-NG',{month:'long',year:'numeric'}):applicationFeeError?'Contact Admissions before transferring.':'Fetching the approved fee from Admissions.'}</p></div><p className="relative mt-3 text-[10px] leading-5 text-white/55">Use the copy icons to avoid typing errors, then upload your receipt for Finance verification.</p>
               </article>
               <article className="relative flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-dashed border-slate-300 bg-gradient-to-br from-[#f8f9fc] to-[#edf1f8] p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-2.5"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-[#111A43]"><CreditCard size={19}/></span><div><p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-slate-400">Payment method 02</p><h4 className="mt-0.5 text-sm font-extrabold text-[#111A43]">Online payment</h4></div></div><span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider text-amber-800">Coming soon</span></div>
