@@ -15,7 +15,7 @@ export default function StudentPaymentHistory(){
  const [error,setError]=useState('');
  const [loading,setLoading]=useState(true);
  const [search,setSearch]=useState('');
- const [filter,setFilter]=useState<'all'|'verified'|'pending'|'rejected'>('all');
+ const [filter,setFilter]=useState<'all'|'verified'|'pending'|'rejected'|'failed'>('all');
  const load=async()=>{
   setLoading(true);setError('');
   try{
@@ -52,7 +52,7 @@ export default function StudentPaymentHistory(){
  const checkoutPendingCount=checkouts.filter(a=>a.status==='pending'||a.status==='review').length;
  const visiblePayments=useMemo(()=>payments.filter(p=>(filter==='all'||filter==='verified')&&[p.programme_code,p.period,p.reference,p.type].join(' ').toLowerCase().includes(search.toLowerCase())),[payments,filter,search]);
  const visibleCheckouts=useMemo(()=>checkouts.filter(a=>{
-  const status=a.status==='review'?'pending':a.status;
+  const status=a.status==='review'?'pending':a.status==='expired'?'failed':a.status;
   return (filter==='all'||filter===status)&&[a.reference,a.invoice_type,a.status,a.provider_payment_id||''].join(' ').toLowerCase().includes(search.toLowerCase());
  }),[checkouts,filter,search]);
  const visibleReceipts=useMemo(()=>pending.filter(p=>{
@@ -74,7 +74,7 @@ export default function StudentPaymentHistory(){
   <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
     <label className="relative min-w-0 flex-1"><Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search reference, programme or period…" className="w-full rounded-xl border border-slate-200 bg-[#F7F8FC] py-3 pl-9 pr-3 text-sm outline-none transition focus:border-[#111A43] focus:ring-2 focus:ring-[#111A43]/10"/></label>
-    <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1" aria-label="Filter payment history">{(['all','verified','pending','rejected'] as const).map(item=><button key={item} type="button" onClick={()=>setFilter(item)} className={'shrink-0 rounded-lg px-3 py-2 text-[11px] font-bold capitalize transition '+(filter===item?'bg-white text-[#111A43] shadow-sm':'text-slate-500 hover:text-[#111A43]')}>{item==='all'?'All activity':item}</button>)}</div>
+    <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1" aria-label="Filter payment history">{(['all','verified','pending','rejected','failed'] as const).map(item=><button key={item} type="button" onClick={()=>setFilter(item)} className={'shrink-0 rounded-lg px-3 py-2 text-[11px] font-bold capitalize transition '+(filter===item?'bg-white text-[#111A43] shadow-sm':'text-slate-500 hover:text-[#111A43]')}>{item==='all'?'All activity':item}</button>)}</div>
    </div>
   </div>
   {error&&<p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
