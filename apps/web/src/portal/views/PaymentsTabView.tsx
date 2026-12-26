@@ -195,7 +195,7 @@ export default function PaymentsTabView({
               Amount Paid
             </span>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-              {feeSummary?.count ? 'Recorded payments' : 'Awaiting invoices'}
+              {feeSummary?.paid>0 ? 'Verified payments' : 'No verified payments'}
             </span>
           </div>
           <strong className="mt-1 block break-words text-base font-extrabold tabular-nums text-emerald-700 sm:text-lg">
