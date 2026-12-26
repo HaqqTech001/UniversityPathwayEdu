@@ -198,7 +198,8 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
   return {provider:'ALOC Station',questions:asArray(result.data).map(normalizeAlocQuestion),pagination:result.pagination||null};
  }
  if(provider==='eduvate'){
-  const examKey=reqExam.aloc==='waec'?'waec':reqExam.aloc==='neco'?'neco':'utme';
+  const examKey=reqExam.aloc==='waec'?'waec':reqExam.aloc==='neco'?'neco':reqExam.aloc==='jamb'?'utme':null;
+  if(!examKey)return {provider:'EDUVATE',unsupportedSubject:true,questions:[],pagination:null};
   const paper=await findEduvatePaper(subject,year,examKey);
   if(!paper)return {provider:'EDUVATE',unsupportedSubject:true,questions:[],pagination:null};
   const offset=cursor?Math.max(0,Number.parseInt(cursor,10)||0):0;
