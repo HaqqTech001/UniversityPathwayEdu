@@ -87,16 +87,18 @@ export default function StudentRegistrationTransfer({ showBankInstructions = tru
   const balance = selected
     ? Number(selected.fee_amount_ngn) - Number(selected.amount_paid_ngn)
     : 0;
+  const pendingInvoiceIds = new Set(receipts.filter((receipt) => receipt.review_status === 'pending').map((receipt) => receipt.invoice_id));
   const outstandingInvoices = invoices.filter(
-    (invoice) => Number(invoice.fee_amount_ngn) > Number(invoice.amount_paid_ngn) && invoice.status !== 'paid',
+    (invoice) => Number(invoice.fee_amount_ngn) > Number(invoice.amount_paid_ngn) && invoice.status !== 'paid' && !pendingInvoiceIds.has(invoice.id),
   );
+  const selectedReceiptPending = Boolean(invoiceId && pendingInvoiceIds.has(invoiceId));
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     setSuccess('');
-    if (!selected || !file) {
-      setError('Select an outstanding registration invoice and attach your receipt.');
+    if (!selected || !file || selectedReceiptPending) {
+      setError(selectedReceiptPending ? 'A receipt for this invoice is already awaiting Finance review. Please wait for the review result before submitting another.' : 'Select an outstanding registration invoice and attach your receipt.');
       return;
     }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
@@ -174,7 +176,7 @@ export default function StudentRegistrationTransfer({ showBankInstructions = tru
         {loading ? (
           <p className="mt-5 text-xs text-slate-500">Loading registration invoices…</p>
         ) : outstandingInvoices.length === 0 ? (
-          <p className="mt-5 rounded-xl bg-emerald-50 p-4 text-xs text-emerald-800">No outstanding registration invoice is available for receipt submission.</p>
+          <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-900">{invoices.some((invoice) => pendingInvoiceIds.has(invoice.id)) ? 'Your receipt for this registration invoice is already with Finance for review. You can submit another only if Finance rejects the previous receipt.' : 'No outstanding registration invoice is available for receipt submission.'}</p>
         ) : (
           <form onSubmit={submit} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="text-xs font-bold text-[#111A43] sm:col-span-2">
@@ -212,7 +214,7 @@ export default function StudentRegistrationTransfer({ showBankInstructions = tru
               {file&&<div className="mt-3 min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-[#F7F8FC] p-3"><div className="flex min-w-0 items-center justify-between gap-2"><span className="min-w-0 break-all text-xs font-bold text-[#111A43]">{file.name}</span><button type="button" onClick={()=>setFile(null)} aria-label="Remove selected receipt" className="shrink-0 rounded-lg p-2 text-rose-600 hover:bg-rose-50"><X size={16}/></button></div>{file.type.startsWith('image/')?<img src={filePreview} alt="Selected transfer receipt preview" className="mt-3 max-h-64 w-full rounded-lg bg-white object-contain"/>:<iframe title="Selected transfer receipt PDF preview" src={filePreview} className="mt-3 h-64 w-full max-w-full rounded-lg border border-slate-200 bg-white"/>}</div>}
             </div>
             <div className="sm:col-span-2">
-              <button disabled={busy || !selected || !file} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#111A43] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">
+              <button disabled={busy || !selected || !file || selectedReceiptPending} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#111A43] px-5 py-3 text-xs font-bold text-white disabled:opacity-50">
                 <UploadCloud size={15} />{busy ? 'Uploading securely…' : 'Submit receipt for verification'}
               </button>
             </div>
