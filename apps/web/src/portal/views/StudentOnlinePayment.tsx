@@ -4,31 +4,32 @@ import {startUpecProcessing} from '../../lib/upecProcessing';
 import {ArrowUpRight,CheckCircle2,Clock3,CreditCard,LockKeyhole,RefreshCw,ShieldCheck,Wallet,ReceiptText,AlertCircle,ArrowRight,Building2} from 'lucide-react';
 
 type Invoice={id:string;label:string;type:'registration'|'monthly';amount:number;paid:number};
+type CheckoutAttempt={id:string;reference:string;status:'pending'|'paid'|'failed'|'expired'|'review';amount_ngn:number;created_at:string};
 const base=(import.meta.env.VITE_API_URL||'').replace(/\/$/,'');
 const money=(value:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(Number(value||0));
 
 export default function StudentOnlinePayment(){
- const [invoices,setInvoices]=useState<Invoice[]>([]);
+ const [invoices,setInvoices]=useState<Invoice[]>([]);\n const [attempts,setAttempts]=useState<CheckoutAttempt[]>([]);
  const [selected,setSelected]=useState('');
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const selectedInvoice=useMemo(()=>invoices.find(x=>x.type+':'+x.id===selected),[invoices,selected]);
- const totalOutstanding=invoices.reduce((sum,x)=>sum+Math.max(0,x.amount-x.paid),0);
+ const totalOutstanding=invoices.reduce((sum,x)=>sum+Math.max(0,x.amount-x.paid),0);\n const unresolvedAttempts=useMemo(()=>attempts.filter(attempt=>attempt.status==='pending'||attempt.status==='review'),[attempts]);
  const load=async()=>{
   const token=getStudentToken();
   if(!token){setError('Sign in to view your outstanding invoices.');setLoading(false);return;}
   setLoading(true);setError('');
   try{
    const headers={Authorization:'Bearer '+token};
-   const responses=await Promise.all([fetch(base+'/api/student/finance/registration-invoices',{headers}),fetch(base+'/api/student/finance/monthly-fees',{headers})]);
+   const responses=await Promise.all([fetch(base+'/api/student/finance/registration-invoices',{headers}),fetch(base+'/api/student/finance/monthly-fees',{headers}),fetch(base+'/api/student/finance/bachs/attempts',{headers})]);
    const data=await Promise.all(responses.map(async response=>{const body=await response.json().catch(()=>({}));if(!response.ok)throw Error(body.error||'Could not load invoices.');return body;}));
    const rows:Invoice[]=[
     ...(data[0].invoices||[]).map((x:any)=>({id:x.id,type:'registration' as const,label:x.programme_code+' · '+x.academic_session,amount:Number(x.fee_amount_ngn),paid:Number(x.amount_paid_ngn)})),
     ...(data[1].fees||[]).map((x:any)=>({id:x.id,type:'monthly' as const,label:x.programme_code+' · '+x.billing_month,amount:Number(x.amount_due_ngn),paid:Number(x.amount_paid_ngn)}))
    ].filter(x=>Number.isFinite(x.amount)&&Number.isFinite(x.paid)&&x.amount>x.paid);
-   setInvoices(rows);setSelected(current=>rows.some(x=>x.type+':'+x.id===current)?current:(rows[0]?rows[0].type+':'+rows[0].id:''));
+   setInvoices(rows);setAttempts(responses[2].ok?((await responses[2].json().catch(()=>({}))).attempts||[]):[]);setSelected(current=>rows.some(x=>x.type+':'+x.id===current)?current:(rows[0]?rows[0].type+':'+rows[0].id:''));
   }catch(e){setError(e instanceof Error?e.message:'Could not load invoices.');}
   finally{setLoading(false);}
  };
@@ -40,7 +41,7 @@ export default function StudentOnlinePayment(){
  },[]);
  const pay=async()=>{
   const [type,id]=selected.split(':');
-  if(!type||!id)return;
+  if(!type||!id||unresolvedAttempts.length)return;
   const token=getStudentToken();
   if(!token){setError('Sign in before starting checkout.');return;}
   const processing=startUpecProcessing('Preparing your secure payment checkout…');setBusy(true);setError('');setNotice('');
@@ -67,6 +68,7 @@ export default function StudentOnlinePayment(){
     <div className="p-3 sm:px-5"><div className="flex items-center gap-1.5 text-[10px] font-bold text-white/55"><CheckCircle2 size={12}/> Confirmation</div><p className="mt-1 text-xs font-bold text-white">Server verified</p></div>
    </div>
   </div>
+  {unresolvedAttempts.length>0&&<div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-amber-700"><Clock3 size={17}/></span><div className="min-w-0"><h3 className="text-sm font-extrabold text-amber-950">An earlier online payment is still unresolved</h3><p className="mt-1 text-xs leading-5 text-amber-900">A new checkout is paused to protect you from duplicate charges. Wait for provider confirmation or Accounts review before paying this invoice again.</p><div className="mt-3 space-y-2">{unresolvedAttempts.map(attempt=><div key={attempt.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white/80 px-3 py-2"><span className="font-mono text-[10px] font-bold text-amber-950">{attempt.reference}</span><span className="text-[10px] font-bold text-amber-800">{attempt.status==='review'?'Needs Accounts review':'Awaiting confirmation'}</span></div>)}</div><p className="mt-2 text-[10px] text-amber-800">You can review the attempt under Payment History.</p></div></div>}
   {notice&&<div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"><Clock3 size={15} className="mt-0.5 shrink-0"/>{notice}</div>}
   <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)]">
    <div className="min-w-0 rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
