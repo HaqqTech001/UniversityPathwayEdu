@@ -1268,7 +1268,7 @@ router.post('/finance/monthly-receipts/confirm',wrap(async(req,res)=>{
 router.get('/finance/monthly-fees',wrap(async(req,res)=>{
  const fees=[];
  for(let offset=0;;offset+=1000){
-  const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).range(offset,offset+999);
+  const {data,error}=await db.from('upec_student_monthly_fees').select('id,programme_code,delivery_mode,study_track,billing_month,due_on,amount_due_ngn,amount_paid_ngn,status').eq('student_account_id',req.actor.sub).order('billing_month',{ascending:false}).range(offset,offset+999);
   if(error)throw error;
   const batch=data||[];fees.push(...batch);
   if(batch.length<1000)break;
