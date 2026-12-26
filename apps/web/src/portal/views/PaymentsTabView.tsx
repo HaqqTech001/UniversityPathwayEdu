@@ -19,7 +19,6 @@ import { StudentUser } from '../../context/AuthContext';
 import { getStudentToken } from '../../context/AuthContext';
 import StudentPaymentHistory from '../StudentPaymentHistory';
 import StudentFeeStatement from '../StudentFeeStatement';
-import StudentRegistrationFees from '../StudentRegistrationFees';
 import StudentMonthlyFees from '../StudentMonthlyFees';
 import StudentOnlinePayment from './StudentOnlinePayment';
 import StudentRegistrationTransfer from './StudentRegistrationTransfer';
@@ -294,7 +293,7 @@ export default function PaymentsTabView({
             </div>}
           </div>;
         })()}
-        {activeSubTab === 'statement' && <div className="space-y-5"><StudentFeeStatement/><StudentRegistrationFees/><StudentMonthlyFees/></div>}
+        {activeSubTab === 'statement' && <StudentFeeStatement/>}
       </section>}
     </div>
   );
