@@ -78,6 +78,17 @@ const fieldMap: Record<string, { key: string; label: string; type: string; optio
   ],
 };
 
+const formatAcademicDate=(value:string)=>{
+  if(!value)return '—';
+  const parsed=new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)?value+'T12:00:00+01:00':value);
+  return Number.isNaN(parsed.getTime())?value:new Intl.DateTimeFormat('en-NG',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'}).format(parsed);
+};
+const formatAcademicDateTime=(value:string)=>{
+  if(!value)return '—';
+  const parsed=new Date(value);
+  return Number.isNaN(parsed.getTime())?value:new Intl.DateTimeFormat('en-NG',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Lagos'}).format(parsed);
+};
+
 const toast = (message: string, kind: 'info' | 'error' | 'success' = 'info') =>
   window.dispatchEvent(new CustomEvent('upec-admin-toast', { detail: { message, kind } }));
 
@@ -849,12 +860,12 @@ export default function AdminAcademicPage() {
                     <div key={row.id} className="w-full py-3 flex items-center justify-between gap-4 text-left hover:bg-slate-50">
                       <div>
                         <button type="button" onClick={()=>setAttendanceStudent(row.student_id)} className="text-left font-bold text-[#111A43] hover:text-[#C62839] hover:underline">{studentName}</button>
-                        <span className="text-slate-400 text-[11px] font-mono">{row.attendance_date}</span>
+                        <span className="text-slate-400 text-[11px] font-mono">{formatAcademicDate(row.attendance_date)}</span>
                         <span className="ml-2 text-[10px] font-semibold text-slate-500">{row.check_in_source === 'student' ? 'Student self check-in' : 'Staff entry'}</span>
                         {row.location_verified && <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700"><ShieldCheck size={12}/> Location verified · GPS ±{Number(row.location_accuracy_m||0).toFixed(0)}m</span>}
-                        {row.created_at && <span className="ml-2 text-[10px] text-slate-400">{new Date(row.created_at).toLocaleTimeString('en-NG',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Lagos'})}</span>}
+                        {row.created_at && <span className="ml-2 text-[10px] text-slate-400">{formatAcademicDateTime(row.created_at)}</span>}
                         {row.notes && <span className="block mt-1 text-slate-500">{row.notes}</span>}
-                        {Array.isArray(row.audit)&&row.audit.length>0&&<details className="mt-2 max-w-xl rounded-lg border border-slate-100 bg-slate-50 p-2"><summary className="cursor-pointer text-[10px] font-bold text-[#111A43]">Audit history ({row.audit.length})</summary><div className="mt-2 space-y-2">{row.audit.map((entry:any)=><div key={entry.id} className="border-t border-slate-200 pt-2"><p className="text-[10px] font-bold text-slate-700">{entry.action==='corrected'?'Staff correction':'Attendance recorded'} · {entry.actor_role} · {new Date(entry.created_at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})}</p><p className="mt-0.5 text-[10px] text-slate-500">{entry.previous_status?entry.previous_status+' → ':''}{entry.new_status}{entry.reason?' · '+entry.reason:''}</p></div>)}</div></details>}
+                        {Array.isArray(row.audit)&&row.audit.length>0&&<details className="mt-2 max-w-xl rounded-lg border border-slate-100 bg-slate-50 p-2"><summary className="cursor-pointer text-[10px] font-bold text-[#111A43]">Audit history ({row.audit.length})</summary><div className="mt-2 space-y-2">{row.audit.map((entry:any)=><div key={entry.id} className="border-t border-slate-200 pt-2"><p className="text-[10px] font-bold text-slate-700">{entry.action==='corrected'?'Staff correction':'Attendance recorded'} · {entry.actor_role} · {formatAcademicDateTime(entry.created_at)}</p><p className="mt-0.5 text-[10px] text-slate-500">{entry.previous_status?entry.previous_status+' → ':''}{entry.new_status}{entry.reason?' · '+entry.reason:''}</p></div>)}</div></details>}
                       </div>
                       <span
                         className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${
