@@ -523,8 +523,7 @@ router.post('/sessions',async(req,res)=>{
   const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
   if(exam==='utme'){
    if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
-   if(selectedSubjects.length!==4||!selectedSubjects.includes('english'))return res.status(400).json({error:'JAMB practice requires Use of English and exactly three other subjects.'});
-   if(timed&&durationMinutes!==120)return res.status(400).json({error:'Timed JAMB practice uses the full 180-question, 120-minute simulation. Choose Study Revision for untimed practice.'});
+   if(selectedSubjects.length!==1)return res.status(400).json({error:'Choose one JAMB subject for this attempt. Each subject is submitted separately.'});
   }else if(selectedSubjects.length!==1){
    return res.status(400).json({error:'Select exactly one subject for this examination.'});
   }
@@ -533,13 +532,13 @@ router.post('/sessions',async(req,res)=>{
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
    questionCount=Math.floor(durationMinutes);
   }
-  if(exam==='utme'&&timed)questionCount=180;
+  if(exam==='utme'&&timed)questionCount=selectedSubjects[0]==='english'?60:40;
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
-  if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
-  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*60):null;
+  if(timed&&durationMinutes===null&&exam!=='utme')questionCount=Number(body.questionCount);
+  const durationSeconds=timed?(exam==='utme'?questionCount*40:(durationMinutes!==null?durationMinutes*60:questionCount*60)):null;
   const requested=exam==='utme'&&timed
    ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
