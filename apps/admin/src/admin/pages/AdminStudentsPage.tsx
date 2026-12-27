@@ -31,6 +31,8 @@ import {
   CalendarDays,
   BarChart3,
   ArrowLeft,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 interface Student {
@@ -509,11 +511,12 @@ export default function AdminStudentsPage() {
             <div className="w-full min-w-0 flex-1 sm:w-auto">
               <h2 className="break-words text-lg font-extrabold text-[#111A43] sm:text-xl">{selectedStudent.name}</h2>
               <p className="mt-1 text-xs font-medium text-slate-400">Student ID</p>
-              <p className="break-all text-sm font-bold text-[#111A43]">{selectedStudent.studentId||'Not assigned'}</p>
+              <div className="flex min-w-0 items-center gap-2"><p className="min-w-0 break-all text-sm font-bold text-[#111A43]">{selectedStudent.studentId||'Not assigned'}</p>{selectedStudent.studentId&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(selectedStudent.studentId);notifyPortal('success','Student ID copied.');}catch{notifyPortal('error','Unable to copy Student ID.');}}} aria-label="Copy student ID" title="Copy student ID" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><Copy size={14}/></button>}</div>
               <div className="mt-2 grid min-w-0 grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
-                <div className="min-w-0"><p className="text-xs font-medium text-slate-400">Email address</p><p className="break-words text-sm font-bold text-[#111A43] [overflow-wrap:anywhere]">{selectedStudent.email||'Not provided'}</p></div>
+                <div className="min-w-0"><p className="text-xs font-medium text-slate-400">Email address</p><div className="flex min-w-0 items-center gap-2"><p className="min-w-0 break-words text-sm font-bold text-[#111A43] [overflow-wrap:anywhere]">{selectedStudent.email||'Not provided'}</p>{selectedStudent.email&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(selectedStudent.email);notifyPortal('success','Email address copied.');}catch{notifyPortal('error','Unable to copy email address.');}}} aria-label="Copy email address" title="Copy email address" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><Copy size={14}/></button>}</div></div>
                 <div className="min-w-0"><p className="text-xs font-medium text-slate-400">Phone number</p><p className="break-words text-sm font-bold text-[#111A43]">{selectedStudent.phone||'Not provided'}</p></div>
               </div>
+              <div className="mt-2 min-w-0"><p className="text-xs font-medium text-slate-400">Application reference</p><div className="flex min-w-0 items-center gap-2"><p className="min-w-0 break-all text-sm font-bold text-[#111A43]">{selectedStudent.appId||'Not available'}</p>{selectedStudent.appId&&selectedStudent.appId!=='Not applied'&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(selectedStudent.appId);notifyPortal('success','Application reference copied.');}catch{notifyPortal('error','Unable to copy application reference.');}}} aria-label="Copy application reference" title="Copy application reference" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><Copy size={14}/></button>}</div></div>
             </div>
             <div className="self-start sm:self-center">{getStatusBadge(selectedStudent.status)}</div>
           </div>
