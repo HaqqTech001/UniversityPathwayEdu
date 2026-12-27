@@ -1,4 +1,5 @@
 import React, { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { getStudentToken } from '../../context/AuthContext';
 import StudentBankInstructions from '../StudentBankInstructions';
 import { Building2, CheckCircle2, Clock3, RefreshCw, UploadCloud, X } from 'lucide-react';
@@ -245,7 +246,7 @@ export default function StudentRegistrationTransfer({ showBankInstructions = tru
           </ul>
         )}
       </div>
-      {preview&&<div role="dialog" aria-modal="true" aria-label="Registration receipt preview" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-6" onClick={()=>setPreview(null)}><div className="max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white p-3" onClick={event=>event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><strong className="truncate text-sm text-[#111A43]">Receipt · {preview.name}</strong><button type="button" onClick={()=>setPreview(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Close</button></div>{preview.mime.startsWith('image/')?<img src={preview.url} alt="Private registration transfer receipt" className="max-h-[78dvh] w-full object-contain"/>:<iframe title="Private registration transfer receipt" src={preview.url} className="h-[78dvh] w-full rounded-lg border border-slate-200"/>}</div></div>}
+      {preview&&createPortal(<div role="dialog" aria-modal="true" aria-label="Registration receipt preview" className="fixed inset-0 z-[10000] flex h-[100dvh] w-screen items-center justify-center overflow-hidden bg-slate-950/80 p-0 sm:p-4" onClick={()=>setPreview(null)}><div className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden rounded-none bg-white p-3 sm:h-[calc(100dvh-2rem)] sm:rounded-2xl sm:p-4" onClick={event=>event.stopPropagation()}><div className="mb-3 flex shrink-0 items-center justify-between gap-3"><strong className="truncate text-sm text-[#111A43]">Receipt · {preview.name}</strong><button type="button" onClick={()=>setPreview(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Close</button></div><div className="min-h-0 flex-1 overflow-auto overscroll-contain">{preview.mime.startsWith('image/')?<img src={preview.url} alt="Private registration transfer receipt" className="mx-auto max-h-full w-full object-contain"/>:<iframe title="Private registration transfer receipt" src={preview.url} className="h-full min-h-[70dvh] w-full rounded-lg border border-slate-200"/>}</div></div></div>,document.body)}
     </section>
   );
 }
