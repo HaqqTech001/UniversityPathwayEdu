@@ -105,8 +105,9 @@ const getQuestionReview = (question: Question) => {
 type Subject = {
   id: string;
   name: string;
-  code: string;
+  code: string | null;
   programme_id?: string;
+  programme_name?: string;
 };
 
 type Attempt = {
@@ -461,7 +462,12 @@ export default function AdminCbtPage() {
     try {
       const res = await api('/api/staff/academic/catalogue');
       fetchErrorToastRef.current.delete('catalogue');
-      setSubjectsState({ data: res.subjects || [], loading: false, error: null, statusCode: 200 });
+      const programmeNames = new Map((res.programmes || []).map((programme: any) => [programme.id, programme.name]));
+      const catalogueSubjects = (res.subjects || []).filter((subject: Subject) => subject.active !== false).map((subject: Subject) => ({
+        ...subject,
+        programme_name: programmeNames.get(subject.programme_id || '') || ''
+      }));
+      setSubjectsState({ data: catalogueSubjects, loading: false, error: null, statusCode: 200 });
     } catch (err: any) {
       const message = err.message || 'Failed to fetch subject catalogue.';
       notifyFetchError('catalogue', message);
@@ -3113,7 +3119,39 @@ export default function AdminCbtPage() {
         <button type="submit" disabled={savingAction||!subjectsState.data.length} className="w-full rounded-xl bg-[#C62839] p-3 text-sm font-bold text-white disabled:opacity-50">{savingAction?'Fetching and preparing paper…':'Fetch questions and save examination draft'}</button>
        </form>
       </div>}
-      {activeSection==='Examinations'&&<section className="mx-3 mb-3 rounded-xl border border-slate-200 bg-white p-3 sm:mx-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#111A43]">External question paper versions</h3><p className="mt-1 text-xs text-slate-500">Review, validate and publish provider-fetched examination papers.</p></div><button onClick={()=>void fetchExternalPapers()} className="text-xs font-semibold text-[#111A43]">Refresh</button></div><div className="mt-3 space-y-2">{externalPapersLoading?<p className="text-xs text-slate-500">Loading paper versions…</p>:externalPapers.length===0?<p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No external question papers have been prepared yet.</p>:externalPapers.map(p=><div key={p.id} className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-[#111A43]">Version {p.version} · {p.exam_type.toUpperCase()} · {p.question_count} questions</p><p className="text-xs text-slate-500">{p.status} · {new Date(p.created_at).toLocaleString()}</p></div><div className="flex flex-wrap gap-2">{p.status==='draft'&&<button disabled={savingAction} onClick={()=>void validateExternalPaper(p.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">Validate paper</button>}{p.status==='validated'&&<button disabled={savingAction} onClick={()=>void publishExternalPaper(p.assessment_id)} className="rounded-lg bg-[#111A43] px-3 py-2 text-xs font-semibold text-white">Publish examination</button>}</div></div>)}</div></section>}
+      {activeSection === 'Examinations' && (
+        <section className="mx-3 mb-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:mx-5 sm:p-5">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h3 className="break-words text-sm font-bold text-[#111A43]">External question paper versions</h3>
+              <p className="mt-1 max-w-2xl break-words text-xs leading-relaxed text-slate-500">Review, validate and publish provider-fetched examination papers. Each saved version is listed separately below.</p>
+            </div>
+            <button type="button" onClick={() => void fetchExternalPapers()} disabled={externalPapersLoading} className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#111A43] hover:bg-slate-50 disabled:opacity-50">{externalPapersLoading ? 'Refreshing…' : 'Refresh versions'}</button>
+          </div>
+          <div className="mt-4 grid min-w-0 gap-3">
+            {externalPapersLoading ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">Loading paper versions…</p>
+            ) : externalPapers.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">No external question papers have been prepared yet. Prepared papers will appear here with their version, exam type, question count and review actions.</p>
+            ) : externalPapers.map(p => (
+              <article key={p.id} className="grid min-w-0 gap-3 rounded-xl border border-slate-200 p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                <div className="min-w-0 space-y-2">
+                  <h4 className="break-words text-sm font-semibold leading-relaxed text-[#111A43]">Version {p.version} <span className="text-slate-400">·</span> {String(p.exam_type || 'Examination').replace(/_/g, ' ').toUpperCase()}</h4>
+                  <div className="flex min-w-0 flex-wrap gap-2 text-[11px]">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{p.question_count} questions</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 capitalize text-slate-600">{p.status}</span>
+                    <time className="max-w-full break-words self-center text-slate-500">{p.created_at ? new Date(p.created_at).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }) : 'Date unavailable'}</time>
+                  </div>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-2 md:justify-end">
+                  {p.status === 'draft' && <button type="button" disabled={savingAction} onClick={() => void validateExternalPaper(p.id)} className="min-h-9 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">Validate paper</button>}
+                  {p.status === 'validated' && <button type="button" disabled={savingAction} onClick={() => void publishExternalPaper(p.assessment_id)} className="min-h-9 rounded-lg bg-[#111A43] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Publish examination</button>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       {/* MODAL 2: CREATE EXAMINATION */}
       {isCreatingExam && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-3">
@@ -3151,17 +3189,20 @@ export default function AdminCbtPage() {
                 Subject
                 <select
                   required
+                  disabled={subjectsState.loading || subjectsState.data.length === 0}
                   value={examForm.subjectId}
                   onChange={e => setExamForm(v => ({ ...v, subjectId: e.target.value, questionIds: [] }))}
-                  className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-xs"
+                  className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-50"
                 >
-                  <option value="">Select subject</option>
+                  <option value="">{subjectsState.loading ? 'Loading subjects…' : subjectsState.data.length ? 'Select subject' : 'No academic subjects available'}</option>
                   {subjectsState.data.map(s => (
                     <option key={s.id} value={s.id}>
-                      {s.name}
+                      {s.name}{s.programme_name ? ' — ' + s.programme_name : ''}
                     </option>
                   ))}
                 </select>
+                {subjectsState.error && <span className="mt-1 flex items-center justify-between gap-2 text-[11px] font-normal text-rose-700"><span>{subjectsState.error}</span><button type="button" onClick={() => void fetchCatalogue()} className="shrink-0 font-bold underline">Retry</button></span>}
+                {!subjectsState.loading && !subjectsState.error && !subjectsState.data.length && <span className="mt-1 block text-[11px] font-normal text-amber-700">The academic subject catalogue has no active entries yet. Add subjects under Academic Setup, then refresh this list.</span>}
               </label>
 
               <label className="block text-xs font-semibold text-slate-700">
