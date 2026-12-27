@@ -1497,7 +1497,7 @@ export default function AdminCbtPage() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+      <main className={`flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-xs ${activeSection === 'Examinations' ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}>
         {/* SECTION 1: OVERVIEW */}
         {activeSection === 'Overview' && (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-5 space-y-4 sm:p-4">
@@ -1572,7 +1572,7 @@ export default function AdminCbtPage() {
 
         {/* SECTION 2: QUESTION BANK */}
         {activeSection === 'Question Bank' && (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-w-0 flex-col overflow-visible">
             {/* Filter Bar */}
             <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
               <div className="hidden min-w-0 grid-cols-1 items-end gap-3 sm:grid xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
@@ -1681,7 +1681,7 @@ export default function AdminCbtPage() {
               })}
             </div>
             {/* Desktop question table */}
-            <div className="hidden min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto sm:block">
+            <div className="hidden max-h-[60dvh] min-w-0 overflow-x-auto overflow-y-auto overscroll-contain sm:block">
               <table className="min-w-[620px] w-full text-left text-xs">
                 <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
                   <tr>
@@ -1884,7 +1884,7 @@ export default function AdminCbtPage() {
               </div>
             </div>
             {/* Mobile examination cards */}
-            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4 py-4 pb-4 sm:hidden">
+            <div className="grid max-h-[60dvh] content-start gap-4 overflow-y-auto overscroll-contain px-4 py-4 pb-4 sm:hidden">
               {examsState.loading ? (
                 [1, 2, 3].map(item => <div key={item} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4"><div className="h-4 w-2/3 rounded bg-slate-200" /><div className="mt-3 h-3 w-1/3 rounded bg-slate-100" /><div className="mt-4 h-9 rounded bg-slate-100" /></div>)
               ) : !paginatedExams.length ? (
@@ -2733,7 +2733,7 @@ export default function AdminCbtPage() {
           </div>
         )}
       {activeSection === 'Examinations' && (
-        <section className="mx-2 mt-2 mb-0 min-w-0 shrink-0 max-h-[min(44dvh,28rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-4 sm:mx-3 sm:p-5">
+        <section className="mx-2 mt-2 mb-3 min-w-0 shrink-0 overflow-visible rounded-xl border border-slate-200 bg-white p-4 sm:mx-3 sm:p-5">
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <h3 className="break-words text-base font-bold leading-6 text-[#111A43]">External question paper versions</h3>
