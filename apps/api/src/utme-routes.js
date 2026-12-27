@@ -539,7 +539,7 @@ router.post('/sessions',async(req,res)=>{
   if(exam==='utme'){
    if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
    if(selectedSubjects.length!==1&&!(timed&&selectedSubjects.length===4&&selectedSubjects.includes('english')))return res.status(400).json({error:'Choose one subject, or choose Use of English and three other subjects for the full JAMB simulation.'});
-   if(timed&&selectedSubjects.length===4&&durationMinutes!==120)return res.status(400).json({error:'The full JAMB simulation uses 180 questions in 120 minutes.'});
+   if(timed&&selectedSubjects.length===4&&durationMinutes!==120)return res.status(400).json({error:'The standard JAMB simulation uses 180 questions in 120 minutes.'});
   }else if(selectedSubjects.length!==1){
    return res.status(400).json({error:'Select exactly one subject for this examination.'});
   }
@@ -554,7 +554,7 @@ router.post('/sessions',async(req,res)=>{
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
-  const durationSeconds=timed?(exam==='utme'?(selectedSubjects.length===4?120:(selectedSubjects[0]==='english'?40:27))*60:(durationMinutes!==null?durationMinutes*60:questionCount*60)):null;
+  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:(exam==='utme'?(selectedSubjects.length===4?120:(selectedSubjects[0]==='english'?40:27))*60:questionCount*60)):null;
   const requested=exam==='utme'&&timed
    ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
