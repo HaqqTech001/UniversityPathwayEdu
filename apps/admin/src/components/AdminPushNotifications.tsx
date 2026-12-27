@@ -11,12 +11,24 @@ type Sdk={
 declare global{interface Window{OneSignal?:Sdk;OneSignalDeferred?:Array<(sdk:Sdk)=>void|Promise<void>>}}
 let loading:Promise<Sdk>|null=null;
 let initializedAppId='';
+let loggedInAccountId='';
+let identityQueue:Promise<void>=Promise.resolve();
 const enabledKey=(accountId:string)=>'upec_admin_push_enabled:'+accountId;
+
+async function loginAdminAccount(sdk:Sdk,accountId:string){
+ identityQueue=identityQueue.then(async()=>{
+  if(loggedInAccountId===accountId)return;
+  await sdk.login(accountId);
+  loggedInAccountId=accountId;
+ });
+ return identityQueue;
+}
 
 export async function unlinkAdminBrowserPushIdentity(){
  if(!import.meta.env.VITE_ONESIGNAL_APP_ID)return;
  const sdk=await getSdk();
  await sdk.logout();
+ loggedInAccountId='';
 }
 function getSdk():Promise<Sdk>{
  const appId=String(import.meta.env.VITE_ONESIGNAL_APP_ID||'').trim();
@@ -48,27 +60,21 @@ export default function AdminPushNotifications({accountId}:{accountId:string}){
   if(!accountId||!import.meta.env.VITE_ONESIGNAL_APP_ID||!('Notification'in window))return;
   let active=true;
   void getSdk().then(async sdk=>{
-   await sdk.login(accountId);
+   await loginAdminAccount(sdk,accountId);
    if(!active)return;
    if(Notification.permission==='denied'){
     setOpen(false);
-    notifyPortal('warning','Browser notifications are blocked for this site. Allow them in your browser settings.',7000);
     return;
    }
-   if(Notification.permission==='granted'){
-    if(!sdk.User.PushSubscription.optedIn)await sdk.User.PushSubscription.optIn();
-    if(!active)return;
-    if(sdk.User.PushSubscription.optedIn)localStorage.setItem(enabledKey(accountId),'1');
-    setOpen(false);
-    return;
-   }
+   const subscribed=sdk.User.PushSubscription.optedIn;
+   if(subscribed)localStorage.setItem(enabledKey(accountId),'1');
    const alreadyEnabled=localStorage.getItem(enabledKey(accountId))==='1';
-   if(!alreadyEnabled)setOpen(true);
-  }).catch(error=>{
-   if(active){
-    setOpen(false);
-    notifyPortal('error',error instanceof Error?error.message:'Notification service unavailable.',7000);
-   }
+   if(!subscribed||!alreadyEnabled)setOpen(true);
+   else setOpen(false);
+  }).catch(()=>{
+   // Startup SDK/network failures are transient and must not be presented as
+   // configuration failures. The explicit enable action reports actionable errors.
+   if(active)setOpen(false);
   });
   return()=>{active=false;};
  },[accountId]);
@@ -78,7 +84,7 @@ export default function AdminPushNotifications({accountId}:{accountId:string}){
   setBusy(true);
   try{
    const sdk=await getSdk();
-   await sdk.login(accountId);
+   await loginAdminAccount(sdk,accountId);
    if(Notification.permission==='default')await sdk.Notifications.requestPermission();
    if(Notification.permission!=='granted'||!sdk.Notifications.permission)throw new Error('Please allow notifications in your browser permission prompt.');
    await sdk.User.PushSubscription.optIn();
