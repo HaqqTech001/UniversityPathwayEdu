@@ -45,7 +45,7 @@ export default function InstitutionalAssessments(){
  const [mediaConnection,setMediaConnection]=useState<'idle'|'connecting'|'connected'|'failed'>('idle');
  const [remoteMediaStream,setRemoteMediaStream]=useState<MediaStream|null>(null);
  const submitLock=useRef(false);
- const examRootRef=useRef<HTMLDivElement|null>(null);
+ const examRootRef=useRef<HTMLElement|null>(null);
  const saveRevisionRef=useRef(0);
  const confirmedSaveRevisionRef=useRef(0);
  const recoveryExpiryRef=useRef('');
