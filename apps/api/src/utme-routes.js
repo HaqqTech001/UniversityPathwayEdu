@@ -613,7 +613,7 @@ router.get('/sessions',async(req,res)=>{
  try{
   const limit=Math.min(50,Math.max(1,Number.parseInt(req.query.limit,10)||20));
   const {data,error}=await db.from('upec_cbt_practice_sessions')
-   .select('id,mode,status,timed,question_count,duration_seconds,score_summary,started_at,submitted_at,last_saved_at')
+   .select('id,mode,status,timed,question_count,duration_seconds,score_summary,subject_progress,started_at,submitted_at,last_saved_at')
    .eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(limit);
   if(error)throw error;
   res.json({sessions:data||[]});
