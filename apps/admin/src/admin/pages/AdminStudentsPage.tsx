@@ -451,6 +451,17 @@ export default function AdminStudentsPage() {
   const humanizeField=(key:string)=>key.replace(/([A-Z])/g,' $1').replace(/_/g,' ').replace(/^./,letter=>letter.toUpperCase());
   const displayValue=(value:unknown):string=>{
     if(value===null||value===undefined||value==='')return 'Not provided yet';
+    if(typeof value==='string'&&/^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2}))?$/.test(value)){
+      const parsed=new Date(value);
+      if(!Number.isNaN(parsed.getTime())){
+        const hasTime=value.includes('T');
+        return new Intl.DateTimeFormat('en-NG',{
+          day:'numeric',month:'short',year:'numeric',
+          ...(hasTime?{hour:'numeric',minute:'2-digit'}:{}),
+          timeZone:'Africa/Lagos'
+        }).format(parsed);
+      }
+    }
     if(typeof value==='boolean')return value?'Yes':'No';
     if(Array.isArray(value)){
       if(!value.length)return 'Not provided yet';
