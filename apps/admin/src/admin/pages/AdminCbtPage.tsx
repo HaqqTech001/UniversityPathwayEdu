@@ -1105,7 +1105,9 @@ export default function AdminCbtPage() {
   // Available Published Questions for Modal
   const availablePublishedQuestions = useMemo(() => {
     if (!examForm.subjectId) return [];
-    return questionsState.data.filter(q => q.subject_id === examForm.subjectId && q.status === 'published');
+    // Draft assessments may include draft questions for review. The assessment
+    // itself remains unpublished; the API rechecks every question before publication.
+    return questionsState.data.filter(q => q.subject_id === examForm.subjectId && ['draft','published'].includes(q.status));
   }, [questionsState.data, examForm.subjectId]);
 
   // Pagination
@@ -3257,7 +3259,7 @@ export default function AdminCbtPage() {
                       }
                       className="mt-0.5 rounded border-slate-300 text-[#111A43]"
                     />
-                    <span className="line-clamp-2">{q.prompt}</span>
+                    <span className="min-w-0 flex-1"><span className="line-clamp-2">{q.prompt}</span><span className={'mt-1 inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold '+(q.status==='published'?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800')}>{q.status==='published'?'Approved':'Draft · requires review'}</span></span>
                   </label>
                 ))}
                 {!examForm.subjectId && (
@@ -3265,7 +3267,12 @@ export default function AdminCbtPage() {
                 )}
                 {examForm.subjectId && !availablePublishedQuestions.length && (
                   <p className="text-xs text-amber-700">
-                    No approved questions found for this subject. Please add or publish questions in the Question Bank first.
+                    No questions are available for this subject yet. Add questions in the Question Bank first.
+                  </p>
+                )}
+                {availablePublishedQuestions.some(q=>q.status==='draft') && (
+                  <p className="rounded-lg bg-amber-50 p-2 text-[11px] leading-relaxed text-amber-900">
+                    Draft questions can be included in this examination draft for review. Candidates cannot access it until every selected question is approved and the examination is published.
                   </p>
                 )}
               </div>
