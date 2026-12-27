@@ -32,7 +32,6 @@ import {
   BarChart3,
   ArrowLeft,
   Copy,
-  Check,
 } from 'lucide-react';
 
 interface Student {
