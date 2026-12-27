@@ -538,7 +538,7 @@ router.post('/sessions',async(req,res)=>{
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null&&exam!=='utme')questionCount=Number(body.questionCount);
-  const durationSeconds=timed?(exam==='utme'?questionCount*40:(durationMinutes!==null?durationMinutes*60:questionCount*60)):null;
+  const durationSeconds=timed?(exam==='utme'?(selectedSubjects[0]==='english'?40:27)*60:(durationMinutes!==null?durationMinutes*60:questionCount*60)):null;
   const requested=exam==='utme'&&timed
    ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
