@@ -13,7 +13,6 @@ const SUBJECTS=[['english','Use of English'],['mathematics','Mathematics'],['phy
 const fmt=(seconds:number)=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 const departmentSubjects:Record<string,string[]>={science:['mathematics','physics','chemistry','biology','agricultural-science','geography','economics'],arts:['government','literature-in-english','history','crs','irs','economics','geography'],commercial:['mathematics','economics','accounting','commerce','geography','government'],not_decided:SUBJECTS.map(([id])=>id)};
 const normaliseDepartment=(value:unknown)=>{const key=String(value||'').toLowerCase().replace(/[^a-z]/g,'');if(key.includes('science'))return 'science';if(key.includes('art'))return 'arts';if(key.includes('commercial')||key.includes('commerce')||key.includes('socialscience'))return 'commercial';return 'not_decided';};
-const defaultSubjects=(department:string,exam:string)=>{const available=departmentSubjects[department]||departmentSubjects.not_decided;if(exam==='utme')return ['english',...available.filter(subject=>subject!=='english').slice(0,3)];return [available.includes('mathematics')?'mathematics':available[0]||'english'];};
 const formatQuestionText=(value:unknown)=>{
  const superscript:Record<string,string>={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','=':'⁼','(':'⁽',')':'⁾','n':'ⁿ','i':'ⁱ'};
  const subscript:Record<string,string>={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','=':'₌','(':'₍',')':'₎'};
