@@ -514,6 +514,21 @@ const finalizePracticeSession=async(session,status='submitted')=>{
 
 router.post('/sessions',async(req,res)=>{
  try{
+  // A student may have only one unsubmitted personal practice session at a time.
+  // Enforce this on the server so direct API calls cannot bypass the UI.
+  const {data:openSessions,error:openSessionError}=await db.from('upec_cbt_practice_sessions')
+   .select('id,status,mode,question_count,timed,started_at')
+   .eq('student_account_id',req.actor.sub).in('status',['active','paused'])
+   .order('created_at',{ascending:false}).limit(1);
+  if(openSessionError)throw openSessionError;
+  if(openSessions?.length){
+   const openSession=openSessions[0];
+   return res.status(409).json({
+    code:'UNSUBMITTED_SESSION_EXISTS',
+    error:'You already have an unsubmitted practice session. Resume and submit it before starting another session.',
+    session:{id:openSession.id,status:openSession.status,mode:openSession.mode,questionCount:openSession.question_count,timed:openSession.timed,startedAt:openSession.started_at}
+   });
+  }
   const body=req.body||{};
   const selectedSubjects=Array.isArray(body.subjects)?[...new Set(body.subjects.map(value=>String(value).toLowerCase()))]:[];
   const exam=String(body.exam||'utme').toLowerCase();
