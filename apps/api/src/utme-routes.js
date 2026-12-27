@@ -619,6 +619,25 @@ router.get('/sessions',async(req,res)=>{
   res.json({sessions:data||[]});
  }catch(error){console.error('CBT practice history load failed:',error.message);res.status(503).json({error:'Could not load practice history right now.'});}
 });
+router.get('/sessions/:id',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
+  if(!session)return res.status(404).json({error:'Practice session not found.'});
+  if(!['active','paused'].includes(session.status))return res.status(409).json({error:'This practice draft is no longer available to resume.'});
+  if(session.timed&&session.deadline_at&&Date.parse(session.deadline_at)<=Date.now()){
+   return res.status(409).json({error:'The timed practice period has ended. Your saved answers remain in your practice history.'});
+  }
+  const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+  res.json({session:{
+   id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at||null,
+   questionCount:session.question_count,currentQuestionIndex:session.current_question_index||0,
+   answers:session.answers&&typeof session.answers==='object'?session.answers:{},
+   subjectProgress:session.subject_progress||{},lastSavedAt:session.last_saved_at||null,
+   questions:snapshot.map(publicPracticeQuestion)
+  }});
+ }catch(error){console.error('CBT practice draft load failed:',error.message);res.status(503).json({error:'Could not restore this practice draft right now.'});}
+});
 router.put('/sessions/:id/save',async(req,res)=>{
  try{
   if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
