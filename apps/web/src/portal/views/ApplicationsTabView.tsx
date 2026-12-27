@@ -93,7 +93,8 @@ export default function ApplicationsTabView({
     let active = true;
     const token = getStudentToken();
     if (!token) { setHasSubmittedApplicationRecord(false); return; }
-    const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const apiBase = import.meta.env.VITE_API_URL || '';
+    const base = apiBase.endsWith('/') ? apiBase.slice(0, -1) : apiBase;
     const refreshApplications = async () => {
       try {
         const response = await fetch(base + '/api/student/applications/list', { headers: { Authorization: 'Bearer ' + token } });
