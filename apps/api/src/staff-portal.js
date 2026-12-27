@@ -361,7 +361,7 @@ router.get('/notifications/delivery',permit('applications.read'),wrap(async(req,
  const results=[emailPending,emailSent,emailFailed,pushPending,pushSent,pushFailed];
  const unavailable=results.some(item=>item.error);
  res.json({
-  configured:{email:isMailerConfigured(),browserPush:Boolean(process.env.ONESIGNAL_APP_ID&&process.env.ONESIGNAL_REST_API_KEY)},
+  configured:{email:isMailerConfigured(),browserPush:Boolean(process.env.ONESIGNAL_APP_ID?.trim()&&process.env.ONESIGNAL_REST_API_KEY?.trim())},
   storageAvailable:!unavailable,
   email:unavailable?null:{pending:emailPending.count||0,sent:emailSent.count||0,failed:emailFailed.count||0},
   browserPush:unavailable?null:{pending:pushPending.count||0,sent:pushSent.count||0,failed:pushFailed.count||0}
