@@ -67,7 +67,8 @@ export default function ApplicationsTabView({
     const token = getStudentToken();
     if (!token) { setApplicationPaymentStatus('unpaid'); return; }
     try {
-    const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const apiBase = import.meta.env.VITE_API_URL || '';
+    const base = apiBase.endsWith('/') ? apiBase.slice(0, -1) : apiBase;
       const response = await fetch(base + '/api/student/application-payment/receipts', { headers: { Authorization: 'Bearer ' + token } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not check application payment.');
