@@ -158,6 +158,35 @@ export default function ApplicationsTabView({
   const [photoStatus, setPhotoStatus] = useState<'idle'|'checking'|'ready'|'missing'|'error'>('idle');
   const [photoCheckVersion, setPhotoCheckVersion] = useState(0);
   const application = currentUser.application;
+  const [subjectNameByCode, setSubjectNameByCode] = useState<Record<string, string>>({});
+  const [subjectNamesLoading, setSubjectNamesLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const programme = String(application?.programme || '').trim();
+    if (!programme) { setSubjectNameByCode({}); return; }
+    const token = getStudentToken();
+    if (!token) return;
+    const base = (import.meta.env.VITE_API_URL || '').replace(/\\/$/, '');
+    setSubjectNamesLoading(true);
+    fetch(base + '/api/student/admissions/subjects?programme=' + encodeURIComponent(programme), {
+      headers: { Authorization: 'Bearer ' + token },
+    })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Could not load subject names.');
+        const rows = Array.isArray(data.subjects) ? data.subjects : [];
+        const next: Record<string, string> = {};
+        rows.forEach((row: any) => {
+          const code = String(row.code || '').trim();
+          const name = String(row.name || '').trim();
+          if (code && name) next[code.toLowerCase()] = name;
+        });
+        if (active) setSubjectNameByCode(next);
+      })
+      .catch(() => { if (active) setSubjectNameByCode({}); })
+      .finally(() => { if (active) setSubjectNamesLoading(false); });
+    return () => { active = false; };
+  }, [application?.programme, currentUser.id]);
   const draftKey = `upec_application_progress:${currentUser.id}`;
   const [startedDrafts, setStartedDrafts] = useState<Array<{id:string;status:'not_completed'|'completed';reference?:string;startedAt:string}>>([]);
   const syncStartedDrafts = () => {
@@ -592,14 +621,17 @@ export default function ApplicationsTabView({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-slate-500">Registered Subjects:</span>
                   {(application.chosenSubjects || []).length > 0 ? (
-                    application.chosenSubjects.map((subj: string) => (
-                      <span
-                        key={subj}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-[#111A43] font-semibold text-xs border border-slate-200"
-                      >
-                        {subj}
-                      </span>
-                    ))
+                    application.chosenSubjects.map((subj: string) => {
+                      const subjectName = subjectNameByCode[String(subj).trim().toLowerCase()];
+                      return (
+                        <span
+                          key={subj}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 text-[#111A43] font-semibold text-xs border border-slate-200"
+                        >
+                          {subjectName || (subjectNamesLoading ? 'Loading subject…' : 'Subject name unavailable')}
+                        </span>
+                      );
+                    })
                   ) : (
                     <span className="text-xs text-slate-400">None specified</span>
                   )}
