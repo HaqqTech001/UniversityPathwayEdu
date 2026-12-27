@@ -319,11 +319,20 @@ router.get('/students/:id',permit('applications.read'),wrap(async(req,res)=>{
   const formData=row.form_data&&typeof row.form_data==='object'&&!Array.isArray(row.form_data)?row.form_data:{};
   return [...(Array.isArray(row.subjects)?row.subjects:[]),...(Array.isArray(formData.selectedSubjects)?formData.selectedSubjects:[])];
  }).filter(value=>typeof value==='string'&&uuid(value)))];
- const subjectLookup=selectedSubjectIds.length
-  ?await db.from('upec_academic_subjects').select('id,name').in('id',selectedSubjectIds)
-  :{data:[],error:null};
+ const [subjectLookup,subjectLibraryLookup]=selectedSubjectIds.length
+  ?await Promise.all([
+   db.from('upec_academic_subjects').select('id,name').in('id',selectedSubjectIds),
+   db.from('upec_subject_library').select('id,canonical_name').in('id',selectedSubjectIds)
+  ])
+  :[{data:[],error:null},{data:[],error:null}];
  if(subjectLookup.error)throw subjectLookup.error;
- const subjectNames=new Map((subjectLookup.data||[]).map(subject=>[subject.id,subject.name]));
+ if(subjectLibraryLookup.error)throw subjectLibraryLookup.error;
+ // Applications may store either programme-scoped academic subject IDs or
+ // canonical subject-library IDs. Resolve both before returning profile data.
+ const subjectNames=new Map([
+  ...(subjectLibraryLookup.data||[]).map(subject=>[subject.id,subject.canonical_name]),
+  ...(subjectLookup.data||[]).map(subject=>[subject.id,subject.name])
+ ]);
  const resolveSelectedSubjects=value=>Array.isArray(value)?value.map(item=>{
   if(typeof item==='string')return subjectNames.get(item)||item;
   if(!item||typeof item!=='object'||Array.isArray(item))return item;
