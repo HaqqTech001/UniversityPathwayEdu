@@ -80,7 +80,7 @@ const fieldMap: Record<string, { key: string; label: string; type: string; optio
 
 const formatAcademicDate=(value:string)=>{
   if(!value)return '—';
-  const parsed=new Date(/^\\d{4}-\\d{2}-\\d{2}$/.test(value)?value+'T12:00:00+01:00':value);
+  const parsed=new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T12:00:00+01:00':value);
   return Number.isNaN(parsed.getTime())?value:new Intl.DateTimeFormat('en-NG',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'}).format(parsed);
 };
 const formatAcademicDateTime=(value:string)=>{
