@@ -168,7 +168,8 @@ export default function ApplicationsTabView({
     if (!programme) { setSubjectNameByCode({}); return; }
     const token = getStudentToken();
     if (!token) return;
-    const base = (import.meta.env.VITE_API_URL || '').replace(/\\/$/, '');
+    const apiBase = import.meta.env.VITE_API_URL || '';
+    const base = apiBase.endsWith('/') ? apiBase.slice(0, -1) : apiBase;
     setSubjectNamesLoading(true);
     fetch(base + '/api/student/admissions/subjects?programme=' + encodeURIComponent(programme), {
       headers: { Authorization: 'Bearer ' + token },
