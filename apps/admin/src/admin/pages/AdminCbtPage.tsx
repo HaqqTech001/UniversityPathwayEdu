@@ -1681,7 +1681,7 @@ export default function AdminCbtPage() {
               })}
             </div>
             {/* Desktop question table */}
-            <div className="hidden max-h-[60dvh] min-w-0 overflow-x-auto overflow-y-auto overscroll-contain sm:block">
+            <div className="hidden min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto sm:block">
               <table className="min-w-[620px] w-full text-left text-xs">
                 <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
                   <tr>
@@ -1916,7 +1916,7 @@ export default function AdminCbtPage() {
               })}
             </div>
             {/* Desktop examinations table */}
-            <div className="hidden min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto sm:block">
+            <div className="hidden max-h-[60dvh] min-w-0 overflow-x-auto overflow-y-auto overscroll-contain sm:block">
               <table className="min-w-[1000px] w-full text-left text-sm">
                 <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
                   <tr>
