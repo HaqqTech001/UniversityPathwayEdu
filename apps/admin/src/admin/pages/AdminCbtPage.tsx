@@ -1572,7 +1572,7 @@ export default function AdminCbtPage() {
 
         {/* SECTION 2: QUESTION BANK */}
         {activeSection === 'Question Bank' && (
-          <div className="flex min-w-0 flex-col overflow-visible">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
             <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
               <div className="hidden min-w-0 grid-cols-1 items-end gap-3 sm:grid xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
@@ -1815,7 +1815,7 @@ export default function AdminCbtPage() {
 
         {/* SECTION 3: EXAMINATIONS */}
         {activeSection === 'Examinations' && (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-w-0 flex-col overflow-visible">
             {/* Filter Bar */}
             <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
               <div className="hidden min-w-0 grid-cols-2 items-end gap-4 sm:grid xl:grid-cols-[minmax(260px,1.5fr)_minmax(190px,.85fr)_minmax(180px,.8fr)_auto]">
