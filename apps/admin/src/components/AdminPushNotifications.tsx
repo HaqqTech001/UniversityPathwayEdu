@@ -44,7 +44,7 @@ function getSdk():Promise<Sdk>{
    if(settled)return;
    settled=true;
    window.clearTimeout(timer);
-   if(error){loading=null;loadingAppId='';initializedAppId='';reject(error);return;}
+   if(error){document.querySelector<HTMLScriptElement>('script[data-onesignal-sdk="loading"]')?.remove();loading=null;loadingAppId='';initializedAppId='';reject(error);return;}
    initializedAppId=appId;
    loading=null;loadingAppId='';
    resolve(sdk!);
