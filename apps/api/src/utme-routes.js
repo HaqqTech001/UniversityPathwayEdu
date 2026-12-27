@@ -663,6 +663,34 @@ router.post('/sessions/:id/submit',async(req,res)=>{
   let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
   if(!session)return res.status(404).json({error:'Practice session not found.'});
   if(session.status!=='active')return res.status(409).json({error:'This practice session has already been submitted.'});
+  const submittedAnswers=req.body?.answers;
+  if(submittedAnswers!==undefined){
+   if(!submittedAnswers||typeof submittedAnswers!=='object'||Array.isArray(submittedAnswers)||Object.keys(submittedAnswers).length>500)
+    return res.status(400).json({error:'Invalid saved answers.'});
+   const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+   const questionMap=new Map(snapshot.map(question=>[question.id,question]));
+   for(const [questionId,answer] of Object.entries(submittedAnswers)){
+    const question=questionMap.get(questionId);
+    if(!question||!['A','B','C','D'].includes(answer)||!question.options?.[answer])
+     return res.status(400).json({error:'One or more submitted answers do not belong to this practice session.'});
+   }
+   const subjectProgress={};
+   for(const question of snapshot){
+    const key=question.subject;
+    subjectProgress[key]??={total:0,answered:0,completed:false};
+    subjectProgress[key].total++;
+    if(Object.prototype.hasOwnProperty.call(submittedAnswers,question.id))subjectProgress[key].answered++;
+   }
+   for(const row of Object.values(subjectProgress))row.completed=row.answered>=row.total;
+   const {data:updated,error:updateError}=await db.from('upec_cbt_practice_sessions').update({
+    answers:submittedAnswers,subject_progress:subjectProgress,
+    current_question_index:Math.min(499,Math.max(0,Number(req.body?.currentQuestionIndex)||0)),
+    last_saved_at:new Date().toISOString(),updated_at:new Date().toISOString()
+   }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active').select('*').maybeSingle();
+   if(updateError)throw updateError;
+   if(!updated)return res.status(409).json({error:'This practice session is no longer active.'});
+   session=updated;
+  }
   session=await finalizePracticeSession(session,'submitted');
   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
