@@ -256,6 +256,7 @@ export default function AdminStudentsPage() {
       });
       let data=await response.json();
       if(!response.ok)throw new Error(data.error||'Could not save review.');
+      setReviewStatus(data.application?.status||reviewStatus);
       setReviewNote('');
       const notification=data.notification;
       const deliverySummary=notification
@@ -482,6 +483,7 @@ export default function AdminStudentsPage() {
   };
   const detailApplications=applicationDetail?.applications||[];
   const currentApplication=detailApplications[0]||null;
+  useEffect(()=>{setReviewStatus(currentApplication?.status||'under_review');},[currentApplication?.id,currentApplication?.status]);
   const profileDetails={...flattenProfile(asRecord(currentApplication?.form_data)),...flattenProfile(asRecord(applicationDetail?.biodata?.details))};
   const detailFields=Object.entries(profileDetails).filter(([,value])=>value!==null&&value!==undefined&&value!=='');
   const applicationStatus=(raw:string)=>{
@@ -525,7 +527,7 @@ export default function AdminStudentsPage() {
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-4 text-base font-extrabold text-[#111A43]">Personal information</h3><dl className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 sm:gap-4">
             {[
               ['Full name',selectedStudent.name],['Email',selectedStudent.email],['Phone',selectedStudent.phone],['Date of birth',selectedStudent.dob],['Gender',selectedStudent.gender],['Address',selectedStudent.address],['Nationality / State of origin',selectedStudent.nationality],['Guardian name',selectedStudent.guardian],['Guardian phone',selectedStudent.guardianPhone],['Account verified',applicationDetail?.student?.verified_at?'Yes':'No'],['Account created',applicationDetail?.student?.created_at]
-            ].map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-0.5 break-words text-sm font-bold text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}
+            ].map(([label,value])=><div key={label}><dt className="text-xs font-medium text-slate-400">{label}</dt><dd className="mt-0.5 whitespace-pre-line break-words text-sm font-bold leading-6 text-[#111A43] [overflow-wrap:anywhere]">{displayValue(value)}</dd></div>)}
           </dl></section>
           <section className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5"><h3 className="mb-4 text-base font-extrabold text-[#111A43]">Programme and registration</h3><dl className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 sm:gap-4">
             {[
