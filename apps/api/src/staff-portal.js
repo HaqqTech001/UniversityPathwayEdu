@@ -277,14 +277,14 @@ router.get('/students/:id/attendance',permit('applications.read'),wrap(async(req
  const today=attendanceTodayLagos(),weekday=attendanceWeekdayFor(today);
  const [account,applications,attendance]=await Promise.all([
   db.from('local_accounts').select('id').eq('id',id).maybeSingle(),
-  db.from('local_student_applications').select('programme,status,submitted_at,updated_at,form_data').eq('account_id',id).eq('status','approved').order('submitted_at',{ascending:false}).limit(20),
+  db.from('local_student_applications').select('programme,status,submitted_at,form_data').eq('account_id',id).eq('status','approved').order('submitted_at',{ascending:false}).limit(20),
   db.from('upec_academic_attendance').select('id,attendance_date,status,created_at,check_in_source,location_verified,location_accuracy_m,notes,programme_id,learning_mode').eq('student_id',id).order('attendance_date',{ascending:false}).limit(20000)
  ]);
  for(const result of [account,applications,attendance])if(result.error)throw result.error;
  if(!account.data)return res.status(404).json({error:'Student account not found.'});
  const physical=(applications.data||[]).filter(app=>app.form_data?.coachingMode!=='online');
  if(!physical.length)return res.json({eligible:false,message:'Attendance is available to students with an approved on-campus programme.',date:today,weekday});
- const records=attendance.data||[],approvedSince=String(physical[0].updated_at||physical[0].submitted_at||today).slice(0,10);
+ const records=attendance.data||[],approvedSince=String(physical[0].submitted_at||today).slice(0,10);
  const configuredLatitude=process.env.ATTENDANCE_LATITUDE?.trim()||'',configuredLongitude=process.env.ATTENDANCE_LONGITUDE?.trim()||'';
  const configuredRadius=Number(process.env.ATTENDANCE_GEOFENCE_RADIUS_METERS||100),configuredAccuracy=Number(process.env.ATTENDANCE_MAX_ACCURACY_METERS||50),configuredStart=process.env.ATTENDANCE_START_DATE?.trim()||'';
  const locationConfigured=Boolean(configuredLatitude&&configuredLongitude&&Number.isFinite(Number(configuredLatitude))&&Number.isFinite(Number(configuredLongitude))&&Math.abs(Number(configuredLatitude))<=90&&Math.abs(Number(configuredLongitude))<=180&&Number.isFinite(configuredRadius)&&configuredRadius>0&&Number.isFinite(configuredAccuracy)&&configuredAccuracy>0);
@@ -315,9 +315,31 @@ router.get('/students/:id',permit('applications.read'),wrap(async(req,res)=>{
  for(const result of [account,biodata,applications])if(result.error)throw result.error;
  if(!account.data)return res.status(404).json({error:'Student account not found.'});
  const applicationIds=(applications.data||[]).map(row=>row.id);
+ const selectedSubjectIds=[...new Set((applications.data||[]).flatMap(row=>{
+  const formData=row.form_data&&typeof row.form_data==='object'&&!Array.isArray(row.form_data)?row.form_data:{};
+  return [...(Array.isArray(row.subjects)?row.subjects:[]),...(Array.isArray(formData.selectedSubjects)?formData.selectedSubjects:[])];
+ }).filter(value=>typeof value==='string'&&uuid(value)))];
+ const subjectLookup=selectedSubjectIds.length
+  ?await db.from('upec_academic_subjects').select('id,name').in('id',selectedSubjectIds)
+  :{data:[],error:null};
+ if(subjectLookup.error)throw subjectLookup.error;
+ const subjectNames=new Map((subjectLookup.data||[]).map(subject=>[subject.id,subject.name]));
+ const resolveSelectedSubjects=value=>Array.isArray(value)?value.map(item=>{
+  if(typeof item==='string')return subjectNames.get(item)||item;
+  if(!item||typeof item!=='object'||Array.isArray(item))return item;
+  const subjectId=item.subject_id||item.subjectId||item.id;
+  const subjectName=typeof subjectId==='string'?subjectNames.get(subjectId):null;
+  if(!subjectName)return item;
+  const {id:_id,subject_id:_subjectId,subjectId:_subjectIdCamel,...rest}=item;
+  return {...rest,subject:subjectName};
+ }):value;
+ const resolvedApplications=(applications.data||[]).map(row=>{
+  const formData=row.form_data&&typeof row.form_data==='object'&&!Array.isArray(row.form_data)?row.form_data:{};
+  return {...row,subjects:resolveSelectedSubjects(row.subjects),form_data:{...formData,selectedSubjects:resolveSelectedSubjects(formData.selectedSubjects)}};
+ });
  const reviews=applicationIds.length?await db.from('local_application_reviews').select('id,application_id,previous_status,new_status,note,created_at').in('application_id',applicationIds).order('created_at',{ascending:false}).limit(100):{data:[],error:null};
  if(reviews.error)throw reviews.error;
- res.json({student:account.data,biodata:biodata.data,applications:applications.data||[],reviews:reviews.data||[]});
+ res.json({student:account.data,biodata:biodata.data,applications:resolvedApplications,reviews:reviews.data||[]});
 }));
 router.get('/notifications/overview',permit('applications.read'),wrap(async(req,res)=>{
  const countStatus=async status=>db.from('local_student_applications').select('id',{count:'exact',head:true}).eq('status',status);
