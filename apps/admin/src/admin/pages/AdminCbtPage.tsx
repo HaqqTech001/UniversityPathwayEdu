@@ -1818,7 +1818,7 @@ export default function AdminCbtPage() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Filter Bar */}
             <div className="shrink-0 border-b border-slate-200 bg-[#F8F9FC] p-3 sm:p-4">
-              <div className="hidden min-w-0 grid-cols-1 items-end gap-3 sm:grid xl:grid-cols-[minmax(240px,1.4fr)_minmax(180px,0.8fr)_minmax(170px,0.7fr)_auto]">
+              <div className="hidden min-w-0 grid-cols-2 items-end gap-4 sm:grid xl:grid-cols-[minmax(260px,1.5fr)_minmax(190px,.85fr)_minmax(180px,.8fr)_auto]">
                 <div className="min-w-0">
                   <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Find an examination</label>
                   <div className="relative">
@@ -1872,7 +1872,7 @@ export default function AdminCbtPage() {
                   </select>
                 </label>
 
-              <div className="flex w-full items-center justify-end gap-2 xl:w-auto">
+              <div className="col-span-2 flex w-full items-center justify-end gap-2 xl:col-span-1 xl:w-auto">
                 <button
                   onClick={() => setIsCreatingExam(true)}
                   className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-[#C62839] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#a82230] sm:flex-none sm:min-h-0 sm:py-1.5"
@@ -1884,31 +1884,31 @@ export default function AdminCbtPage() {
               </div>
             </div>
             {/* Mobile examination cards */}
-            <div className="grid min-h-0 gap-3 overflow-y-auto p-3 sm:hidden">
+            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4 py-4 pb-4 sm:hidden">
               {examsState.loading ? (
                 [1, 2, 3].map(item => <div key={item} className="animate-pulse rounded-xl border border-slate-200 bg-white p-4"><div className="h-4 w-2/3 rounded bg-slate-200" /><div className="mt-3 h-3 w-1/3 rounded bg-slate-100" /><div className="mt-4 h-9 rounded bg-slate-100" /></div>)
               ) : !paginatedExams.length ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">{examsState.error ? 'Unable to load examinations.' : 'No examinations found.'}</div>
               ) : paginatedExams.map(exam => {
                 const sub = subjectsState.data.find(s => s.id === exam.subject_id);
-                return <article key={exam.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
+                return <article key={exam.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0"><h3 className="break-words text-sm font-bold leading-5 text-[#111A43]">{exam.title}</h3><p className="mt-1 text-xs text-slate-500">{sub?.name || 'General'} · {exam.duration_minutes} minutes</p></div>
+                    <div className="min-w-0"><h3 className="break-words text-base font-bold leading-6 text-[#111A43]">{exam.title}</h3><p className="mt-1.5 text-sm leading-5 text-slate-500">{sub?.name || 'General'} · {exam.duration_minutes} minutes</p></div>
                     <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold uppercase ${exam.status === 'published' ? 'bg-emerald-50 text-emerald-700' : exam.status === 'draft' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{exam.status}</span>
                   </div>
-                  <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{exam.restricted ? <span className="inline-flex items-center gap-1 font-semibold text-amber-700"><Users size={12}/> Restricted candidate roster</span> : 'Open to enrolled students'}</div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                  <div className="mt-4 rounded-lg bg-slate-50 px-3.5 py-3 text-sm leading-5 text-slate-600">{exam.restricted ? <span className="inline-flex items-center gap-1 font-semibold text-amber-700"><Users size={12}/> Restricted candidate roster</span> : 'Open to enrolled students'}</div>
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4">
                     {exam.status === 'draft' && <>
-                      <button onClick={() => { setCorrectionPolicyExam(exam); setCorrectionMode(exam.correction_release_mode || 'after_close'); setCorrectionReleaseAt(exam.corrections_release_at ? exam.corrections_release_at.slice(0, 16) : ''); }} className="min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-[#111A43]">Corrections</button>
+                      <button onClick={() => { setCorrectionPolicyExam(exam); setCorrectionMode(exam.correction_release_mode || 'after_close'); setCorrectionReleaseAt(exam.corrections_release_at ? exam.corrections_release_at.slice(0, 16) : ''); }} className="min-h-11 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-[#111A43]">Corrections</button>
                       <button onClick={() => { setIsSchedulingExam(exam); setScheduleForm({ opensAt: exam.opens_at ? exam.opens_at.slice(0, 16) : '', closesAt: exam.closes_at ? exam.closes_at.slice(0, 16) : '' }); }} className="min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700">Schedule</button>
                       <button onClick={() => handleOpenEligibility(exam)} className="min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700">Eligibility</button>
-                      <button disabled={savingAction} onClick={() => handleChangeExamStatus(exam, 'published')} className="min-h-10 rounded-lg bg-emerald-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">Publish</button>
+                      <button disabled={savingAction} onClick={() => handleChangeExamStatus(exam, 'published')} className="min-h-11 rounded-lg bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50">Publish</button>
                     </>}
                     {exam.status === 'closed' && <button disabled={savingAction} onClick={()=>void handlePublishResults(exam,!exam.results_published_at)} className={'col-span-2 min-h-10 rounded-lg px-2 py-2 text-xs font-bold text-white disabled:opacity-50 '+(exam.results_published_at?'bg-slate-600':'bg-[#111A43]')}>{exam.results_published_at?'Hide published results':'Publish results to candidates'}</button>}
-                    {exam.status === 'closed' && exam.correction_release_mode === 'manual' && !exam.corrections_released_at && <button disabled={savingAction} onClick={() => handleReleaseCorrections(exam)} className="col-span-2 min-h-10 rounded-lg bg-[#C62839] px-2 py-2 text-xs font-bold text-white disabled:opacity-50">Release corrections</button>}
+                    {exam.status === 'closed' && exam.correction_release_mode === 'manual' && !exam.corrections_released_at && <button disabled={savingAction} onClick={() => handleReleaseCorrections(exam)} className="col-span-2 min-h-11 rounded-lg bg-[#C62839] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50">Release corrections</button>}
                     {exam.status === 'published' && <>
                       <button onClick={() => setIsNotifyingGuardians(exam)} className="min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-blue-700"><Send size={12} className="mr-1 inline"/>Notify guardians</button>
-                      <button disabled={savingAction} onClick={() => handleChangeExamStatus(exam, 'closed')} className="min-h-10 rounded-lg bg-slate-700 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">Close exam</button>
+                      <button disabled={savingAction} onClick={() => handleChangeExamStatus(exam, 'closed')} className="min-h-11 rounded-lg bg-slate-700 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50">Close exam</button>
                     </>}
                     <button onClick={() => { setSelectedExamForResults(exam.id); setActiveSection('Results & Analytics'); }} className="col-span-2 min-h-10 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700">View results & analytics</button>
                   </div>
@@ -1917,10 +1917,10 @@ export default function AdminCbtPage() {
             </div>
             {/* Desktop examinations table */}
             <div className="hidden min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto sm:block">
-              <table className="min-w-[620px] w-full text-left text-xs">
+              <table className="min-w-[1000px] w-full text-left text-sm">
                 <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
                   <tr>
-                    <th className="py-2.5 px-3">Examination</th>
+                    <th className="py-3 px-4">Examination</th>
                     <th className="py-2.5 px-3">Subject</th>
                     <th className="py-2.5 px-3">Duration</th>
                     <th className="py-2.5 px-3">Audience / Rules</th>
@@ -1971,8 +1971,8 @@ export default function AdminCbtPage() {
                               {exam.status}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td className="min-w-[420px] py-3 px-4 text-right align-top">
+                            <div className="ml-auto flex max-w-[440px] flex-wrap items-center justify-end gap-2">
                               {exam.status === 'draft' && (
                                 <>
                                   <button
@@ -2057,7 +2057,7 @@ export default function AdminCbtPage() {
             </div>
 
             {/* Pagination Footer */}
-            <footer className="flex shrink-0 items-center justify-between border-t border-slate-200 bg-white p-2.5 text-xs text-slate-500">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
               <span>
                 {filteredExams.length} examinations · Page {currentPage} of {totalPages}
               </span>
@@ -2732,6 +2732,39 @@ export default function AdminCbtPage() {
           
           </div>
         )}
+      {activeSection === 'Examinations' && (
+        <section className="mx-2 mt-2 mb-0 min-w-0 shrink-0 max-h-[min(28dvh,17rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 sm:mx-3 sm:p-4">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h3 className="break-words text-sm font-bold text-[#111A43]">External question paper versions</h3>
+              <p className="mt-1 max-w-2xl break-words text-xs leading-relaxed text-slate-500">Review, validate and publish provider-fetched examination papers. Each saved version is listed separately below.</p>
+            </div>
+            <button type="button" onClick={() => void fetchExternalPapers()} disabled={externalPapersLoading} className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#111A43] hover:bg-slate-50 disabled:opacity-50">{externalPapersLoading ? 'Refreshing…' : 'Refresh versions'}</button>
+          </div>
+          <div className="mt-3 grid min-w-0 gap-3">
+            {externalPapersLoading ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">Loading paper versions…</p>
+            ) : externalPapers.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">No external question papers have been prepared yet. Prepared papers will appear here with their version, exam type, question count and review actions.</p>
+            ) : externalPapers.map(p => (
+              <article key={p.id} className="grid min-w-0 gap-3 rounded-xl border border-slate-200 p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                <div className="min-w-0 space-y-2">
+                  <h4 className="break-words text-sm font-semibold leading-relaxed text-[#111A43]">Version {p.version} <span className="text-slate-400">·</span> {String(p.exam_type || 'Examination').replace(/_/g, ' ').toUpperCase()}</h4>
+                  <div className="flex min-w-0 flex-wrap gap-2 text-[11px]">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{p.question_count} questions</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 capitalize text-slate-600">{p.status}</span>
+                    <time className="max-w-full break-words self-center text-slate-500">{p.created_at ? new Date(p.created_at).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }) : 'Date unavailable'}</time>
+                  </div>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-2 md:justify-end">
+                  {p.status === 'draft' && <button type="button" disabled={savingAction} onClick={() => void validateExternalPaper(p.id)} className="min-h-9 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">Validate paper</button>}
+                  {p.status === 'validated' && <button type="button" disabled={savingAction} onClick={() => void publishExternalPaper(p.assessment_id)} className="min-h-9 rounded-lg bg-[#111A43] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Publish examination</button>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       </main>
 
       {isMobileFiltersOpen && (activeSection === 'Question Bank' || activeSection === 'Examinations') && (
@@ -3119,39 +3152,6 @@ export default function AdminCbtPage() {
         <button type="submit" disabled={savingAction||!subjectsState.data.length} className="w-full rounded-xl bg-[#C62839] p-3 text-sm font-bold text-white disabled:opacity-50">{savingAction?'Fetching and preparing paper…':'Fetch questions and save examination draft'}</button>
        </form>
       </div>}
-      {activeSection === 'Examinations' && (
-        <section className="mx-3 mb-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:mx-5 sm:p-5">
-          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <h3 className="break-words text-sm font-bold text-[#111A43]">External question paper versions</h3>
-              <p className="mt-1 max-w-2xl break-words text-xs leading-relaxed text-slate-500">Review, validate and publish provider-fetched examination papers. Each saved version is listed separately below.</p>
-            </div>
-            <button type="button" onClick={() => void fetchExternalPapers()} disabled={externalPapersLoading} className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-[#111A43] hover:bg-slate-50 disabled:opacity-50">{externalPapersLoading ? 'Refreshing…' : 'Refresh versions'}</button>
-          </div>
-          <div className="mt-4 grid min-w-0 gap-3">
-            {externalPapersLoading ? (
-              <p className="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">Loading paper versions…</p>
-            ) : externalPapers.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">No external question papers have been prepared yet. Prepared papers will appear here with their version, exam type, question count and review actions.</p>
-            ) : externalPapers.map(p => (
-              <article key={p.id} className="grid min-w-0 gap-3 rounded-xl border border-slate-200 p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                <div className="min-w-0 space-y-2">
-                  <h4 className="break-words text-sm font-semibold leading-relaxed text-[#111A43]">Version {p.version} <span className="text-slate-400">·</span> {String(p.exam_type || 'Examination').replace(/_/g, ' ').toUpperCase()}</h4>
-                  <div className="flex min-w-0 flex-wrap gap-2 text-[11px]">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{p.question_count} questions</span>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 capitalize text-slate-600">{p.status}</span>
-                    <time className="max-w-full break-words self-center text-slate-500">{p.created_at ? new Date(p.created_at).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }) : 'Date unavailable'}</time>
-                  </div>
-                </div>
-                <div className="flex min-w-0 flex-wrap gap-2 md:justify-end">
-                  {p.status === 'draft' && <button type="button" disabled={savingAction} onClick={() => void validateExternalPaper(p.id)} className="min-h-9 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-[#111A43] disabled:opacity-50">Validate paper</button>}
-                  {p.status === 'validated' && <button type="button" disabled={savingAction} onClick={() => void publishExternalPaper(p.assessment_id)} className="min-h-9 rounded-lg bg-[#111A43] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Publish examination</button>}
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
       {/* MODAL 2: CREATE EXAMINATION */}
       {isCreatingExam && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-3">
