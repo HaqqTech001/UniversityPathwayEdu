@@ -99,6 +99,7 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
  const failedSaves=useRef(false);
  const draftCacheKey=(id:string)=>'upec-cbt-draft:'+id;
  const cacheDraft=(id:string,answers:Record<string,string>,index:number)=>{try{localStorage.setItem(draftCacheKey(id),JSON.stringify({answers,currentQuestionIndex:index,questions:session?.questions||[],timed:Boolean(session?.timed),deadlineAt:session?.deadlineAt||null,questionCount:session?.questionCount||session?.questions?.length||0,savedAt:new Date().toISOString()}));}catch{}};
+ const cacheSessionSnapshot=(value:PracticeSession)=>{try{localStorage.setItem(draftCacheKey(value.id),JSON.stringify({answers:value.answers||{},currentQuestionIndex:value.currentQuestionIndex||0,questions:value.questions||[],timed:Boolean(value.timed),deadlineAt:value.deadlineAt||null,questionCount:value.questionCount||value.questions?.length||0,savedAt:new Date().toISOString()}));}catch{}};
  const clearDraftCache=(id:string)=>{try{localStorage.removeItem(draftCacheKey(id));}catch{}};
  const retrySave=async(sessionId:string,payload:{questionId:string;answer:string|null;currentQuestionIndex:number})=>{
   let lastError:unknown;
@@ -150,7 +151,7 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
    allowFullscreenExit.current=false;fullscreenAutoSubmit.current=false;timerSubmitted.current=false;
    const subjectQuestionCount=exam==='utme'?(subject==='english'?60:40):questionCount;
    const data=await upecAuthApi.cbtCreatePractice(token(),{subjects:[subject],exam,year,mode:timed?'practice':'revision',timed,durationMinutes:timed&&exam!=='utme'?duration:undefined,questionCount:timed&&exam==='utme'?subjectQuestionCount:timed?undefined:questionCount});
-   setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');setConfirmAction(null);
+   cacheSessionSnapshot(data.session);setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');setConfirmAction(null);
   }catch(e){
    if(enteredFullscreen&&document.fullscreenElement){allowFullscreenExit.current=true;try{await document.exitFullscreen();}catch{}}
    reportError(e instanceof Error?e.message:'Unable to start practice.');
@@ -164,7 +165,7 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
    if(!document.fullscreenElement){if(!document.documentElement.requestFullscreen)throw new Error('This browser does not support examination fullscreen. Open the portal in a supported browser to begin.');await document.documentElement.requestFullscreen();enteredFullscreen=true;}
    allowFullscreenExit.current=false;fullscreenAutoSubmit.current=false;timerSubmitted.current=false;
    const data=await upecAuthApi.cbtCreatePractice(token(),{subjects:selectedSubjects,exam:'utme',year,mode:'practice',timed:true,durationMinutes:120,questionCount:180});
-   setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');setConfirmAction(null);setShowSubjectCards(false);
+   cacheSessionSnapshot(data.session);setSession(data.session);setResult(null);setActiveIndex(0);setSaveState('Saved');setConfirmAction(null);setShowSubjectCards(false);
   }catch(e){if(enteredFullscreen&&document.fullscreenElement){allowFullscreenExit.current=true;try{await document.exitFullscreen();}catch{}}reportError(e instanceof Error?e.message:'Unable to start the full JAMB simulation.');}
   finally{setCreating(false);}
  };
