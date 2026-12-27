@@ -690,6 +690,16 @@ router.post('/sessions/:id/submit',async(req,res)=>{
    if(updateError)throw updateError;
    if(!updated)return res.status(409).json({error:'This practice session is no longer active.'});
    session=updated;
+   const usageWrites=Object.entries(submittedAnswers).map(async([questionId])=>{
+    const question=questionMap.get(questionId);
+    const {error}=await db.rpc('upec_record_practice_answer',{
+     p_student:req.actor.sub,p_session:session.id,
+     p_fingerprint:question.contentFingerprint||question.id,
+     p_provider_ids:Array.isArray(question.providerIds)?question.providerIds:[]
+    });
+    if(error)throw error;
+   });
+   await Promise.all(usageWrites);
   }
   session=await finalizePracticeSession(session,'submitted');
   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
