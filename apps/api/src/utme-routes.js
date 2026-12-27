@@ -523,7 +523,8 @@ router.post('/sessions',async(req,res)=>{
   const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
   if(exam==='utme'){
    if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
-   if(selectedSubjects.length!==4||!selectedSubjects.includes('english'))return res.status(400).json({error:'JAMB practice requires Use of English and exactly three other subjects.'});
+   if(timed&&(selectedSubjects.length!==4||!selectedSubjects.includes('english')))return res.status(400).json({error:'Timed JAMB simulation requires Use of English and exactly three other subjects. Choose Study Revision to practise fewer subjects.'});
+   if(!timed&&(selectedSubjects.length<1||selectedSubjects.length>4))return res.status(400).json({error:'Choose between one and four subjects for JAMB study revision.'});
    if(timed&&durationMinutes!==120)return res.status(400).json({error:'Timed JAMB practice uses the full 180-question, 120-minute simulation. Choose Study Revision for untimed practice.'});
   }else if(selectedSubjects.length!==1){
    return res.status(400).json({error:'Select exactly one subject for this examination.'});
@@ -536,7 +537,7 @@ router.post('/sessions',async(req,res)=>{
   if(exam==='utme'&&timed)questionCount=180;
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
-    !Number.isInteger(questionCount)||questionCount<1||questionCount>200||questionCount<selectedSubjects.length)
+    !Number.isInteger(questionCount)||questionCount<1||questionCount>200)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
   const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*60):null;
