@@ -523,9 +523,8 @@ router.post('/sessions',async(req,res)=>{
   const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
   if(exam==='utme'){
    if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
-   if(timed&&(selectedSubjects.length!==4||!selectedSubjects.includes('english')))return res.status(400).json({error:'Timed JAMB simulation requires Use of English and exactly three other subjects. Choose Study Revision to practise fewer subjects.'});
-   if(!timed&&(selectedSubjects.length<1||selectedSubjects.length>4))return res.status(400).json({error:'Choose between one and four subjects for JAMB study revision.'});
-   if(timed&&durationMinutes!==120)return res.status(400).json({error:'Timed JAMB practice uses the full 180-question, 120-minute simulation. Choose Study Revision for untimed practice.'});
+   if(selectedSubjects.length!==1&&!(timed&&selectedSubjects.length===4&&selectedSubjects.includes('english')))return res.status(400).json({error:'Choose one subject, or choose Use of English and three other subjects for the full JAMB simulation.'});
+   if(timed&&selectedSubjects.length===4&&durationMinutes!==120)return res.status(400).json({error:'The full JAMB simulation uses 180 questions in 120 minutes.'});
   }else if(selectedSubjects.length!==1){
    return res.status(400).json({error:'Select exactly one subject for this examination.'});
   }
@@ -534,13 +533,13 @@ router.post('/sessions',async(req,res)=>{
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
    questionCount=Math.floor(durationMinutes);
   }
-  if(exam==='utme'&&timed)questionCount=180;
+  if(exam==='utme'&&timed)questionCount=selectedSubjects.length===4?180:(selectedSubjects[0]==='english'?60:40);
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
-  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*60):null;
+  const durationSeconds=timed?(exam==='utme'?(selectedSubjects.length===4?120:(selectedSubjects[0]==='english'?40:27))*60:(durationMinutes!==null?durationMinutes*60:questionCount*60)):null;
   const requested=exam==='utme'&&timed
    ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
