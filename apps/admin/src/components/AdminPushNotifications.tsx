@@ -10,6 +10,7 @@ type Sdk={
 };
 declare global{interface Window{OneSignal?:Sdk;OneSignalDeferred?:Array<(sdk:Sdk)=>void|Promise<void>>}}
 let loading:Promise<Sdk>|null=null;
+let loadingAppId='';
 let initializedAppId='';
 let loggedInAccountId='';
 let identityQueue:Promise<void>=Promise.resolve();
@@ -25,31 +26,52 @@ async function loginAdminAccount(sdk:Sdk,accountId:string){
 }
 
 export async function unlinkAdminBrowserPushIdentity(){
- if(!import.meta.env.VITE_ONESIGNAL_APP_ID)return;
+ if(!String(import.meta.env.VITE_ONESIGNAL_APP_ID||'').trim())return;
  const sdk=await getSdk();
- await sdk.logout();
- loggedInAccountId='';
+ identityQueue=identityQueue.catch(()=>{}).then(async()=>{await sdk.logout();loggedInAccountId='';});
+ await identityQueue;
 }
 function getSdk():Promise<Sdk>{
  const appId=String(import.meta.env.VITE_ONESIGNAL_APP_ID||'').trim();
  if(!appId)return Promise.reject(new Error('Browser notifications are not configured.'));
  if(initializedAppId===appId&&window.OneSignal)return Promise.resolve(window.OneSignal);
- if(loading)return loading;
- loading=new Promise((resolve,reject)=>{
-  const timer=window.setTimeout(()=>{loading=null;reject(new Error('Notification service took too long to load.'));},20000);
+ if(loading&&loadingAppId===appId)return loading;
+ if(loading)return loading.catch(()=>{}).then(()=>getSdk());
+ loadingAppId=appId;
+ const pending=new Promise<Sdk>((resolve,reject)=>{
+  let settled=false;
+  const finish=(error?:unknown,sdk?:Sdk)=>{
+   if(settled)return;
+   settled=true;
+   window.clearTimeout(timer);
+   if(error){loading=null;loadingAppId='';initializedAppId='';reject(error);return;}
+   initializedAppId=appId;
+   loading=null;loadingAppId='';
+   resolve(sdk!);
+  };
+  const timer=window.setTimeout(()=>{
+   const stale=document.querySelector<HTMLScriptElement>('script[data-onesignal-sdk="loading"]');
+   stale?.remove();
+   finish(new Error('Notification service took too long to load. Please retry.'));
+  },20000);
   window.OneSignalDeferred=window.OneSignalDeferred||[];
   window.OneSignalDeferred.push(async sdk=>{
-   try{await sdk.init({appId,...(['localhost','127.0.0.1'].includes(window.location.hostname)?{allowLocalhostAsSecureOrigin:true}:{})});initializedAppId=appId;window.clearTimeout(timer);resolve(sdk);}
-   catch(error){window.clearTimeout(timer);loading=null;initializedAppId='';reject(error);}
+   try{
+    await sdk.init({appId,...(['localhost','127.0.0.1'].includes(window.location.hostname)?{allowLocalhostAsSecureOrigin:true}:{})});
+    finish(undefined,sdk);
+   }catch(error){finish(error);}
   });
   let script=document.querySelector<HTMLScriptElement>('script[data-onesignal-sdk]');
   if(!script){
-   script=document.createElement('script');script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';script.async=true;script.defer=true;script.dataset.onesignalSdk='true';
-   script.onerror=()=>{window.clearTimeout(timer);loading=null;initializedAppId='';reject(new Error('Unable to load notification service.'));};
+   script=document.createElement('script');
+   script.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+   script.async=true;script.defer=true;script.dataset.onesignalSdk='loading';
+   script.onerror=()=>{script?.remove();finish(new Error('Unable to load notification service. Please check the connection and retry.'));};
    document.head.appendChild(script);
   }
  });
- return loading;
+ loading=pending;
+ return pending;
 }
 
 export default function AdminPushNotifications({accountId}:{accountId:string}){
