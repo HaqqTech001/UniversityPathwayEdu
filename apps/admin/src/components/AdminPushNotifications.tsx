@@ -16,7 +16,7 @@ let identityQueue:Promise<void>=Promise.resolve();
 const enabledKey=(accountId:string)=>'upec_admin_push_enabled:'+accountId;
 
 async function loginAdminAccount(sdk:Sdk,accountId:string){
- identityQueue=identityQueue.then(async()=>{
+ identityQueue=identityQueue.catch(()=>{}).then(async()=>{
   if(loggedInAccountId===accountId)return;
   await sdk.login(accountId);
   loggedInAccountId=accountId;
