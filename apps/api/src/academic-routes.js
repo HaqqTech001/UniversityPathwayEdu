@@ -681,7 +681,7 @@ router.post('/assessments',grant(...questionRoles),wrap(async(req,res)=>{
  const shuffleOptions=req.body?.shuffleOptions??false;
  const hideScoreUntilClosed=req.body?.hideScoreUntilClosed??false;
  if(typeof shuffleQuestions!=='boolean'||typeof shuffleOptions!=='boolean'||typeof hideScoreUntilClosed!=='boolean')return res.status(400).json({error:'Invalid examination controls.'});
- if(!uuid(subjectId)||typeof title!=='string'||title.trim().length<5||title.length>160||!Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>240||!Array.isArray(questionIds)||questionIds.length<1||questionIds.length>100||!questionIds.every(uuid))return res.status(400).json({error:'Enter a valid assessment and select approved questions.'});
+ if(!uuid(subjectId)||typeof title!=='string'||title.trim().length<5||title.length>160||!Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>240||!Array.isArray(questionIds)||questionIds.length<1||questionIds.length>100||!questionIds.every(uuid))return res.status(400).json({error:'Enter a valid assessment and select saved questions.'});
  const {data,error}=await db.rpc('upec_create_assessment',{p_author:req.actor.sub,p_subject:subjectId,p_title:title,p_duration:durationMinutes,p_questions:questionIds});
  if(error?.code==='23514'||error?.code==='22023')return res.status(409).json({error:error.message});
  if(error)throw error;
