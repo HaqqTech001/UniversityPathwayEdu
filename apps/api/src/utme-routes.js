@@ -514,6 +514,21 @@ const finalizePracticeSession=async(session,status='submitted')=>{
 
 router.post('/sessions',async(req,res)=>{
  try{
+  // A student may have only one unsubmitted personal practice session at a time.
+  // Enforce this on the server so direct API calls cannot bypass the UI.
+  const {data:openSessions,error:openSessionError}=await db.from('upec_cbt_practice_sessions')
+   .select('id,status,mode,question_count,timed,started_at')
+   .eq('student_account_id',req.actor.sub).in('status',['active','paused'])
+   .order('created_at',{ascending:false}).limit(1);
+  if(openSessionError)throw openSessionError;
+  if(openSessions?.length){
+   const openSession=openSessions[0];
+   return res.status(409).json({
+    code:'UNSUBMITTED_SESSION_EXISTS',
+    error:'You already have an unsubmitted practice session. Resume and submit it before starting another session.',
+    session:{id:openSession.id,status:openSession.status,mode:openSession.mode,questionCount:openSession.question_count,timed:openSession.timed,startedAt:openSession.started_at}
+   });
+  }
   const body=req.body||{};
   const selectedSubjects=Array.isArray(body.subjects)?[...new Set(body.subjects.map(value=>String(value).toLowerCase()))]:[];
   const exam=String(body.exam||'utme').toLowerCase();
@@ -523,9 +538,8 @@ router.post('/sessions',async(req,res)=>{
   const durationMinutes=body.durationMinutes===undefined?null:Number(body.durationMinutes);
   if(exam==='utme'){
    if(year<YEAR_MIN||year>2026)return res.status(400).json({error:'Choose an available JAMB question year from the historical catalogue (up to 2026).'});
-   if(timed&&(selectedSubjects.length!==4||!selectedSubjects.includes('english')))return res.status(400).json({error:'Timed JAMB simulation requires Use of English and exactly three other subjects. Choose Study Revision to practise fewer subjects.'});
-   if(!timed&&(selectedSubjects.length<1||selectedSubjects.length>4))return res.status(400).json({error:'Choose between one and four subjects for JAMB study revision.'});
-   if(timed&&durationMinutes!==120)return res.status(400).json({error:'Timed JAMB practice uses the full 180-question, 120-minute simulation. Choose Study Revision for untimed practice.'});
+   if(selectedSubjects.length!==1&&!(timed&&selectedSubjects.length===4&&selectedSubjects.includes('english')))return res.status(400).json({error:'Choose one subject, or choose Use of English and three other subjects for the full JAMB simulation.'});
+   if(timed&&selectedSubjects.length===4&&durationMinutes!==120)return res.status(400).json({error:'The standard JAMB simulation uses 180 questions in 120 minutes.'});
   }else if(selectedSubjects.length!==1){
    return res.status(400).json({error:'Select exactly one subject for this examination.'});
   }
@@ -534,13 +548,13 @@ router.post('/sessions',async(req,res)=>{
    if(!Number.isInteger(durationMinutes)||durationMinutes<2||durationMinutes>480)return res.status(400).json({error:'Choose a duration between 2 minutes and 8 hours.'});
    questionCount=Math.floor(durationMinutes);
   }
-  if(exam==='utme'&&timed)questionCount=180;
+  if(exam==='utme'&&timed)questionCount=selectedSubjects.length===4?180:(selectedSubjects[0]==='english'?60:40);
   if(!selectedSubjects.length||selectedSubjects.length>10||selectedSubjects.some(subject=>!subjects.has(subject))||
     !practiceExamAliases[exam]||!Number.isInteger(year)||year<YEAR_MIN||year>YEAR_MAX||
     !Number.isInteger(questionCount)||questionCount<1||questionCount>200)
    return res.status(400).json({error:'Choose at least one question for every selected subject, plus a valid examination year and question count.'});
   if(timed&&durationMinutes===null)questionCount=Number(body.questionCount);
-  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:questionCount*60):null;
+  const durationSeconds=timed?(durationMinutes!==null?durationMinutes*60:(exam==='utme'?(selectedSubjects.length===4?120:(selectedSubjects[0]==='english'?40:27))*60:questionCount*60)):null;
   const requested=exam==='utme'&&timed
    ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
@@ -615,11 +629,28 @@ router.get('/sessions',async(req,res)=>{
  try{
   const limit=Math.min(50,Math.max(1,Number.parseInt(req.query.limit,10)||20));
   const {data,error}=await db.from('upec_cbt_practice_sessions')
-   .select('id,mode,status,timed,question_count,duration_seconds,score_summary,started_at,submitted_at,last_saved_at')
+   .select('id,mode,status,timed,question_count,duration_seconds,score_summary,subject_progress,started_at,submitted_at,last_saved_at')
    .eq('student_account_id',req.actor.sub).order('created_at',{ascending:false}).limit(limit);
   if(error)throw error;
   res.json({sessions:data||[]});
  }catch(error){console.error('CBT practice history load failed:',error.message);res.status(503).json({error:'Could not load practice history right now.'});}
+});
+router.get('/sessions/:id',async(req,res)=>{
+ try{
+  if(!practiceUuid(req.params.id))return res.status(400).json({error:'Invalid practice session.'});
+  const session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
+  if(!session)return res.status(404).json({error:'Practice session not found.'});
+  if(!['active','paused'].includes(session.status))return res.status(409).json({error:'This practice draft is no longer available to resume.'});
+  const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+  res.json({session:{
+   id:session.id,status:session.status,timed:session.timed,deadlineAt:session.deadline_at||null,
+   questionCount:session.question_count,currentQuestionIndex:session.current_question_index||0,
+   answers:session.answers&&typeof session.answers==='object'?session.answers:{},
+   subjectProgress:session.subject_progress||{},lastSavedAt:session.last_saved_at||null,
+   timedExpired:Boolean(session.timed&&session.deadline_at&&Date.parse(session.deadline_at)<=Date.now()),
+   questions:snapshot.map(publicPracticeQuestion)
+  }});
+ }catch(error){console.error('CBT practice draft load failed:',error.message);res.status(503).json({error:'Could not restore this practice draft right now.'});}
 });
 router.put('/sessions/:id/save',async(req,res)=>{
  try{
@@ -648,6 +679,44 @@ router.post('/sessions/:id/submit',async(req,res)=>{
   let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
   if(!session)return res.status(404).json({error:'Practice session not found.'});
   if(session.status!=='active')return res.status(409).json({error:'This practice session has already been submitted.'});
+  const submittedAnswers=req.body?.answers;
+  if(submittedAnswers!==undefined){
+   if(!submittedAnswers||typeof submittedAnswers!=='object'||Array.isArray(submittedAnswers)||Object.keys(submittedAnswers).length>500)
+    return res.status(400).json({error:'Invalid saved answers.'});
+   const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+   const questionMap=new Map(snapshot.map(question=>[question.id,question]));
+   for(const [questionId,answer] of Object.entries(submittedAnswers)){
+    const question=questionMap.get(questionId);
+    if(!question||!['A','B','C','D'].includes(answer)||!question.options?.[answer])
+     return res.status(400).json({error:'One or more submitted answers do not belong to this practice session.'});
+   }
+   const subjectProgress={};
+   for(const question of snapshot){
+    const key=question.subject;
+    subjectProgress[key]??={total:0,answered:0,completed:false};
+    subjectProgress[key].total++;
+    if(Object.prototype.hasOwnProperty.call(submittedAnswers,question.id))subjectProgress[key].answered++;
+   }
+   for(const row of Object.values(subjectProgress))row.completed=row.answered>=row.total;
+   const {data:updated,error:updateError}=await db.from('upec_cbt_practice_sessions').update({
+    answers:submittedAnswers,subject_progress:subjectProgress,
+    current_question_index:Math.min(499,Math.max(0,Number(req.body?.currentQuestionIndex)||0)),
+    last_saved_at:new Date().toISOString(),updated_at:new Date().toISOString()
+   }).eq('id',session.id).eq('student_account_id',req.actor.sub).eq('status','active').select('*').maybeSingle();
+   if(updateError)throw updateError;
+   if(!updated)return res.status(409).json({error:'This practice session is no longer active.'});
+   session=updated;
+   const usageWrites=Object.entries(submittedAnswers).map(async([questionId])=>{
+    const question=questionMap.get(questionId);
+    const {error}=await db.rpc('upec_record_practice_answer',{
+     p_student:req.actor.sub,p_session:session.id,
+     p_fingerprint:question.contentFingerprint||question.id,
+     p_provider_ids:Array.isArray(question.providerIds)?question.providerIds:[]
+    });
+    if(error)throw error;
+   });
+   await Promise.all(usageWrites);
+  }
   session=await finalizePracticeSession(session,'submitted');
   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
