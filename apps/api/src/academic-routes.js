@@ -491,13 +491,24 @@ router.get('/provider-questions',grant(...questionRoles),wrap(async(req,res)=>{
   const path=source==='aloc'
    ?'/questions?subject='+encodeURIComponent(subject)+'&examType='+encodeURIComponent(examMap[exam].aloc)+'&year='+year+'&limit='+Math.min(15,limit)
    :'/q?subject='+encodeURIComponent(aliases[subject]||subject)+'&type='+encodeURIComponent(examMap[exam].sdash)+'&year='+year+'&limit='+Math.min(30,limit);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
   try{
    const headers=source==='aloc'?{'X-API-Key':key}:{AccessToken:key};
-   const response=await fetch(base+path,{headers:{Accept:'application/json',...headers},signal:controller.signal});
-   if(!response.ok){failures.push(source+': HTTP '+response.status);continue;}
-   const payload=await response.json();
-   const raw=Array.isArray(payload.data)?payload.data:[];
+   const raw=[];
+   let cursor=null,hasMore=true;
+   while(raw.length<limit&&hasMore){
+    const pagePath=source==='aloc'&&cursor?path+'&cursor='+encodeURIComponent(cursor):path;
+    const response=await fetch(base+pagePath,{headers:{Accept:'application/json',...headers},signal:controller.signal});
+    if(!response.ok){failures.push(source+': HTTP '+response.status);raw.length=0;break;}
+    const payload=await response.json();
+    const page=Array.isArray(payload.data)?payload.data:[];
+    raw.push(...page.slice(0,limit-raw.length));
+    const pagination=payload.pagination||{};
+    cursor=pagination.nextCursor||null;
+    hasMore=source==='aloc'&&Boolean(pagination.hasMore&&cursor)&&raw.length<limit;
+    if(source!=='aloc'||!page.length)hasMore=false;
+   }
+   if(!raw.length){if(failures.length)continue;failures.push(source+': no questions returned');continue;}
    const questions=raw.map((q,index)=>{
     const optionSource=q.option||q.options||q.choices||{};
     const entries=Array.isArray(optionSource)?optionSource.map((v,i)=>[String.fromCharCode(97+i),v]):Object.entries(optionSource);
