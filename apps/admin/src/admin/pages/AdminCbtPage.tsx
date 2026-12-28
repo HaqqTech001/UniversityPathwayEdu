@@ -878,7 +878,7 @@ export default function AdminCbtPage() {
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!examForm.subjectId || !examForm.title.trim() || !examForm.questionIds.length) {
-      notify('Please complete assessment details and select at least one approved question.', 'error');
+      notify('Please complete the assessment details and select at least one saved question.', 'error');
       return;
     }
     setSavingAction(true);
@@ -1102,12 +1102,35 @@ export default function AdminCbtPage() {
     });
   }, [examsState.data, searchQuery, selectedSubjectFilter, statusFilter]);
 
-  // Available Published Questions for Modal
+  // Saved questions (draft + approved) can be attached to an unpublished assessment.
+  // Publication separately requires every linked question to be approved.
+  const questionCountsBySubject = useMemo(() => {
+    const counts = new Map<string, { total: number; drafts: number; approved: number }>();
+    for (const question of questionsState.data) {
+      if (!['draft', 'published'].includes(question.status)) continue;
+      const current = counts.get(question.subject_id) || { total: 0, drafts: 0, approved: 0 };
+      current.total += 1;
+      if (question.status === 'draft') current.drafts += 1;
+      else current.approved += 1;
+      counts.set(question.subject_id, current);
+    }
+    return counts;
+  }, [questionsState.data]);
+
+  const selectedExamSubject = subjectsState.data.find(subject => subject.id === examForm.subjectId);
+  const matchingSubjectsWithQuestions = selectedExamSubject
+    ? subjectsState.data.filter(subject =>
+        subject.id !== selectedExamSubject.id &&
+        subject.name.trim().toLowerCase() === selectedExamSubject.name.trim().toLowerCase() &&
+        (questionCountsBySubject.get(subject.id)?.total || 0) > 0
+      )
+    : [];
+
   const availablePublishedQuestions = useMemo(() => {
     if (!examForm.subjectId) return [];
-    // Draft assessments may include draft questions for review. The assessment
-    // itself remains unpublished; the API rechecks every question before publication.
-    return questionsState.data.filter(q => q.subject_id === examForm.subjectId && ['draft','published'].includes(q.status));
+    return questionsState.data.filter(q =>
+      q.subject_id === examForm.subjectId && ['draft', 'published'].includes(q.status)
+    );
   }, [questionsState.data, examForm.subjectId]);
 
   // Pagination
@@ -3241,7 +3264,7 @@ export default function AdminCbtPage() {
 
             <fieldset className="rounded-lg border border-slate-200 p-3">
               <legend className="px-1 text-xs font-semibold text-slate-700">
-                Select Approved Questions ({examForm.questionIds.length} selected)
+                Select Saved Questions ({examForm.questionIds.length} selected)
               </legend>
               <div className="mt-1 max-h-48 space-y-2 overflow-y-auto">
                 {availablePublishedQuestions.map(q => (
@@ -3263,16 +3286,24 @@ export default function AdminCbtPage() {
                   </label>
                 ))}
                 {!examForm.subjectId && (
-                  <p className="text-xs text-slate-400">Select a subject first to view published questions.</p>
+                  <p className="text-xs text-slate-400">Select a subject first to view its saved questions.</p>
                 )}
                 {examForm.subjectId && !availablePublishedQuestions.length && (
                   <p className="text-xs text-amber-700">
-                    No questions are available for this subject yet. Add questions in the Question Bank first.
+                    No saved questions exist for this subject yet. Create questions in the Question Bank and save them as drafts; you do not need to publish them first.
+                  </p>
+                )}
+                {examForm.subjectId && !availablePublishedQuestions.length && matchingSubjectsWithQuestions.length > 0 && (
+                  <p className="rounded-lg bg-blue-50 p-2 text-[11px] leading-relaxed text-blue-900">
+                    Questions with the same subject name are saved under {matchingSubjectsWithQuestions.map(subject => {
+                      const count = questionCountsBySubject.get(subject.id);
+                      return subject.name + (subject.programme_name ? ' — ' + subject.programme_name : '') + ' (' + count?.total + ')';
+                    }).join(', ')}. Select the matching programme above, or create questions for this one.
                   </p>
                 )}
                 {availablePublishedQuestions.some(q=>q.status==='draft') && (
                   <p className="rounded-lg bg-amber-50 p-2 text-[11px] leading-relaxed text-amber-900">
-                    Draft questions can be included in this examination draft for review. Candidates cannot access it until every selected question is approved and the examination is published.
+                    Saved draft questions can be included now. The examination stays private as a draft; every selected question must be approved before the examination can be published.
                   </p>
                 )}
               </div>
