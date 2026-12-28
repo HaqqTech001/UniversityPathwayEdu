@@ -414,14 +414,14 @@ router.post('/questions/extract-pdf',grant(...questionRoles),express.raw({type:[
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
  let response;
  try{
-  response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(key),{
+  response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key='+encodeURIComponent(key),{
    method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
    body:JSON.stringify({contents:[{parts:isPdf?[{text:prompt},{inlineData:{mimeType:'application/pdf',data:req.body.toString('base64')}}]:[{text:prompt+'\n\nExtracted DOCX document text:\n'+docxText+(docxHasDrawing?'\n\nThe DOCX contains embedded drawings. Supported embedded images are attached after this text; flag any question whose figure is still unclear.':'')+(docxSkippedImages?'\n\nWARNING: '+docxSkippedImages+' embedded image(s) could not be attached because of format or size limits. Flag questions that may depend on them.':'')},...docxImages.map(image=>({inlineData:{mimeType:image.mimeType,data:image.data}}))]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:0.1}})
   });
  }catch(error){clearTimeout(timer);return res.status(502).json({error:error.name==='AbortError'?'Document extraction timed out. Try a smaller document.':'Could not reach the document extraction service.'});}
  clearTimeout(timer);
  const payload=await response.json().catch(()=>({}));
- if(!response.ok){console.error('Gemini document extraction failed:',response.status,payload?.error?.message||'');return res.status(502).json({error:'Document extraction service could not process this document.'});}
+ if(!response.ok){const providerMessage=String(payload?.error?.message||'').slice(0,500);console.error('Gemini document extraction failed:',response.status,providerMessage);return res.status(502).json({error:response.status===404?'The document extraction model is unavailable. Please contact the administrator to update the extraction service.':response.status===401||response.status===403?'The document extraction provider rejected its API credentials. Please contact the administrator.':response.status===429?'The document extraction service is temporarily rate-limited. Please try again shortly.':'The extraction service could not process this document. Please try again or use a smaller file.'});}
  const raw=(payload.candidates?.[0]?.content?.parts||[]).map(part=>part.text||'').join('');
  let parsed;
  try{parsed=JSON.parse(raw);}catch{return res.status(502).json({error:'The extraction service returned an unreadable response. Please retry the document.'});}
