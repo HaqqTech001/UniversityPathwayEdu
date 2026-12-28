@@ -411,20 +411,49 @@ router.post('/questions/extract-pdf',grant(...questionRoles),express.raw({type:[
   examType:{type:'STRING'},examYear:{type:'STRING'},reviewNotes:{type:'STRING'}
  },required:['prompt','optionA','optionB','optionC','optionD','correctOption','explanation','solutionSteps','topic','subtopic','diagramDescription','difficulty','examType','examYear','reviewNotes']}}},required:['questions']};
  const prompt='Extract every objective multiple-choice question from this examination document. Preserve mathematical notation, units, symbols, tables and wording. For every question that depends on a figure, chart or diagram, describe its visible content and labels in diagramDescription so the question remains understandable; do not invent visual details. Extract the four options exactly. Identify the correct option only when the document provides an answer key or the answer is unambiguous from a fully worked solution; otherwise use UNKNOWN and explain the uncertainty in reviewNotes. Do not invent missing options, answers, years or explanations. If an answer key appears elsewhere in the document, match it carefully by question number. Provide a concise explanation and worked solution steps only when supported by the source or directly solvable; label any calculated solution in reviewNotes. Ignore headers, page numbers and instructions that are not questions. Split compound question numbers into separate records. For unreadable or incomplete questions, include them only if the prompt and all four options are recoverable and describe the issue in reviewNotes. Exam type hint: '+(examType||'not supplied')+'. Exam year hint: '+(Number.isInteger(examYear)&&examYear>=1950&&examYear<=2100?examYear:'not supplied')+'. Return an empty questions array if no valid objective questions are present.';
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
- let response;
- try{
-  response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key='+encodeURIComponent(key),{
-   method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({contents:[{parts:isPdf?[{text:prompt},{inlineData:{mimeType:'application/pdf',data:req.body.toString('base64')}}]:[{text:prompt+'\n\nExtracted DOCX document text:\n'+docxText+(docxHasDrawing?'\n\nThe DOCX contains embedded drawings. Supported embedded images are attached after this text; flag any question whose figure is still unclear.':'')+(docxSkippedImages?'\n\nWARNING: '+docxSkippedImages+' embedded image(s) could not be attached because of format or size limits. Flag questions that may depend on them.':'')},...docxImages.map(image=>({inlineData:{mimeType:image.mimeType,data:image.data}}))]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:0.1}})
-  });
- }catch(error){clearTimeout(timer);return res.status(502).json({error:error.name==='AbortError'?'Document extraction timed out. Try a smaller document.':'Could not reach the document extraction service.'});}
- clearTimeout(timer);
- const payload=await response.json().catch(()=>({}));
- if(!response.ok){const providerMessage=String(payload?.error?.message||'').slice(0,500);console.error('Gemini document extraction failed:',response.status,providerMessage);return res.status(502).json({error:response.status===404?'The document extraction model is unavailable. Please contact the administrator to update the extraction service.':response.status===401||response.status===403?'The document extraction provider rejected its API credentials. Please contact the administrator.':response.status===429?'The document extraction service is temporarily rate-limited. Please try again shortly.':'The extraction service could not process this document. Please try again or use a smaller file.'});}
- const raw=(payload.candidates?.[0]?.content?.parts||[]).map(part=>part.text||'').join('');
- let parsed;
- try{parsed=JSON.parse(raw);}catch{return res.status(502).json({error:'The extraction service returned an unreadable response. Please retry the document.'});}
+ const extractionModels=['gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.1-flash-lite'];
+ const requestBody={contents:[{parts:isPdf?[{text:prompt},{inlineData:{mimeType:'application/pdf',data:req.body.toString('base64')}}]:[{text:prompt+'\n\nExtracted DOCX document text:\n'+docxText+(docxHasDrawing?'\n\nThe DOCX contains embedded drawings. Supported embedded images are attached after this text; flag any question whose figure is still unclear.':'')+(docxSkippedImages?'\n\nWARNING: '+docxSkippedImages+' embedded image(s) could not be attached because of format or size limits. Flag questions that may depend on them.':'')},...docxImages.map(image=>({inlineData:{mimeType:image.mimeType,data:image.data}}))]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:0.1}};
+ let parsed=null,lastProviderStatus=0,lastProviderMessage='',lastFailure='';
+ for(let modelIndex=0;modelIndex<extractionModels.length;modelIndex++){
+  const model=extractionModels[modelIndex];
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  let response,payload={};
+  try{
+   response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+encodeURIComponent(key),{
+    method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)
+   });
+   payload=await response.json().catch(()=>({}));
+  }catch(error){
+   lastFailure=error.name==='AbortError'?'request timed out':'network connection failed';
+   console.error('Gemini document extraction model attempt failed:',model,lastFailure);
+   clearTimeout(timer);
+   continue;
+  }
+  clearTimeout(timer);
+  if(!response.ok){
+   lastProviderStatus=response.status;
+   lastProviderMessage=String(payload?.error?.message||'').slice(0,500);
+   console.error('Gemini document extraction model failed:',model,response.status,lastProviderMessage);
+   const retryable=[404,408,429,500,502,503,504].includes(response.status);
+   if(retryable)continue;
+   return res.status(502).json({error:response.status===401||response.status===403?'The document extraction provider rejected its API credentials. Please contact the administrator.':response.status===413?'This document is too large for the extraction provider. Split it into smaller files.':'The extraction provider rejected the extraction request. Please contact the administrator.'});
+  }
+  const raw=(payload.candidates?.[0]?.content?.parts||[]).map(part=>part.text||'').join('');
+  try{parsed=JSON.parse(raw);}
+  catch{
+   lastFailure='model returned an unreadable structured response';
+   console.error('Gemini document extraction returned invalid JSON:',model);
+   continue;
+  }
+  console.info('Gemini document extraction succeeded with model:',model);
+  break;
+ }
+ if(!parsed){
+  if(lastProviderStatus===429)return res.status(503).json({error:'All document extraction models are temporarily rate-limited. Please try again shortly.'});
+  if(lastProviderStatus===404)return res.status(503).json({error:'All configured document extraction models are currently unavailable. Please contact the administrator.'});
+  if(lastFailure==='request timed out')return res.status(504).json({error:'All document extraction models timed out. Try a smaller document and retry.'});
+  return res.status(502).json({error:'All three document extraction models failed. Please try again shortly or contact the administrator.'});
+ }
  const questions=Array.isArray(parsed.questions)?parsed.questions.slice(0,300).map((q,index)=>({
   rowNumber:index+1,prompt:String(q.prompt||'').slice(0,5000),
   options:{A:String(q.optionA||'').slice(0,1000),B:String(q.optionB||'').slice(0,1000),C:String(q.optionC||'').slice(0,1000),D:String(q.optionD||'').slice(0,1000)},
