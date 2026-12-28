@@ -447,9 +447,20 @@ export default function AdminCbtPage() {
   const fetchQuestions = async () => {
     setQuestionsState(prev => ({ ...prev, loading: true, error: null }));
     try {
-      const res = await api('/api/staff/academic/questions');
+      const pageSize = 200;
+      let offset = 0;
+      let total = 0;
+      const allQuestions: Question[] = [];
+      do {
+        const res = await api('/api/staff/academic/questions?limit=' + pageSize + '&offset=' + offset);
+        const page = Array.isArray(res.questions) ? res.questions as Question[] : [];
+        allQuestions.push(...page);
+        total = Number(res.total ?? allQuestions.length);
+        offset += page.length;
+        if (!page.length || allQuestions.length >= total) break;
+      } while (offset < total);
       fetchErrorToastRef.current.delete('questions');
-      setQuestionsState({ data: res.questions || [], loading: false, error: null, statusCode: 200 });
+      setQuestionsState({ data: allQuestions, loading: false, error: null, statusCode: 200 });
     } catch (err: any) {
       const message = err.message || 'Failed to fetch questions.';
       notifyFetchError('questions', message);
@@ -3220,11 +3231,14 @@ export default function AdminCbtPage() {
                   className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-xs disabled:cursor-not-allowed disabled:bg-slate-50"
                 >
                   <option value="">{subjectsState.loading ? 'Loading subjects…' : subjectsState.data.length ? 'Select subject' : 'No academic subjects available'}</option>
-                  {subjectsState.data.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}{s.programme_name ? ' — ' + s.programme_name : ''}
-                    </option>
-                  ))}
+                  {subjectsState.data.map(s => {
+                    const count = questionCountsBySubject.get(s.id) || { total: 0, drafts: 0, approved: 0 };
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {s.name}{s.programme_name ? ' — ' + s.programme_name : ''} ({count.total} saved)
+                      </option>
+                    );
+                  })}
                 </select>
                 {subjectsState.error && <span className="mt-1 flex items-center justify-between gap-2 text-[11px] font-normal text-rose-700"><span>{subjectsState.error}</span><button type="button" onClick={() => void fetchCatalogue()} className="shrink-0 font-bold underline">Retry</button></span>}
                 {!subjectsState.loading && !subjectsState.error && !subjectsState.data.length && <span className="mt-1 block text-[11px] font-normal text-amber-700">The academic subject catalogue has no active entries yet. Add subjects under Academic Setup, then refresh this list.</span>}
