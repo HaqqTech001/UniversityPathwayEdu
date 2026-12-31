@@ -679,7 +679,10 @@ router.post('/sessions/:id/submit',async(req,res)=>{
   let session=await loadOwnedPracticeSession(req.params.id,req.actor.sub);
   if(!session)return res.status(404).json({error:'Practice session not found.'});
   if(session.status!=='active')return res.status(409).json({error:'This practice session has already been submitted.'});
-  const submittedAnswers=req.body?.answers;
+  // Once a timed session reaches its server deadline, grade only answers
+  // already persisted by autosave. Never accept a late client payload.
+  const timedDeadlinePassed=Boolean(session.timed&&session.deadline_at&&Date.parse(session.deadline_at)<=Date.now());
+  const submittedAnswers=timedDeadlinePassed?undefined:req.body?.answers;
   if(submittedAnswers!==undefined){
    if(!submittedAnswers||typeof submittedAnswers!=='object'||Array.isArray(submittedAnswers)||Object.keys(submittedAnswers).length>500)
     return res.status(400).json({error:'Invalid saved answers.'});
