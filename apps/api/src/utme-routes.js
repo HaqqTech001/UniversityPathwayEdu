@@ -661,11 +661,22 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
   updated_at:new Date().toISOString(),
   last_used_at:new Date().toISOString()
  })).filter(row=>row.topic||row.subtopic||row.explanation||row.solution_steps);
- if(cacheRows.length){
+ for(const row of cacheRows){
   try{
-   const {error}=await db.from('upec_cbt_question_explanations')
-    .upsert(cacheRows,{onConflict:'content_fingerprint'});
-   if(error)throw error;
+   const exists=cachedByFingerprint.has(row.content_fingerprint);
+   if(exists){
+    // Update only non-empty fields so a provider response without an explanation
+    // can never erase a previously saved explanation.
+    const update={updated_at:row.updated_at,last_used_at:row.last_used_at};
+    for(const field of ['topic','subtopic','explanation','solution_steps','explanation_source','solution_source','topic_source']){
+     if(row[field])update[field]=row[field];
+    }
+    if(row.answer_verification&&row.answer_verification!=='unverified')update.answer_verification=row.answer_verification;
+    await db.from('upec_cbt_question_explanations').update(update).eq('content_fingerprint',row.content_fingerprint);
+   }else{
+    const {error}=await db.from('upec_cbt_question_explanations').insert(row);
+    if(error&&error.code!=='23505')throw error;
+   }
   }catch(error){
    console.error('CBT shared explanation cache write failed:',String(error?.message||'database error').slice(0,200));
   }
