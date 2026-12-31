@@ -561,15 +561,21 @@ const buildTopicAnalysis=(snapshot,answers,previousSessions=[])=>{
   if(answer===question.correctAnswer)row.correct++;
  }
  const previous=new Map();
+ const comparedSubjects=new Set();
  for(const session of previousSessions){
   if(session.status!=='submitted')continue;
-  for(const question of Array.isArray(session.question_snapshot)?session.question_snapshot:[]){
-   const subject=String(question.subject||'unknown');
-   const topic=String(question.topic||question.subtopic||'').trim()||'Topic not classified';
-   const key=subject+'::'+topic.toLowerCase();
-   if(!previous.has(key))previous.set(key,{total:0,correct:0});
-   const row=previous.get(key);row.total++;
-   if(session.answers?.[question.id]===question.correctAnswer)row.correct++;
+  const sessionQuestions=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+  const subjectsInSession=new Set(sessionQuestions.map(question=>String(question.subject||'unknown')));
+  for(const subject of subjectsInSession){
+   if(comparedSubjects.has(subject))continue;
+   comparedSubjects.add(subject);
+   for(const question of sessionQuestions.filter(item=>String(item.subject||'unknown')===subject)){
+    const topic=String(question.topic||question.subtopic||'').trim()||'Topic not classified';
+    const key=subject+'::'+topic.toLowerCase();
+    if(!previous.has(key))previous.set(key,{total:0,correct:0});
+    const row=previous.get(key);row.total++;
+    if(session.answers?.[question.id]===question.correctAnswer)row.correct++;
+   }
   }
  }
  const topics=[...grouped.entries()].map(([key,row])=>{
