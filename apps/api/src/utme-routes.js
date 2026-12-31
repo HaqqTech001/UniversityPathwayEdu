@@ -554,10 +554,16 @@ const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
  explanationSource:question.explanationSource||null,solutionSource:question.solutionSource||null,
  answerVerification:question.answerVerification||'verified_by_source',imageUrl:question.imageUrl
 }));
+const explanationCacheKey=question=>{
+ const options=question.options&&typeof question.options==='object'?question.options:{};
+ const ordered=['A','B','C','D'].map(letter=>String(options[letter]??''));
+ const canonical=JSON.stringify({content:question.contentFingerprint||question.id||'',orderedOptions:ordered,correctAnswer:String(question.correctAnswer||'')});
+ return 'sha256:'+crypto.createHash('sha256').update(canonical,'utf8').digest('hex');
+};
 const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
  if(!Array.isArray(snapshot)||!snapshot.length)return snapshot;
  const enriched=snapshot.map(question=>({...question}));
- const fingerprints=enriched.map(question=>question.contentFingerprint||question.id).filter(Boolean);
+ const fingerprints=enriched.map(explanationCacheKey).filter(Boolean);
  const cachedByFingerprint=new Map();
  if(fingerprints.length){
   try{
@@ -576,7 +582,7 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
   }
  }
  for(const question of enriched){
-  const cached=cachedByFingerprint.get(question.contentFingerprint||question.id);
+  const cached=cachedByFingerprint.get(explanationCacheKey(question));
   if(!cached)continue;
   if(!question.topic&&cached.topic)question.topic=cached.topic;
   if(!question.subtopic&&cached.subtopic)question.subtopic=cached.subtopic;
@@ -651,7 +657,7 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
  }
  }
  const cacheRows=enriched.filter(question=>question.contentFingerprint||question.id).map(question=>({
-  content_fingerprint:question.contentFingerprint||question.id,
+  content_fingerprint:explanationCacheKey(question),
   question_prompt:String(question.prompt||'').slice(0,5000),
   options:question.options||{},
   correct_answer:String(question.correctAnswer||''),
@@ -663,7 +669,7 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
   explanation_source:question.explanationSource||'',
   solution_source:question.solutionSource||'',
   topic_source:question.topicSource||'',
-  source_provider:Array.isArray(question.providerSources)?question.providerSources.join(', ').slice(0,300):'',
+  source_provider:Array.isArray(question.sources)?question.sources.join(', ').slice(0,300):String(question.sourceProvider||'').slice(0,300),
   updated_at:new Date().toISOString(),
   last_used_at:new Date().toISOString()
  })).filter(row=>row.topic||row.subtopic||row.explanation||row.solution_steps);
