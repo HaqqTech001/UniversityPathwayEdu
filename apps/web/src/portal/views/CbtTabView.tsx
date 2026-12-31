@@ -174,7 +174,7 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
  const navigate=(index:number)=>{if(!session||index<0||index>=session.questions.length)return;setActiveIndex(index);cacheDraft(session.id,session.answers,index);const q=session.questions[index];void persist(q.id,session.answers[q.id]||null,index,session.answers);};
  const submit=async()=>{if(!session||submitting)return;setSubmitting(true);setError('');try{if(session.timed&&(session.timedExpired||remaining===0)){await saveQueue.current.catch(()=>{});}else{await saveQueue.current;}const data=await upecAuthApi.cbtSubmitPractice(token(),session.id,session.answers,activeIndex);clearDraftCache(session.id);allowFullscreenExit.current=true;setResult(data.session);setSession(null);setShowSubjectCards(true);setConfirmAction(null);if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}await refreshHistory();}catch(e){fullscreenAutoSubmit.current=false;reportError(e instanceof Error?e.message:'Could not submit practice.');setExamNotice('Submission was not confirmed. Your session is still open; reconnect and retry submission.');}finally{setSubmitting(false);}};
  useEffect(()=>{if(!session)timerSubmitted.current=false;},[session?.id]);
- useEffect(()=>{if(session?.timed&&remaining===0&&!timerSubmitted.current){timerSubmitted.current=true;setExamNotice('Time has ended. Submitting your saved answers…');void submitRef.current();}},[session?.id,session?.timed,remaining]);
+
  useEffect(()=>{
   if(!session)return;
   const onKeyDown=(event:KeyboardEvent)=>{
