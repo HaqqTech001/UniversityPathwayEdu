@@ -254,14 +254,16 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
                 <p className="mt-2 text-sm text-slate-600">Your answer: {q.chosenAnswer || "Not answered"} · Correct answer: {q.correctAnswer}{q.options?.[q.correctAnswer] ? ". "+formatQuestionText(q.options[q.correctAnswer]) : ""}</p>
                 {q.explanation ? <div className="mt-3 rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#111A43]">Explanation</p><p className="mt-1 whitespace-pre-line text-sm text-slate-700">{formatQuestionText(q.explanation)}</p></div> : null}
                 {q.solutionSteps ? <div className="mt-3 rounded-lg border border-slate-200 p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#111A43]">How the answer is worked out</p><p className="mt-1 whitespace-pre-line text-sm text-slate-700">{formatQuestionText(q.solutionSteps)}</p></div> : null}
+                {q.answerVerification==="needs_review" ? <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This question's supplied answer could not be independently verified. Please treat its answer and explanation with caution while it is reviewed.</p> : null}
                 {!q.explanation&&!q.solutionSteps ? <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A detailed explanation has not been supplied for this question yet. We will not guess at a solution.</p> : null}
+                {(q.explanationSource==="gemini_generated"||q.solutionSource==="gemini_generated") ? <p className="mt-2 text-xs text-slate-500">AI-assisted explanation · Check the worked steps against your class notes.</p> : null}
               </article>
             ))}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
           <h3 className="text-lg font-bold text-[#111A43]">Choose your next subject</h3>
-          <p className="mt-1 text-sm text-slate-500">Each subject is submitted separately. You can practise one subject only or return for another.</p>
+          <p className="mt-1 text-sm text-slate-500">Your selected subjects were completed in one practice session, with a separate performance analysis and topic breakdown for each subject.</p>
           <div className="mt-4">{subjectCards}</div>
         </div>
       </section>
