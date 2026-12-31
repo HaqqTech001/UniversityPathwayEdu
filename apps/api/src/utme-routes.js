@@ -208,7 +208,8 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
    id:String(q.id??q.question_id??`allcbtapi-${subject}-${year}-${offset+index}`),
    text:q.question||q.text||'',questionHtml:q.question||q.text||'',
    options:q.options||{},correctAnswer:q.correct_answer??q.answer??'',
-   explanation:q.explanation||'',solutionSteps:q.explanation||'',
+   explanation:q.explanation||q.solution||q.answer_explanation||'',solutionSteps:q.solution_steps||q.worked_solution||q.solution||'',
+   topic:q.topic||q.topic_name||q.section||null,subtopic:q.subtopic||q.sub_topic||null,
    imageUrl:q.image_url||q.image||null,examType:q.exam_type||exam,
    examYear:q.year??year,sourceProvider:'AllCBTAPI'
   }));
@@ -240,7 +241,9 @@ async function fetchQuestions(provider,subject,year,limit,cursor,reqExam){
    questions:asArray(result.data).map(question=>({
     ...question,id:String(question.id),text:question.question||'',
     question:question.question||'',options:Object.fromEntries(Object.entries(question.options_map||{}).filter(([key,value])=>['A','B','C','D'].includes(key)&&String(value||'').trim())),
-    correctAnswer:question.answer||'',explanation:question.explanation||'',
+    correctAnswer:question.answer||'',explanation:question.explanation||question.solution||'',
+    solutionSteps:question.solution_steps||question.worked_solution||question.solution||'',
+    topic:question.topic||question.topic_name||question.section||null,subtopic:question.subtopic||question.sub_topic||null,
     imageUrl:Array.isArray(question.images)&&question.images[0]?.url?question.images[0].url:null,
     sourceProvider:'EDUVATE',examYear:question.year||year
    })),
@@ -454,7 +457,7 @@ const fetchPublishedPracticeBankQuestions=async({subject,year,exam})=>{
   return acceptedExamTypes.includes(rowExam)&&(rowYear===null||rowYear===Number(year));
  }).map(row=>({
   id:String(row.id),text:row.prompt,options:row.options,correctAnswer:row.correct_option,
-  explanation:row.explanation||'',solutionSteps:row.solution_steps||'',difficulty:row.difficulty||'medium',
+  explanation:row.explanation||'',solutionSteps:row.solution_steps||'',topic:row.topic||null,subtopic:row.subtopic||null,difficulty:row.difficulty||'medium',
   sourceProvider:'UPEC Question Bank'
  }));
 };
@@ -541,21 +544,55 @@ const practiceScore=(snapshot,answers)=>{
  return {subjects,totalQuestions:total,correct,answered:subjects.reduce((sum,row)=>sum+row.answered,0),score:total?Math.round(correct/total*100):0,...(isFullJamb?{jambScore:Math.round(correct/180*400)}:{})};
 };
 const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
- id:question.id,subject:question.subject,prompt:question.prompt,options:question.options,
- correctAnswer:question.correctAnswer,chosenAnswer:answers?.[question.id]||null,
- isCorrect:answers?.[question.id]===question.correctAnswer,
- explanation:question.explanation,solutionSteps:question.solutionSteps,imageUrl:question.imageUrl
+ id:question.id,subject:question.subject,topic:question.topic||null,subtopic:question.subtopic||null,
+ prompt:question.prompt,options:question.options,correctAnswer:question.correctAnswer,
+ chosenAnswer:answers?.[question.id]||null,isCorrect:answers?.[question.id]===question.correctAnswer,
+ explanation:question.explanation||'',solutionSteps:question.solutionSteps||'',imageUrl:question.imageUrl
 }));
+const buildTopicAnalysis=(snapshot,answers,previousSessions=[])=>{
+ const grouped=new Map();
+ for(const question of snapshot){
+  const subject=String(question.subject||'unknown');
+  const topic=String(question.topic||question.subtopic||'').trim()||'Topic not classified';
+  const key=subject+'::'+topic.toLowerCase();
+  if(!grouped.has(key))grouped.set(key,{subject,topic,total:0,correct:0,answered:0});
+  const row=grouped.get(key);row.total++;
+  const answer=answers?.[question.id];if(answer)row.answered++;
+  if(answer===question.correctAnswer)row.correct++;
+ }
+ const previous=new Map();
+ for(const session of previousSessions){
+  if(session.status!=='submitted')continue;
+  for(const question of Array.isArray(session.question_snapshot)?session.question_snapshot:[]){
+   const subject=String(question.subject||'unknown');
+   const topic=String(question.topic||question.subtopic||'').trim()||'Topic not classified';
+   const key=subject+'::'+topic.toLowerCase();
+   if(!previous.has(key))previous.set(key,{total:0,correct:0});
+   const row=previous.get(key);row.total++;
+   if(session.answers?.[question.id]===question.correctAnswer)row.correct++;
+  }
+ }
+ const topics=[...grouped.entries()].map(([key,row])=>{
+  const percentage=row.total?Math.round(row.correct/row.total*100):0;
+  const prior=previous.get(key);
+  const previousPercentage=prior?.total?Math.round(prior.correct/prior.total*100):null;
+  return {...row,percentage,previousPercentage,change:previousPercentage===null?null:percentage-previousPercentage,
+   status:percentage>=75?'strong':percentage>=50?'improve':'weak',
+   comparison:previousPercentage===null?'first_attempt':percentage>previousPercentage?'improved':percentage<previousPercentage?'declined':'unchanged'};
+ });
+ const subjects=[...new Set(topics.map(row=>row.subject))];
+ return subjects.map(subject=>({subject,topics:topics.filter(row=>row.subject===subject)}));
+};
 const publicPracticeQuestion=({correctAnswer,providerIds,providerSources,...question})=>question;
 const loadOwnedPracticeSession=async(id,studentId)=>{
  const {data,error}=await db.from('upec_cbt_practice_sessions').select('*').eq('id',id).eq('student_account_id',studentId).maybeSingle();
  if(error)throw error;
  return data;
 };
-const finalizePracticeSession=async(session,status='submitted')=>{
+const finalizePracticeSession=async(session,status='submitted',topicAnalysis=[])=>{
  const answers=session.answers&&typeof session.answers==='object'?session.answers:{};
  const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
- const scoreSummary=practiceScore(snapshot,answers);
+ const scoreSummary={...practiceScore(snapshot,answers),topicAnalysis};
  const submittedAt=new Date().toISOString();
  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
   status,score_summary:scoreSummary,submitted_at:submittedAt,
@@ -774,7 +811,13 @@ router.post('/sessions/:id/submit',async(req,res)=>{
    });
    await Promise.all(usageWrites);
   }
-  session=await finalizePracticeSession(session,'submitted');
+  const {data:previousSessions,error:previousError}=await db.from('upec_cbt_practice_sessions')
+   .select('status,question_snapshot,answers,submitted_at')
+   .eq('student_account_id',req.actor.sub).eq('status','submitted')
+   .neq('id',session.id).order('submitted_at',{ascending:false}).limit(50);
+  if(previousError)throw previousError;
+  const topicAnalysis=buildTopicAnalysis(session.question_snapshot,session.answers,previousSessions||[]);
+  session=await finalizePracticeSession(session,'submitted',topicAnalysis);
   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
  }catch(error){res.status(503).json({error:'Could not submit practice right now.'});}
