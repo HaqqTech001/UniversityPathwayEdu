@@ -630,6 +630,7 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
     if(!target.topic&&typeof item.topic==='string'&&item.topic.trim())target.topic=item.topic.trim().slice(0,120);
     if(!target.subtopic&&typeof item.subtopic==='string'&&item.subtopic.trim())target.subtopic=item.subtopic.trim().slice(0,120);
     if(item.answerVerified===true){
+     target.answerVerification='verified_by_ai';
      if(!target.explanation&&typeof item.explanation==='string'&&item.explanation.trim()){target.explanation=item.explanation.trim().slice(0,5000);target.explanationSource='gemini_generated';}
      if(!target.solutionSteps&&typeof item.solutionSteps==='string'&&item.solutionSteps.trim()){target.solutionSteps=item.solutionSteps.trim().slice(0,5000);target.solutionSource='gemini_generated';}
     }else if(item.answerVerified===false)target.answerVerification='needs_review';
