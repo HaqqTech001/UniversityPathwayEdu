@@ -426,6 +426,9 @@ const practiceCanonicalQuestion=(question,subject,year)=>{
   id:fingerprint,contentFingerprint:fingerprint,prompt,options,correctAnswer,
   explanation:String(question.explanation??question.solution??question.answer_explanation??''),
   solutionSteps:String(question.solutionSteps??question.solution_steps??question.worked_solution??''),
+  topic:String(question.topic??question.topic_name??question.section??'').trim()||null,
+  subtopic:String(question.subtopic??question.sub_topic??'').trim()||null,
+  explanationSource:(question.explanation||question.solution||question.answer_explanation)?'question_provider':null,
   imageUrl:question.imageUrl??question.image??null,
   subject,examYear:year,
   providerSources:Array.isArray(question.sources)?question.sources:(question.sourceProvider?[question.sourceProvider]:[]),
@@ -547,8 +550,70 @@ const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
  id:question.id,subject:question.subject,topic:question.topic||null,subtopic:question.subtopic||null,
  prompt:question.prompt,options:question.options,correctAnswer:question.correctAnswer,
  chosenAnswer:answers?.[question.id]||null,isCorrect:answers?.[question.id]===question.correctAnswer,
- explanation:question.explanation||'',solutionSteps:question.solutionSteps||'',imageUrl:question.imageUrl
+ explanation:question.explanation||'',solutionSteps:question.solutionSteps||'',
+ explanationSource:question.explanationSource||null,solutionSource:question.solutionSource||null,
+ answerVerification:question.answerVerification||'verified_by_source',imageUrl:question.imageUrl
 }));
+const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
+ const apiKey=process.env.GEMINI_API_KEY;
+ if(!apiKey||!Array.isArray(snapshot)||!snapshot.length)return snapshot;
+ const enriched=snapshot.map(question=>({...question}));
+ const pending=enriched.map((question,index)=>({question,index}))
+  .filter(({question})=>!question.topic||!question.explanation||!question.solutionSteps);
+ if(!pending.length)return enriched;
+ const model=process.env.GEMINI_CBT_MODEL||'gemini-2.5-flash';
+ const batches=[];
+ for(let i=0;i<pending.length;i+=15)batches.push(pending.slice(i,i+15));
+ const generateBatch=async(batch)=>{
+  const questions=batch.map(({question,index})=>({
+   index,prompt:String(question.prompt||'').slice(0,3500),options:question.options,
+   providedCorrectAnswer:question.correctAnswer,suppliedExplanation:question.explanation||null,
+   needsTopic:!question.topic,needsExplanation:!question.explanation,needsSteps:!question.solutionSteps
+  }));
+  const prompt=[
+   'You are an experienced Nigerian secondary-school and entrance-exam teacher preparing student feedback.',
+   'For each multiple-choice question, identify its precise curriculum topic and subtopic where possible.',
+   'Independently check whether the supplied answer letter matches the question and options. Never change the supplied answer.',
+   'If the supplied answer is wrong, ambiguous, or cannot be verified from the question, set answerVerified to false and do not invent an explanation.',
+   'When explanation is needed and answerVerified is true, explain why the supplied answer is correct in clear student-friendly language.',
+   'When solution steps are needed, provide a concise numbered worked solution. For calculations show formulas, substitutions, units and final result. For conceptual questions explain the relevant principle.',
+   'Do not invent facts, formulas, topic names or missing details. If uncertain, use empty topic/subtopic and set answerVerified false.',
+   'Return only valid JSON: an array of objects with index, topic, subtopic, answerVerified, explanation and solutionSteps.',
+   'Questions: '+JSON.stringify(questions)
+  ].join('\n\n');
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),25000);
+  try{
+   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
+    body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2,maxOutputTokens:12000}}),
+    signal:controller.signal
+   });
+   if(!response.ok)throw new Error('Gemini returned HTTP '+response.status);
+   const payload=await response.json();
+   const raw=payload.candidates?.[0]?.content?.parts?.map(part=>part.text||'').join('')||'';
+   const parsed=JSON.parse(raw);if(!Array.isArray(parsed))throw new Error('Invalid Gemini explanation payload');
+   for(const item of parsed){
+    const index=Number(item.index),target=enriched[index];
+    if(!target||!batch.some(entry=>entry.index===index))continue;
+    const original=pending.find(entry=>entry.index===index)?.question;if(!original)continue;
+    if(!target.topic&&typeof item.topic==='string'&&item.topic.trim())target.topic=item.topic.trim().slice(0,120);
+    if(!target.subtopic&&typeof item.subtopic==='string'&&item.subtopic.trim())target.subtopic=item.subtopic.trim().slice(0,120);
+    if(item.answerVerified===true){
+     if(!target.explanation&&typeof item.explanation==='string'&&item.explanation.trim()){target.explanation=item.explanation.trim().slice(0,5000);target.explanationSource='gemini_generated';}
+     if(!target.solutionSteps&&typeof item.solutionSteps==='string'&&item.solutionSteps.trim()){target.solutionSteps=item.solutionSteps.trim().slice(0,5000);target.solutionSource='gemini_generated';}
+    }else if(item.answerVerified===false)target.answerVerification='needs_review';
+    if(target.topic&&!original.topic)target.topicSource='gemini_generated';
+   }
+  }finally{clearTimeout(timer);}
+ };
+ for(let i=0;i<batches.length;i+=2){
+  await Promise.all(batches.slice(i,i+2).map(async batch=>{
+   try{await generateBatch(batch);}
+   catch(error){console.warn('CBT learning explanation generation skipped:',String(error?.message||'Gemini request failed').slice(0,180));}
+  }));
+ }
+ return enriched;
+};
 const buildTopicAnalysis=(snapshot,answers,previousSessions=[])=>{
  const grouped=new Map();
  for(const question of snapshot){
@@ -595,13 +660,13 @@ const loadOwnedPracticeSession=async(id,studentId)=>{
  if(error)throw error;
  return data;
 };
-const finalizePracticeSession=async(session,status='submitted',topicAnalysis=[])=>{
+const finalizePracticeSession=async(session,status='submitted',topicAnalysis=[],questionSnapshot=session.question_snapshot)=>{
  const answers=session.answers&&typeof session.answers==='object'?session.answers:{};
- const snapshot=Array.isArray(session.question_snapshot)?session.question_snapshot:[];
+ const snapshot=Array.isArray(questionSnapshot)?questionSnapshot:[];
  const scoreSummary={...practiceScore(snapshot,answers),topicAnalysis};
  const submittedAt=new Date().toISOString();
  const {data,error}=await db.from('upec_cbt_practice_sessions').update({
-  status,score_summary:scoreSummary,submitted_at:submittedAt,
+  status,score_summary:scoreSummary,question_snapshot:snapshot,submitted_at:submittedAt,
   last_saved_at:submittedAt,updated_at:submittedAt
  }).eq('id',session.id).eq('student_account_id',session.student_account_id).eq('status','active').select('*').maybeSingle();
  if(error)throw error;
@@ -822,8 +887,10 @@ router.post('/sessions/:id/submit',async(req,res)=>{
    .eq('student_account_id',req.actor.sub).eq('status','submitted')
    .neq('id',session.id).order('submitted_at',{ascending:false}).limit(50);
   if(previousError)throw previousError;
-  const topicAnalysis=buildTopicAnalysis(session.question_snapshot,session.answers,previousSessions||[]);
-  session=await finalizePracticeSession(session,'submitted',topicAnalysis);
+  // Enrich missing explanations and topic labels once, then persist them with the attempt.
+  const enrichedSnapshot=await enrichPracticeQuestionsWithGemini(session.question_snapshot||[]);
+  const topicAnalysis=buildTopicAnalysis(enrichedSnapshot,session.answers,previousSessions||[]);
+  session=await finalizePracticeSession(session,'submitted',topicAnalysis,enrichedSnapshot);
   await db.from('upec_cbt_question_usage').update({reservation_expires_at:new Date().toISOString()}).eq('student_account_id',req.actor.sub).eq('last_session_id',session.id).is('last_attempted_at',null);
   res.json({session:{id:session.id,status:session.status,submittedAt:session.submitted_at,score:session.score_summary,review:practiceReview(session.question_snapshot,session.answers)}});
  }catch(error){res.status(503).json({error:'Could not submit practice right now.'});}
