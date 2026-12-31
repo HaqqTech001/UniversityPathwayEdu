@@ -225,6 +225,22 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
               </div>
             ))}
           </div>
+          {(result.score?.topicAnalysis||[]).map((subjectAnalysis:any)=>(
+            <div key={subjectAnalysis.subject} className="mt-5 rounded-xl border border-slate-200 p-4">
+              <h4 className="font-bold capitalize text-[#111A43]">{subjectAnalysis.subject.replaceAll("-"," ")} · Topic analysis</h4>
+              <div className="mt-3 space-y-3">
+                {subjectAnalysis.topics.map((topic:any)=>(
+                  <div key={topic.topic} className="rounded-lg bg-slate-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold text-[#111A43]">{topic.topic}</span><strong className="text-sm tabular-nums">{topic.percentage}%</strong></div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-[#C62839]" style={{width:topic.percentage+"%"}}/></div>
+                    <p className="mt-2 text-xs text-slate-600">{topic.correct}/{topic.total} correct · {topic.status==="strong"?"Good understanding":topic.status==="improve"?"Needs improvement":"Still weak"}</p>
+                    {topic.previousPercentage!==null&&<p className="mt-1 text-xs font-medium text-slate-600">{topic.comparison==="improved"?"Improved by "+topic.change+" percentage points from your previous practice ("+topic.previousPercentage+"%).":topic.comparison==="declined"?"You scored "+Math.abs(topic.change)+" percentage points lower than your previous practice ("+topic.previousPercentage+"%). This topic needs attention.":"Same performance as your previous practice ("+topic.previousPercentage+"%)."}</p>}
+                    {topic.previousPercentage===null&&<p className="mt-1 text-xs text-slate-500">No previous result for this topic to compare yet.</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
           <h3 className="font-bold text-[#111A43]">Corrections and explanations</h3>
@@ -235,8 +251,10 @@ export default function CbtTabView({currentUser,onNavigateTab:_onNavigateTab}: {
                   <p className="font-semibold text-[#111A43]">{i + 1}. {formatQuestionText(q.prompt)}</p>
                   <span className={q.isCorrect ? "text-emerald-700" : "text-red-700"}>{q.isCorrect ? "Correct" : "Incorrect"}</span>
                 </div>
-                <p className="mt-2 text-sm text-slate-600">Your answer: {q.chosenAnswer || "Not answered"} · Correct answer: {q.correctAnswer}</p>
-                {q.explanation ? <p className="mt-2 text-sm text-slate-600">{formatQuestionText(q.explanation)}</p> : null}
+                <p className="mt-2 text-sm text-slate-600">Your answer: {q.chosenAnswer || "Not answered"} · Correct answer: {q.correctAnswer}{q.options?.[q.correctAnswer] ? ". "+formatQuestionText(q.options[q.correctAnswer]) : ""}</p>
+                {q.explanation ? <div className="mt-3 rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#111A43]">Explanation</p><p className="mt-1 whitespace-pre-line text-sm text-slate-700">{formatQuestionText(q.explanation)}</p></div> : null}
+                {q.solutionSteps ? <div className="mt-3 rounded-lg border border-slate-200 p-3"><p className="text-xs font-bold uppercase tracking-wide text-[#111A43]">How the answer is worked out</p><p className="mt-1 whitespace-pre-line text-sm text-slate-700">{formatQuestionText(q.solutionSteps)}</p></div> : null}
+                {!q.explanation&&!q.solutionSteps ? <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A detailed explanation has not been supplied for this question yet. We will not guess at a solution.</p> : null}
               </article>
             ))}
           </div>
