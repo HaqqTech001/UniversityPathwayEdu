@@ -412,6 +412,35 @@ const practiceCanonicalQuestion=(question,subject,year)=>{
   providerIds:Array.isArray(question.providerIds)?question.providerIds.map(String).filter(Boolean):[question.id==null?'':String(question.id)].filter(Boolean)
  };
 };
+const practiceBankSubjectNames={
+ english:'Use of English',mathematics:'Mathematics',physics:'Physics',chemistry:'Chemistry',biology:'Biology',
+ government:'Government',economics:'Economics','literature-in-english':'Literature in English',commerce:'Commerce',
+ accounting:'Principles of Accounts',geography:'Geography',history:'History',crs:'Christian Religious Studies',
+ irs:'Islamic Religious Studies','agricultural-science':'Agricultural Science'
+};
+const fetchPublishedPracticeBankQuestions=async({subject,year,exam})=>{
+ const subjectName=practiceBankSubjectNames[subject];
+ if(!subjectName)return [];
+ const {data:subjectRows,error:subjectError}=await db.from('upec_academic_subjects')
+  .select('id,name').ilike('name',subjectName).eq('active',true).limit(100);
+ if(subjectError)throw subjectError;
+ const subjectIds=(subjectRows||[]).map(row=>row.id).filter(Boolean);
+ if(!subjectIds.length)return [];
+ const {data:rows,error}=await db.from('upec_teacher_questions')
+  .select('id,subject_id,prompt,options,correct_option,explanation,question_type,topic,subtopic,difficulty,exam_type,exam_year,solution_steps')
+  .in('subject_id',subjectIds).eq('status','published').order('created_at',{ascending:false}).limit(1000);
+ if(error)throw error;
+ const acceptedExamTypes=exam==='utme'?['','utme','jamb']:exam==='waec'?['','waec','wassce']:exam==='neco'?['','neco']:exam==='post-utme'?['','post-utme','post_utme']:[exam,''];
+ return (rows||[]).filter(row=>{
+  const rowExam=String(row.exam_type||'').trim().toLowerCase().replaceAll('_','-');
+  const rowYear=row.exam_year===null||row.exam_year===undefined||row.exam_year===''?null:Number(row.exam_year);
+  return acceptedExamTypes.includes(rowExam)&&(rowYear===null||rowYear===Number(year));
+ }).map(row=>({
+  id:String(row.id),text:row.prompt,options:row.options,correctAnswer:row.correct_option,
+  explanation:row.explanation||'',solutionSteps:row.solution_steps||'',difficulty:row.difficulty||'medium',
+  sourceProvider:'UPEC Question Bank'
+ }));
+};
 const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
  const reqExam=practiceExamAliases[exam];
  const status=providerStatus();
@@ -445,9 +474,16 @@ const fetchPracticeSubjectQuestions=async({subject,year,exam,needed})=>{
    });
   }
  }
- const canonical=deduplicateQuestions(collected).questions;
+ let bankQuestions=[];
+ try{
+  bankQuestions=(await fetchPublishedPracticeBankQuestions({subject,year,exam}))
+   .map(question=>practiceCanonicalQuestion(question,subject,year)).filter(Boolean);
+ }catch(error){
+  providerErrors.push({provider:'UPEC Question Bank',category:'database_error',message:String(error?.message||'Question bank lookup failed').slice(0,180)});
+ }
+ const canonical=deduplicateQuestions([...collected,...bankQuestions]).questions;
  if(!canonical.length&&providerErrors.length){
-  const error=new Error('All configured question providers failed for '+subject+'.');
+  const error=new Error('External providers and the published UPEC Question Bank could not supply questions for '+subject+'.');
   error.code='QUESTION_PROVIDER_UNAVAILABLE';
   error.status=502;
   error.providerErrors=providerErrors;
@@ -559,9 +595,8 @@ router.post('/sessions',async(req,res)=>{
    ?selectedSubjects.map(subject=>({subject,count:subject==='english'?60:40}))
    :selectedSubjects.map(subject=>({subject,count:questionCount}));
   const expectedTotalQuestionCount=requested.reduce((total,row)=>total+row.count,0);
-  const providerState=providerStatus();
-  if(!providerState.aloc.configured&&!providerState.sdashapi.configured&&!providerState.eduvate.configured&&!providerState.allcbtapi.configured)return res.status(503).json({error:'Practice questions are temporarily unavailable. Please try again later.'});
-  // Keep provider traffic sequential across subjects. A full UTME paper can
+  // Keep provider traffic sequential across subjects. The published UPEC
+  // Question Bank remains available as a no-extra-cost fallback when providers fail. A full UTME paper can
   // require several paginated ALOC calls per subject; parallel fan-out was
   // triggering provider 429s and then making every subject appear unavailable.
   const fetched=[];
