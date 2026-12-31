@@ -568,7 +568,7 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
  if(fingerprints.length){
   try{
    const {data:cached,error}=await db.from('upec_cbt_question_explanations')
-    .select('content_fingerprint,topic,subtopic,explanation,solution_steps,answer_verification,explanation_source,solution_source,topic_source')
+    .select('content_fingerprint,options,topic,subtopic,explanation,solution_steps,answer_verification,explanation_source,solution_source,topic_source')
     .in('content_fingerprint',[...new Set(fingerprints)]);
    if(error)throw error;
    for(const row of cached||[])cachedByFingerprint.set(row.content_fingerprint,row);
@@ -591,8 +591,7 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
   question.explanationSource=question.explanationSource||cached.explanation_source||null;
   question.solutionSource=question.solutionSource||cached.solution_source||null;
   question.topicSource=question.topicSource||cached.topic_source||null;
-  // The content fingerprint ignores option order. Only reuse the cached answer
-  // verification when the current option-letter mapping is identical.
+  // Only reuse cached answer verification when the exact option-letter mapping matches.
   const sameOptionMapping=JSON.stringify(question.options||{})===JSON.stringify(cached.options||{});
   question.answerVerification=sameOptionMapping
    ?(cached.answer_verification||question.answerVerification||'unverified')
