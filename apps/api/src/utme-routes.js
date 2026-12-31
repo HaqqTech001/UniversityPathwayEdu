@@ -555,11 +555,42 @@ const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
  answerVerification:question.answerVerification||'verified_by_source',imageUrl:question.imageUrl
 }));
 const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
- const apiKey=process.env.GEMINI_API_KEY;
- if(!apiKey||!Array.isArray(snapshot)||!snapshot.length)return snapshot;
+ if(!Array.isArray(snapshot)||!snapshot.length)return snapshot;
  const enriched=snapshot.map(question=>({...question}));
+ const fingerprints=enriched.map(question=>question.contentFingerprint||question.id).filter(Boolean);
+ const cachedByFingerprint=new Map();
+ if(fingerprints.length){
+  try{
+   const {data:cached,error}=await db.from('upec_cbt_question_explanations')
+    .select('content_fingerprint,topic,subtopic,explanation,solution_steps,answer_verification,explanation_source,solution_source,topic_source')
+    .in('content_fingerprint',[...new Set(fingerprints)]);
+   if(error)throw error;
+   for(const row of cached||[])cachedByFingerprint.set(row.content_fingerprint,row);
+   const now=new Date().toISOString();
+   for(const row of cached||[]){
+    await db.from('upec_cbt_question_explanations').update({last_used_at:now})
+     .eq('content_fingerprint',row.content_fingerprint);
+   }
+  }catch(error){
+   console.warn('CBT shared explanation cache read failed:',String(error?.message||'database error').slice(0,180));
+  }
+ }
+ for(const question of enriched){
+  const cached=cachedByFingerprint.get(question.contentFingerprint||question.id);
+  if(!cached)continue;
+  if(!question.topic&&cached.topic)question.topic=cached.topic;
+  if(!question.subtopic&&cached.subtopic)question.subtopic=cached.subtopic;
+  if(!question.explanation&&cached.explanation)question.explanation=cached.explanation;
+  if(!question.solutionSteps&&cached.solution_steps)question.solutionSteps=cached.solution_steps;
+  question.explanationSource=question.explanationSource||cached.explanation_source||null;
+  question.solutionSource=question.solutionSource||cached.solution_source||null;
+  question.topicSource=question.topicSource||cached.topic_source||null;
+  question.answerVerification=cached.answer_verification||question.answerVerification||'unverified';
+ }
+ const apiKey=process.env.GEMINI_API_KEY;
  const pending=enriched.map((question,index)=>({question,index}))
   .filter(({question})=>!question.topic||!question.explanation||!question.solutionSteps);
+ if(apiKey&&pending.length){
  if(!pending.length)return enriched;
  const model=process.env.GEMINI_CBT_MODEL||'gemini-2.5-flash';
  const batches=[];
@@ -611,6 +642,33 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
    try{await generateBatch(batch);}
    catch(error){console.warn('CBT learning explanation generation skipped:',String(error?.message||'Gemini request failed').slice(0,180));}
   }));
+ }
+ }
+ const cacheRows=enriched.filter(question=>question.contentFingerprint||question.id).map(question=>({
+  content_fingerprint:question.contentFingerprint||question.id,
+  question_prompt:String(question.prompt||'').slice(0,5000),
+  options:question.options||{},
+  correct_answer:String(question.correctAnswer||''),
+  topic:String(question.topic||'').slice(0,120),
+  subtopic:String(question.subtopic||'').slice(0,120),
+  explanation:String(question.explanation||'').slice(0,5000),
+  solution_steps:String(question.solutionSteps||'').slice(0,5000),
+  answer_verification:question.answerVerification||((question.explanationSource==='question_provider')?'verified_by_source':'unverified'),
+  explanation_source:question.explanationSource||'',
+  solution_source:question.solutionSource||'',
+  topic_source:question.topicSource||'',
+  source_provider:Array.isArray(question.providerSources)?question.providerSources.join(', ').slice(0,300):'',
+  updated_at:new Date().toISOString(),
+  last_used_at:new Date().toISOString()
+ })).filter(row=>row.topic||row.subtopic||row.explanation||row.solution_steps);
+ if(cacheRows.length){
+  try{
+   const {error}=await db.from('upec_cbt_question_explanations')
+    .upsert(cacheRows,{onConflict:'content_fingerprint'});
+   if(error)throw error;
+  }catch(error){
+   console.error('CBT shared explanation cache write failed:',String(error?.message||'database error').slice(0,200));
+  }
  }
  return enriched;
 };
