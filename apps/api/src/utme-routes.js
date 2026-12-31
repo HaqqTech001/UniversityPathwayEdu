@@ -552,7 +552,7 @@ const practiceReview=(snapshot,answers)=>snapshot.map(question=>({
  chosenAnswer:answers?.[question.id]||null,isCorrect:answers?.[question.id]===question.correctAnswer,
  explanation:question.explanation||'',solutionSteps:question.solutionSteps||'',
  explanationSource:question.explanationSource||null,solutionSource:question.solutionSource||null,
- answerVerification:question.answerVerification||'verified_by_source',imageUrl:question.imageUrl
+ answerVerification:question.answerVerification||(question.explanationSource==='question_provider'?'verified_by_source':'unverified'),imageUrl:question.imageUrl
 }));
 const explanationCacheKey=question=>{
  const options=question.options&&typeof question.options==='object'?question.options:{};
