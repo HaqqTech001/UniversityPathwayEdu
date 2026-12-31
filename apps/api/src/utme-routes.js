@@ -318,10 +318,27 @@ router.get('/utme/subjects/:subject/years',async(req,res)=>{
    if(!result.unconfigured)sources.push({provider:'SdashAPI',years:asArray(result.data)});
   }catch(error){errors.push({provider:'SdashAPI',status:error.status||502});}
  }
+ // Include years from approved/published UPEC questions as a no-cost source.
+ try{
+  const subjectName=practiceBankSubjectNames[subject];
+  if(subjectName){
+   const {data:subjectRows,error:subjectError}=await db.from('upec_academic_subjects').select('id').ilike('name',subjectName).eq('active',true).limit(100);
+   if(subjectError)throw subjectError;
+   const ids=(subjectRows||[]).map(row=>row.id).filter(Boolean);
+   if(ids.length){
+    const {data:bankRows,error:bankError}=await db.from('upec_teacher_questions').select('exam_year,exam_type').in('subject_id',ids).eq('status','published').not('exam_year','is',null).limit(1000);
+    if(bankError)throw bankError;
+    const years=(bankRows||[]).filter(row=>{
+     const examType=String(row.exam_type||'').trim().toLowerCase().replaceAll('_','-');
+     return examType===''||examType==='utme'||examType==='jamb';
+    }).map(row=>({year:Number(row.exam_year),examTypes:['jamb'],breakdown:{[subject]:1}}));
+    if(years.length)sources.push({provider:'UPEC Question Bank',years});
+   }
+  }
+ }catch(error){errors.push({provider:'UPEC Question Bank',status:500});}
  if(!sources.length){
-  if(!status.aloc.configured&&!status.sdashapi.configured)return res.status(503).json({error:'No past-question provider is configured.'});
   const failure=errors.find(item=>item.status===429)||errors[0];
-  return res.status(failure?.status||502).json({error:'Could not load available examination years.'});
+  return res.json({subject,years:[],providers:[],providerErrors:errors,...(failure?{message:'No question year is currently available. Publish approved questions in the UPEC Question Bank or restore an external provider.'}:{})});
  }
  const byYear=new Map();
  for(const source of sources){
