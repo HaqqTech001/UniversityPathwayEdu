@@ -585,7 +585,12 @@ const enrichPracticeQuestionsWithGemini=async(snapshot)=>{
   question.explanationSource=question.explanationSource||cached.explanation_source||null;
   question.solutionSource=question.solutionSource||cached.solution_source||null;
   question.topicSource=question.topicSource||cached.topic_source||null;
-  question.answerVerification=cached.answer_verification||question.answerVerification||'unverified';
+  // The content fingerprint ignores option order. Only reuse the cached answer
+  // verification when the current option-letter mapping is identical.
+  const sameOptionMapping=JSON.stringify(question.options||{})===JSON.stringify(cached.options||{});
+  question.answerVerification=sameOptionMapping
+   ?(cached.answer_verification||question.answerVerification||'unverified')
+   :(question.answerVerification||'unverified');
  }
  const apiKey=process.env.GEMINI_API_KEY;
  const pending=enriched.map((question,index)=>({question,index}))
